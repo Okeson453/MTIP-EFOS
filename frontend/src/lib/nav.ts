@@ -21,7 +21,7 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "scanner",
     label: "Live Token Scanner",
     phase: 3,
-    summary: "Live MCIE scanner with prices, volume, holder concentration, and screening verdicts.",
+    summary: "Live MCIE scanner with prices, volume, holder concentration, screening verdicts, and fail-closed opportunity scores.",
     emptyReason: "No MCIE assessments yet. The scanner shows only live verified or explicitly unverified results.",
   },
   {
@@ -77,8 +77,8 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "strategies",
     label: "Strategy Management",
     phase: 6,
-    summary: "Smart-money, independent, and hybrid strategy configuration.",
-    emptyReason: "No strategies have been registered yet.",
+    summary: "Smart-money, independent, and hybrid strategy configuration, regime, comparison, and signals.",
+    emptyReason: "Strategy rows appear after the MSE worker or API registers the three quantitative families. Ranks stay insufficient-sample until out-of-sample evidence is large enough.",
   },
   {
     href: "/trading",
@@ -86,7 +86,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Autonomous Trading",
     phase: 7,
     summary: "Operational mode, agent handoff, and execution status.",
-    emptyReason: "Autonomous agents are not started in Phase 5.",
+    emptyReason: "Autonomous agents are not started in Phase 6.",
   },
   {
     href: "/positions",

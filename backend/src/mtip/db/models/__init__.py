@@ -9,6 +9,7 @@ from mtip.db.models.infra import OutboxEvent, ProcessedEvent, SigningKeyRef, Tra
 from mtip.db.models.ingestion import AdapterHealthSnapshot, IngestionCheckpoint
 from mtip.db.models.market import LiquidityPool, Token, TokenLaunch, TokenPerformance, TradingPair
 from mtip.db.models.mcie import DiscoverySignal, McieScreeningConfig, TokenIntelligenceReport
+from mtip.db.models.mse import MarketRegimeSnapshot, OpportunityScoreHistory
 from mtip.db.models.research import HistoricalBacktest, PaperTrade
 from mtip.db.models.risk import RiskAssessment, StopLossEvent, TrailingStopEvent
 from mtip.db.models.trading import (
@@ -83,4 +84,6 @@ __all__ = [
     "WalletWatchlistMember",
     "WalletFundingPath",
     "WalletTokenLink",
+    "MarketRegimeSnapshot",
+    "OpportunityScoreHistory",
 ]

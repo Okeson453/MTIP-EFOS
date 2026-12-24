@@ -64,6 +64,16 @@ def _report_payload(
         "screening": report.screening,
         "discovery": report.discovery,
         "wallet_activity": report.wallet_activity,
+        "opportunity_score": (
+            str(report.opportunity_score) if report.opportunity_score is not None else None
+        ),
+        "opportunity_status": report.opportunity_status,
+        "opportunity_detail": report.opportunity_detail,
+        "opportunity_scored_at": (
+            report.opportunity_scored_at.isoformat()
+            if report.opportunity_scored_at is not None
+            else None
+        ),
     }
 
 

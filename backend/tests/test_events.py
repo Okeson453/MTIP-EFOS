@@ -31,6 +31,12 @@ def test_envelope_topic_uses_prefix_and_family() -> None:
         producer="wie",
     )
     assert wie.topic("mtip") == "mtip.wie"
+    mse = EventEnvelope(
+        event_type="mse.opportunity.scored",
+        idempotency_key="idem-mse-1",
+        producer="mse",
+    )
+    assert mse.topic("mtip") == "mtip.mse"
     dumped = envelope.model_dump(mode="json")
     restored = EventEnvelope.model_validate(dumped)
     assert restored.idempotency_key == envelope.idempotency_key

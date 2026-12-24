@@ -111,7 +111,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 5
+            assert body["phase"] == 6
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -161,6 +161,26 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             clusters = await client.get("/api/v1/wie/clusters")
             assert clusters.status_code == 200
             assert "clusters" in clusters.json()
+            mse = await client.get("/api/v1/mse/status")
+            assert mse.status_code == 200
+            assert mse.json()["phase"] == 6
+            strategies = await client.get("/api/v1/mse/strategies")
+            assert strategies.status_code == 200
+            assert len(strategies.json()["strategies"]) >= 3
+            comparison = await client.get("/api/v1/mse/comparison")
+            assert comparison.status_code == 200
+            assert "guardrail" in comparison.json()
+            regime = await client.get("/api/v1/mse/regime")
+            assert regime.status_code == 200
+            opportunities = await client.get("/api/v1/mse/opportunities")
+            assert opportunities.status_code == 200
+            signals = await client.get("/api/v1/mse/signals")
+            assert signals.status_code == 200
+            denied_strategy = await client.patch(
+                f"/api/v1/mse/strategies/{strategies.json()['strategies'][0]['id']}",
+                json={"is_enabled": True},
+            )
+            assert denied_strategy.status_code == 401
             denied_wallet = await client.post(
                 "/api/v1/htis/wallets",
                 json={"address": "11111111111111111111111111111111"},
@@ -242,6 +262,13 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
                 json={"addresses": ["not-a-wallet", "11111111111111111111111111111111"]},
             )
             assert imported.status_code == 200
+            patched = await client.patch(
+                f"/api/v1/mse/strategies/{strategies.json()['strategies'][0]['id']}",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"is_enabled": True},
+            )
+            assert patched.status_code == 200
+            assert patched.json()["is_enabled"] is True
             assert imported.json()["rejected"]
             watchlist = await client.post(
                 "/api/v1/htis/watchlists",

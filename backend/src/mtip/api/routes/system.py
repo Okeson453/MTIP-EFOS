@@ -41,7 +41,7 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         "environment": settings.environment,
         "trading_mode": settings.trading_mode,
         "live_trading_enabled": settings.live_trading_enabled,
-        "phase": 5,
+        "phase": 6,
         "checks": checks,
         "counts": {
             "chains": int(chain_count or 0),
@@ -57,12 +57,14 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         },
         "agent_handoff": list(AGENT_HANDOFF),
         "notes": [
-            "Phase 5 clusters wallets and records verified, probable, and weak relationships.",
+            "Phase 6 evaluates smart-money, independent, and hybrid strategies.",
             "Unverified security properties are never treated as safe.",
             "A wallet is never classified as profitable from unrealized gains alone.",
             "Incomplete history is marked incomplete. Missing fills and prices are never invented.",
             "Wallet graph edges never claim real-world identity without reliable public evidence.",
-            "Grok agents are not invoked in Phase 5.",
+            "Opportunity scores stay blocked when MCIE security or market-data integrity fails.",
+            "Strategy ranks stay insufficient-sample until out-of-sample evidence is large enough.",
+            "Grok agents are not invoked in Phase 6.",
             "If market-data integrity fails, new trade eligibility is blocked.",
         ],
     }

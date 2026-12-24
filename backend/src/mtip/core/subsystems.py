@@ -43,7 +43,7 @@ SUBSYSTEMS: tuple[Subsystem, ...] = (
         "MSE",
         "Market & Strategy Engine",
         6,
-        "pending",
+        "active",
         "Smart-money, independent, and hybrid quantitative strategies.",
     ),
     Subsystem(

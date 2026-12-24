@@ -260,6 +260,10 @@ export type McieReport = {
   security_assessment: { checks?: Record<string, { status?: string; passed?: boolean | null; reason?: string | null }> };
   screening: { verdict?: string; reasons?: string[]; unverified?: string[]; failed?: string[] };
   discovery: { narratives?: string[]; migration?: { status?: string } };
+  opportunity_score: string | null;
+  opportunity_status: string | null;
+  opportunity_detail?: { reasons?: string[]; status?: string };
+  opportunity_scored_at?: string | null;
 };
 
 export type McieLaunch = LaunchRow & {
@@ -448,6 +452,106 @@ export async function fetchHtisRankings(): Promise<{
   empty_reason: string | null;
 }> {
   return getJson("/api/v1/htis/rankings");
+}
+
+export type MseStrategy = {
+  id: string;
+  name: string;
+  family: string;
+  version: number;
+  is_enabled: boolean;
+  entry_rules: Record<string, unknown>;
+  exit_rules: Record<string, unknown>;
+  sizing_rules: Record<string, unknown>;
+  risk_params: Record<string, unknown>;
+  confidence_score: string | null;
+  market_regime: string;
+  performance_history: Record<string, unknown>;
+  evaluation_state: string;
+  comparison_rank: number | null;
+  last_evaluated_at: string | null;
+  realized_pnl: null;
+};
+
+export type MseSignal = {
+  id: string;
+  emitted_at: string;
+  strategy: string;
+  family: string;
+  address: string | null;
+  symbol: string | null;
+  direction: string;
+  confidence: string | null;
+  payload: { reasons?: string[] } & Record<string, unknown>;
+};
+
+export type MseOpportunity = {
+  token_id: string;
+  chain: string;
+  address: string;
+  symbol: string | null;
+  name: string | null;
+  verdict: string;
+  opportunity_score: string | null;
+  opportunity_status: string;
+  opportunity_detail: { reasons?: string[] };
+  opportunity_scored_at: string | null;
+};
+
+export async function fetchMseStatus(): Promise<{
+  phase: number;
+  enabled: boolean;
+  heartbeat_ok: boolean;
+  strategies: number;
+  signals: number;
+  opportunity_scored: number;
+  opportunity_blocked: number;
+  regime: string;
+  regime_observed_at: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/mse/status");
+}
+
+export async function fetchMseStrategies(): Promise<{
+  strategies: MseStrategy[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/mse/strategies");
+}
+
+export async function fetchMseSignals(): Promise<{
+  signals: MseSignal[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/mse/signals");
+}
+
+export async function fetchMseRegime(): Promise<{
+  regime: string;
+  confidence: string | null;
+  observed_at: string | null;
+  detail: Record<string, unknown>;
+}> {
+  return getJson("/api/v1/mse/regime");
+}
+
+export async function fetchMseOpportunities(): Promise<{
+  opportunities: MseOpportunity[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/mse/opportunities");
+}
+
+export async function fetchMseComparison(): Promise<{
+  strategies: MseStrategy[];
+  validated: number;
+  insufficient_sample: number;
+  note: string;
+  guardrail: string;
+}> {
+  return getJson("/api/v1/mse/comparison");
 }
 
 export async function fetchCheckpoints(): Promise<{

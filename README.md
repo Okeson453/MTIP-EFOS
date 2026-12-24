@@ -2,21 +2,20 @@
 
 Institutional-grade, multi-chain cryptocurrency intelligence and autonomous trading platform.
 
-This repository currently contains **Phase 5: WIE wallet clustering and relationship graphs**. Later phases add strategy research, six-agent orchestration, risk, execution, and live trading. The platform never fabricates market data, wallet performance, graph edges, agent outputs, security verdicts, or PnL.
+This repository currently contains **Phase 6: MSE quantitative strategies and opportunity scoring**. Later phases add six-agent orchestration, risk, execution, and live trading. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, or PnL.
 
-## What Phase 5 delivers
+## What Phase 6 delivers
 
-- Deterministic wallet clustering and connected-component detection over ingested transactions and HTIS wallet records
-- Common funding-source detection, including direct and multi-hop SOL, native, and stablecoin provenance
-- Shared transaction-pattern and temporal co-execution analysis
-- Wallet interaction graphs and wallet-to-token relationship mapping
-- Developer-to-insider, early-buyer, coordinated-trading, and repeated-launch relationship detection
-- Wallet reputation scoring and behavioral fingerprints from observed history
-- Every cluster and edge stores verified, probable, or weak confidence plus supporting evidence
-- Persistence in PostgreSQL/TimescaleDB and typed WIE events on Redpanda
-- Terminal sections for Wallet Relationship Graph and Wallet Intelligence wired to live WIE APIs
+- Strategy A smart-money following that uses only complete, realized-profitable qualified wallets and never blindly copies transactions
+- Strategy B independent quantitative detectors for momentum, volume, liquidity, buying pressure, structure, volatility, and accumulation/distribution
+- Strategy C hybrid intelligence that fail-closes unless MCIE security and market-data integrity pass
+- Persisted entry/exit rules, sizing, risk parameters, confidence, regime, and performance history for every strategy
+- Fail-closed opportunity scores on evaluated tokens
+- Continuous strategy comparison with sample-size and out-of-sample guardrails
+- Persistence in PostgreSQL/TimescaleDB and typed MSE events on Redpanda
+- Terminal Strategy Management plus opportunity scores on Overview and Live Token Scanner
 
-Truncated transaction payloads stay unused. Missing hops, holders, or identities are never invented. Graph correlation is never treated as real-world identity attribution.
+Incomplete wallets, unrealized-only profit, unverified security, and unreliable market data never produce a trade-ready score or a promoted strategy rank. Observed follow-through is research evidence, not realized trading PnL.
 
 Phase 1–4 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, multi-chain adapters, MCIE fail-closed screening, HTIS reconstruction, and the 21-section terminal.
 
@@ -79,6 +78,7 @@ python -m mtip.workers.ingestion
 python -m mtip.workers.mcie
 python -m mtip.workers.htis
 python -m mtip.workers.wie
+python -m mtip.workers.mse
 ```
 
 ### Frontend without Docker
@@ -99,6 +99,7 @@ See `.env.example`. Required groups:
 - MCIE screening defaults and worker interval
 - HTIS reconstruction bounds: history days, signature pages, and per-cycle wallet/transaction caps
 - WIE cycle bounds: transaction, launch, and holder limits
+- MSE evaluation interval and per-cycle token limit
 - Optional paid keys: Helius, QuickNode, Triton, Birdeye, Bitquery, GoldRush, Toncenter, TronGrid, RugCheck, GoPlus, Solscan, Bubblemaps
 - Risk defaults
 - Optional `MTIP_XAI_API_KEY` (unused until Phase 7)
@@ -115,7 +116,7 @@ alembic upgrade head
 alembic downgrade -1
 ```
 
-Revision `0005_phase5_wie` extends `wallets`, `wallet_clusters`, and `wallet_cluster_members` and adds `wallet_funding_paths` and `wallet_token_links`.
+Revision `0006_phase6_mse` extends `trading_strategies` and `token_intelligence_reports` and adds `market_regime_snapshots` and `opportunity_score_history`.
 
 ## Verification
 
@@ -130,9 +131,9 @@ docker compose config
 
 Integration tests expect TimescaleDB, Redis, and Redpanda on localhost. Live provider tests run only when `MTIP_LIVE_PROVIDER_TESTS=1`.
 
-## Phase 6 readiness
+## Phase 7 readiness
 
-Phase 6 implements the Market & Strategy Engine. WIE continues to distinguish verified, probable, and weak relationships and never claims real-world identity from graph correlation alone.
+Phase 7 implements the Multi-Agent Autonomous Execution System. MSE continues to refuse fabricated scores, ranks, and PnL. Grok agents are not invoked in Phase 6.
 
 ## Specifications
 

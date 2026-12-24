@@ -36,3 +36,11 @@ def test_solana_is_seeded_as_production_priority() -> None:
     assert "htis_reconstruction_jobs" in Base.metadata.tables
     assert "wallet_funding_paths" in Base.metadata.tables
     assert "wallet_token_links" in Base.metadata.tables
+    assert "market_regime_snapshots" in Base.metadata.tables
+    assert "opportunity_score_history" in Base.metadata.tables
+    strategy = Base.metadata.tables["trading_strategies"]
+    assert "confidence_score" in strategy.c
+    assert "evaluation_state" in strategy.c
+    report = Base.metadata.tables["token_intelligence_reports"]
+    assert "opportunity_score" in report.c
+    assert "opportunity_status" in report.c

@@ -5,6 +5,7 @@ import {
   fetchIngestionStatus,
   fetchMcieScanner,
   fetchMcieStatus,
+  fetchMseStatus,
   fetchReady,
   fetchSubsystems,
   fetchSystemStatus,
@@ -25,9 +26,10 @@ export default async function OverviewPage() {
   let scanner: Awaited<ReturnType<typeof fetchMcieScanner>> | null = null;
   let htis: Awaited<ReturnType<typeof fetchHtisStatus>> | null = null;
   let wie: Awaited<ReturnType<typeof fetchWieStatus>> | null = null;
+  let mse: Awaited<ReturnType<typeof fetchMseStatus>> | null = null;
 
   try {
-    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie] = await Promise.all([
+    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse] = await Promise.all([
       fetchSystemStatus(),
       fetchReady(),
       fetchSubsystems(),
@@ -36,6 +38,7 @@ export default async function OverviewPage() {
       fetchMcieScanner(),
       fetchHtisStatus(),
       fetchWieStatus(),
+      fetchMseStatus(),
     ]);
   } catch (error) {
     statusError = error instanceof Error ? error.message : "Unable to reach the API";
@@ -47,9 +50,10 @@ export default async function OverviewPage() {
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-terminal-accent">01</p>
         <h2 className="mt-1 text-2xl font-semibold">Overview Dashboard</h2>
         <p className="mt-2 max-w-3xl text-sm text-terminal-muted">
-          Live backend health, adapter integrity, MCIE screening, HTIS reconstruction, and WIE
-          relationship graphs. Wallet profit is shown only from realized reconstruction. Graph
-          edges never claim real-world identity.
+          Live backend health, adapter integrity, MCIE screening, HTIS reconstruction, WIE
+          relationship graphs, and MSE opportunity scores. Wallet profit is shown only from
+          realized reconstruction. Opportunity scores stay blocked when security or market-data
+          integrity fails. Graph edges never claim real-world identity.
         </p>
       </div>
 
@@ -93,6 +97,14 @@ export default async function OverviewPage() {
               <p className="mt-2 text-lg">{wie?.relationships ?? "—"}</p>
               <p className="mt-1 font-mono text-xs text-terminal-muted">
                 clusters {wie?.clusters ?? "—"} · heartbeat {wie?.heartbeat_ok ? "fresh" : "stale"}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">MSE regime</p>
+              <p className="mt-2 text-lg">{mse?.regime ?? "unknown"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                scored {mse?.opportunity_scored ?? "—"} · blocked {mse?.opportunity_blocked ?? "—"} ·
+                heartbeat {mse?.heartbeat_ok ? "fresh" : "stale"}
               </p>
             </div>
           </section>
@@ -156,6 +168,7 @@ export default async function OverviewPage() {
                     <th>Liquidity USD</th>
                     <th>Verdict</th>
                     <th>Risk</th>
+                    <th>Opportunity</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -168,6 +181,11 @@ export default async function OverviewPage() {
                       <td className="font-mono">{formatUsd(token.liquidity_usd)}</td>
                       <td className="font-mono uppercase">{token.verdict}</td>
                       <td className="text-terminal-muted">{token.risk_classification}</td>
+                      <td className="font-mono">
+                        {token.opportunity_status === "scored" && token.opportunity_score
+                          ? token.opportunity_score
+                          : token.opportunity_status || "unscored"}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -14,6 +14,11 @@ import {
   fetchHtisWallets,
   type HtisWallet,
   fetchMcieSecurity,
+  fetchMseComparison,
+  fetchMseOpportunities,
+  fetchMseRegime,
+  fetchMseSignals,
+  fetchMseStrategies,
   fetchPairs,
   fetchPortfolio,
   fetchPublicConfig,
@@ -144,6 +149,7 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
                   <th>Top 10 ex-infra</th>
                   <th>Mint revoked</th>
                   <th>Verdict</th>
+                  <th>Opportunity</th>
                 </tr>
               </thead>
               <tbody>
@@ -169,6 +175,11 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
                             : "no"}
                       </td>
                       <td className="font-mono uppercase">{token.verdict}</td>
+                      <td className="font-mono">
+                        {token.opportunity_status === "scored" && token.opportunity_score
+                          ? token.opportunity_score
+                          : token.opportunity_status || "unscored"}
+                      </td>
                     </tr>
                   );
                 })}
@@ -372,6 +383,183 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
         return <EmptyState title="Trader Rankings" detail={data.empty_reason || emptyReason} />;
       }
       return <WalletTable wallets={data.rankings} showRank />;
+    }
+
+    if (slug === "strategies") {
+      const [strategies, comparison, regime, signals, opportunities] = await Promise.all([
+        fetchMseStrategies(),
+        fetchMseComparison(),
+        fetchMseRegime(),
+        fetchMseSignals(),
+        fetchMseOpportunities(),
+      ]);
+      if (strategies.strategies.length === 0) {
+        return (
+          <EmptyState
+            title="Strategy Management"
+            detail={strategies.empty_reason || emptyReason}
+          />
+        );
+      }
+      return (
+        <div className="space-y-4">
+          <section className="grid gap-3 md:grid-cols-3">
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Market regime</p>
+              <p className="mt-2 text-lg">{regime.regime}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                confidence {regime.confidence ?? "unavailable"}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Validated ranks</p>
+              <p className="mt-2 text-lg">{comparison.validated}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                insufficient sample {comparison.insufficient_sample}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Opportunity scores</p>
+              <p className="mt-2 text-lg">
+                {opportunities.opportunities.filter((row) => row.opportunity_status === "scored").length}
+              </p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                blocked{" "}
+                {
+                  opportunities.opportunities.filter((row) => row.opportunity_status === "blocked")
+                    .length
+                }
+              </p>
+            </div>
+          </section>
+          <p className="text-sm text-terminal-muted">{comparison.guardrail}</p>
+          <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+            <table className="terminal-table w-full text-left text-sm">
+              <thead className="font-mono text-xs uppercase text-terminal-muted">
+                <tr>
+                  <th className="px-4 py-3">Strategy</th>
+                  <th>Family</th>
+                  <th>Enabled</th>
+                  <th>Regime</th>
+                  <th>State</th>
+                  <th>Rank</th>
+                  <th>Confidence</th>
+                  <th>Sample</th>
+                </tr>
+              </thead>
+              <tbody>
+                {strategies.strategies.map((strategy) => {
+                  const history = strategy.performance_history || {};
+                  const sample =
+                    typeof history.sample_size === "number" ? String(history.sample_size) : "0";
+                  return (
+                    <tr key={strategy.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2">{strategy.name}</td>
+                      <td>{strategy.family}</td>
+                      <td>{strategy.is_enabled ? "yes" : "no"}</td>
+                      <td>{strategy.market_regime}</td>
+                      <td>{strategy.evaluation_state}</td>
+                      <td className="font-mono">{strategy.comparison_rank ?? "—"}</td>
+                      <td className="font-mono">{strategy.confidence_score ?? "unscored"}</td>
+                      <td className="font-mono">{sample}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="grid gap-3 lg:grid-cols-3">
+            {strategies.strategies.map((strategy) => (
+              <pre
+                key={`${strategy.id}-rules`}
+                className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel p-4 font-mono text-xs text-terminal-muted"
+              >
+                {JSON.stringify(
+                  {
+                    name: strategy.name,
+                    entry_rules: strategy.entry_rules,
+                    exit_rules: strategy.exit_rules,
+                    sizing_rules: strategy.sizing_rules,
+                    risk_params: strategy.risk_params,
+                    realized_pnl: strategy.realized_pnl,
+                  },
+                  null,
+                  2,
+                )}
+              </pre>
+            ))}
+          </div>
+          {signals.signals.length === 0 ? (
+            <EmptyState title="Strategy signals" detail={signals.empty_reason || emptyReason} />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Time</th>
+                    <th>Strategy</th>
+                    <th>Token</th>
+                    <th>Direction</th>
+                    <th>Confidence</th>
+                    <th>Reasons</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {signals.signals.map((signal) => (
+                    <tr key={signal.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2 font-mono text-xs">{signal.emitted_at}</td>
+                      <td>{signal.strategy}</td>
+                      <td className="font-mono text-xs">
+                        {signal.symbol || (signal.address ? shortAddress(signal.address) : "—")}
+                      </td>
+                      <td>{signal.direction}</td>
+                      <td className="font-mono">{signal.confidence ?? "—"}</td>
+                      <td className="wrap font-mono text-xs">
+                        {(signal.payload?.reasons ?? []).join(", ") || "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {opportunities.opportunities.length === 0 ? (
+            <EmptyState
+              title="Opportunity scores"
+              detail={opportunities.empty_reason || emptyReason}
+            />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Token</th>
+                    <th>Verdict</th>
+                    <th>Status</th>
+                    <th>Score</th>
+                    <th>Reasons</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {opportunities.opportunities.map((row) => (
+                    <tr key={row.token_id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2">
+                        {tokenLabel(row.symbol, row.name, row.address)}
+                      </td>
+                      <td className="font-mono uppercase">{row.verdict}</td>
+                      <td>{row.opportunity_status}</td>
+                      <td className="font-mono">{row.opportunity_score ?? "blocked"}</td>
+                      <td className="wrap font-mono text-xs">
+                        {(row.opportunity_detail?.reasons ?? []).join(", ") || "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      );
     }
 
     if (slug === "chains") {

@@ -53,3 +53,8 @@ test("WIE graph refuses fabricated relationships", () => {
   assert.match(navSource, /observed chain evidence/);
   assert.match(navSource, /verified, probable, and weak confidence filters/);
 });
+
+test("MSE strategy management refuses small-sample ranking", () => {
+  assert.match(navSource, /insufficient-sample until out-of-sample evidence is large enough/);
+  assert.match(navSource, /fail-closed opportunity scores/);
+});

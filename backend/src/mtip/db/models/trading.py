@@ -32,6 +32,17 @@ class TradingStrategy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "family IN ('smart_money', 'independent', 'hybrid')",
             name="family",
         ),
+        CheckConstraint(
+            "market_regime IN ("
+            "'bull', 'bear', 'sideways', 'high_volatility', "
+            "'low_liquidity', 'crash_stress', 'unknown'"
+            ")",
+            name="market_regime",
+        ),
+        CheckConstraint(
+            "evaluation_state IN ('insufficient_sample', 'validated')",
+            name="evaluation_state",
+        ),
     )
 
     name: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -42,6 +53,16 @@ class TradingStrategy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     sizing_rules: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     risk_params: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    confidence_score: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
+    market_regime: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    performance_history: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    evaluation_state: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="insufficient_sample"
+    )
+    comparison_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_evaluated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class StrategySignal(Base):

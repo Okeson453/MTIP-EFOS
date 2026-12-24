@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     wie_launch_limit: int = 400
     wie_holder_limit: int = 2000
     wie_heartbeat_ttl_seconds: int = 180
+    mse_enabled: bool = True
+    mse_interval_seconds: int = 90
+    mse_token_limit: int = 500
+    mse_heartbeat_ttl_seconds: int = 180
 
     xai_api_key: SecretStr | None = None
     xai_base_url: str = "https://api.x.ai/v1"

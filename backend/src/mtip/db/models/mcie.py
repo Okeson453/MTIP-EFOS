@@ -72,6 +72,12 @@ class TokenIntelligenceReport(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     discovery: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     wallet_activity: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     risk_classification: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    opportunity_score: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
+    opportunity_status: Mapped[str] = mapped_column(String(32), nullable=False, default="unscored")
+    opportunity_detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    opportunity_scored_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class DiscoverySignal(UUIDPrimaryKeyMixin, TimestampMixin, Base):

@@ -42,4 +42,6 @@ HYPERTABLES: tuple[tuple[str, str], ...] = (
     ("stop_loss_events", "triggered_at"),
     ("trailing_stop_events", "occurred_at"),
     ("audit_events", "occurred_at"),
+    ("market_regime_snapshots", "observed_at"),
+    ("opportunity_score_history", "scored_at"),
 )
