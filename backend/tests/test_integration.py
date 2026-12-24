@@ -8,7 +8,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from mtip.config import get_settings, reset_settings_cache
-from mtip.db.schema import HYPERTABLES, PHASE_9_TABLES, PHASE_10_TABLES, SECTION_5_ENTITIES
+from mtip.db.schema import (
+    HYPERTABLES,
+    PHASE_9_TABLES,
+    PHASE_10_TABLES,
+    PHASE_11_TABLES,
+    SECTION_5_ENTITIES,
+)
 from mtip.main import create_app
 
 pytestmark = pytest.mark.integration
@@ -55,6 +61,8 @@ async def test_migrations_created_entities_and_hypertables(require_stack: None) 
         assert missing_phase9 == []
         missing_phase10 = [name for name in PHASE_10_TABLES if name not in tables]
         assert missing_phase10 == []
+        missing_phase11 = [name for name in PHASE_11_TABLES if name not in tables]
+        assert missing_phase11 == []
         hypertables = {
             row[0]
             for row in (
@@ -115,7 +123,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 10
+            assert body["phase"] == 11
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -310,6 +318,35 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
                 json={"proposal_id": "00000000-0000-0000-0000-000000000001"},
             )
             assert denied_execute.status_code == 401
+
+            tae = await client.get("/api/v1/tae/status")
+            assert tae.status_code == 200
+            tae_body = tae.json()
+            assert tae_body["phase"] == 11
+            assert tae_body["live_pnl_available"] is False
+            assert tae_body["books"]["live"]["result_label"] == "live"
+            assert tae_body["books"]["paper"]["result_label"] == "paper"
+            assert tae_body["books"]["shadow"]["result_label"] == "shadow"
+            assert tae_body["books"]["simulated"]["result_label"] == "simulated"
+            assert tae_body["books"]["live"]["pnl"]["realized"]["available"] is False
+            assert tae_body["books"]["live"]["invested_capital"]["available"] is False
+            assert tae_body["books"]["live"]["pnl"]["unrealized"]["available"] is False
+            assert tae_body["books"]["paper"]["invested_capital"]["available"] is False
+            assert tae_body["books"]["paper"]["live_realized_pnl"] is False
+            live_portfolio = await client.get("/api/v1/tae/portfolio?book=live")
+            assert live_portfolio.status_code == 200
+            paper_portfolio = await client.get("/api/v1/tae/portfolio?book=paper")
+            assert paper_portfolio.status_code == 200
+            performance = await client.get("/api/v1/tae/performance?book=live")
+            assert performance.status_code == 200
+            costs = await client.get("/api/v1/tae/costs?book=paper")
+            assert costs.status_code == 200
+            attribution = await client.get("/api/v1/tae/attribution?dimension=strategy")
+            assert attribution.status_code == 200
+            agents = await client.get("/api/v1/tae/agents")
+            assert agents.status_code == 200
+            denied_tae = await client.post("/api/v1/tae/runs")
+            assert denied_tae.status_code == 401
 
             settings = get_settings()
             login = await client.post(

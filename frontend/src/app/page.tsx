@@ -14,7 +14,9 @@ import {
   fetchRmeStatus,
   fetchSubsystems,
   fetchSystemStatus,
+  fetchTaeStatus,
   fetchWieStatus,
+  formatTaeMetric,
   formatUsd,
   tokenLabel,
 } from "@/lib/api";
@@ -36,9 +38,10 @@ export default async function OverviewPage() {
   let rme: Awaited<ReturnType<typeof fetchRmeStatus>> | null = null;
   let hre: Awaited<ReturnType<typeof fetchHreStatus>> | null = null;
   let mle: Awaited<ReturnType<typeof fetchMleStatus>> | null = null;
+  let tae: Awaited<ReturnType<typeof fetchTaeStatus>> | null = null;
 
   try {
-    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae, rme, hre, mle] =
+    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae, rme, hre, mle, tae] =
       await Promise.all([
         fetchSystemStatus(),
         fetchReady(),
@@ -53,6 +56,7 @@ export default async function OverviewPage() {
         fetchRmeStatus(),
         fetchHreStatus(),
         fetchMleStatus(),
+        fetchTaeStatus(),
       ]);
   } catch (error) {
     statusError = error instanceof Error ? error.message : "Unable to reach the API";
@@ -66,10 +70,10 @@ export default async function OverviewPage() {
         <p className="mt-2 max-w-3xl text-sm text-terminal-muted">
           Live backend health, adapter integrity, MCIE screening, HTIS reconstruction, WIE
           relationship graphs, MSE opportunity scores, MAE agent status, deterministic RME
-          controls, and HRE replay coverage. Wallet profit is shown only from realized
-          reconstruction. Opportunity scores stay blocked when security or market-data integrity
-          fails. Agent decisions, exposure, signed transactions, and simulated PnL are never
-          fabricated or presented as live profit.
+          controls, HRE replay coverage, and TAE fail-closed analytics. Wallet profit is shown only
+          from realized reconstruction. Opportunity scores stay blocked when security or market-data
+          integrity fails. Agent decisions, exposure, signed transactions, and simulated PnL are
+          never fabricated or presented as live profit.
         </p>
       </div>
 
@@ -149,6 +153,17 @@ export default async function OverviewPage() {
               <p className="mt-2 text-lg">{mle?.broadcast_allowed ? "live allowed" : "broadcast blocked"}</p>
               <p className="mt-1 font-mono text-xs text-terminal-muted">
                 mode {mle?.mode ?? "paper"} · heartbeat {mle?.heartbeat_ok ? "fresh" : "stale"}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">TAE live portfolio</p>
+              <p className="mt-2 text-lg">
+                {formatTaeMetric(tae?.books.live.total_portfolio_value)}
+              </p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                live PnL {tae?.live_pnl_available ? "available" : "unavailable"} · paper book{" "}
+                {tae?.books.paper.capital_state ?? "unconfigured"} · heartbeat{" "}
+                {tae?.heartbeat_ok ? "fresh" : "stale"}
               </p>
             </div>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">

@@ -42,6 +42,10 @@ import {
   fetchPairs,
   fetchPortfolio,
   fetchPublicConfig,
+  fetchTaeAgents,
+  fetchTaeAttribution,
+  fetchTaeStatus,
+  formatTaeMetric,
   fetchScreening,
   fetchWieClusters,
   fetchWieGraph,
@@ -78,6 +82,152 @@ export default async function SectionPage({ params }: Props) {
       </div>
       <SectionBody slug={slug} emptyReason={section.emptyReason} />
     </div>
+  );
+}
+
+function TaeBookPanel({
+  title,
+  book,
+}: {
+  title: string;
+  book: {
+    result_label: string;
+    live_realized_pnl: boolean;
+    capital_state: string;
+    total_portfolio_value: { value: string | null; available: boolean; state: string; reason: string | null };
+    available_capital: { value: string | null; available: boolean; state: string; reason: string | null };
+    invested_capital: { value: string | null; available: boolean; state: string; reason: string | null };
+    pnl: {
+      realized: { value: string | null; available: boolean; state: string; reason: string | null };
+      unrealized: { value: string | null; available: boolean; state: string; reason: string | null };
+      daily: { value: string | null; available: boolean; state: string; reason: string | null };
+      weekly: { value: string | null; available: boolean; state: string; reason: string | null };
+      monthly: { value: string | null; available: boolean; state: string; reason: string | null };
+      lifetime: { value: string | null; available: boolean; state: string; reason: string | null };
+    };
+    performance: {
+      win_rate: { value: string | null; available: boolean; state: string; reason: string | null };
+      profit_factor: { value: string | null; available: boolean; state: string; reason: string | null };
+      max_drawdown: { value: string | null; available: boolean; state: string; reason: string | null };
+      average_trade_duration_seconds: {
+        value: string | null;
+        available: boolean;
+        state: string;
+        reason: string | null;
+      };
+      sample_state: string;
+    };
+    costs: {
+      transaction_costs_usd: { value: string | null; available: boolean; state: string; reason: string | null };
+      expected_slippage_bps: { value: string | null; available: boolean; state: string; reason: string | null };
+      realized_slippage_bps: { value: string | null; available: boolean; state: string; reason: string | null };
+    };
+    empty_reason: string | null;
+  };
+}) {
+  return (
+    <section className="rounded border border-terminal-line bg-terminal-panel p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <p className="font-mono text-xs uppercase text-terminal-muted">
+          {book.result_label} · live realized PnL {book.live_realized_pnl ? "yes" : "no"}
+        </p>
+      </div>
+      <div className="mt-3 grid gap-3 md:grid-cols-3">
+        <MetricTile label="Total value" value={formatTaeMetric(book.total_portfolio_value)} />
+        <MetricTile label="Available capital" value={formatTaeMetric(book.available_capital)} />
+        <MetricTile label="Invested capital" value={formatTaeMetric(book.invested_capital)} />
+        <MetricTile label="Realized PnL" value={formatTaeMetric(book.pnl.realized)} />
+        <MetricTile label="Unrealized PnL" value={formatTaeMetric(book.pnl.unrealized)} />
+        <MetricTile label="Daily PnL" value={formatTaeMetric(book.pnl.daily)} />
+        <MetricTile label="Weekly PnL" value={formatTaeMetric(book.pnl.weekly)} />
+        <MetricTile label="Monthly PnL" value={formatTaeMetric(book.pnl.monthly)} />
+        <MetricTile label="Lifetime PnL" value={formatTaeMetric(book.pnl.lifetime)} />
+        <MetricTile label="Win rate" value={formatTaeMetric(book.performance.win_rate)} />
+        <MetricTile label="Profit factor" value={formatTaeMetric(book.performance.profit_factor)} />
+        <MetricTile label="Max drawdown" value={formatTaeMetric(book.performance.max_drawdown)} />
+        <MetricTile
+          label="Avg duration (s)"
+          value={formatTaeMetric(book.performance.average_trade_duration_seconds)}
+        />
+        <MetricTile label="Transaction costs" value={formatTaeMetric(book.costs.transaction_costs_usd)} />
+        <MetricTile label="Expected slippage" value={formatTaeMetric(book.costs.expected_slippage_bps)} />
+        <MetricTile label="Realized slippage" value={formatTaeMetric(book.costs.realized_slippage_bps)} />
+      </div>
+      <p className="mt-3 font-mono text-xs text-terminal-muted">
+        capital {book.capital_state} · sample {book.performance.sample_state}
+      </p>
+      {book.empty_reason ? (
+        <p className="mt-2 text-sm text-terminal-muted">{book.empty_reason}</p>
+      ) : null}
+    </section>
+  );
+}
+
+function MetricTile({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="font-mono text-xs text-terminal-muted">{label}</p>
+      <p className="mt-1 text-sm">{value}</p>
+    </div>
+  );
+}
+
+function TaeAttributionTable({
+  title,
+  rows,
+  empty,
+}: {
+  title: string;
+  rows: {
+    book: string;
+    key: string;
+    family?: string;
+    result_label: string;
+    realized_pnl?: { value: string | null; available: boolean; state: string; reason: string | null };
+    sample_state: string;
+    underperforming?: boolean;
+    accuracy?: { value: string | null; available: boolean; state: string; reason: string | null };
+  }[];
+  empty: string;
+}) {
+  if (rows.length === 0) {
+    return <EmptyState title={title} detail={empty} />;
+  }
+  return (
+    <section className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+      <div className="px-4 py-3">
+        <h3 className="text-sm font-semibold">{title}</h3>
+      </div>
+      <table className="terminal-table w-full text-left text-sm">
+        <thead className="font-mono text-xs uppercase text-terminal-muted">
+          <tr>
+            <th className="px-4 py-3">Key</th>
+            <th>Book</th>
+            <th>Label</th>
+            <th>Realized PnL</th>
+            <th>Sample</th>
+            <th>Flag</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.book}-${row.key}`} className="border-t border-terminal-line">
+              <td className="px-4 py-2">{row.key}</td>
+              <td>{row.book}</td>
+              <td>{row.result_label}</td>
+              <td className="font-mono">
+                {row.accuracy
+                  ? formatTaeMetric(row.accuracy)
+                  : formatTaeMetric(row.realized_pnl)}
+              </td>
+              <td className="font-mono">{row.sample_state}</td>
+              <td>{row.underperforming ? "underperforming" : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 
@@ -513,13 +663,16 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "strategies") {
-      const [strategies, comparison, regime, signals, opportunities] = await Promise.all([
-        fetchMseStrategies(),
-        fetchMseComparison(),
-        fetchMseRegime(),
-        fetchMseSignals(),
-        fetchMseOpportunities(),
-      ]);
+      const [strategies, comparison, regime, signals, opportunities, attribution] = await Promise.all(
+        [
+          fetchMseStrategies(),
+          fetchMseComparison(),
+          fetchMseRegime(),
+          fetchMseSignals(),
+          fetchMseOpportunities(),
+          fetchTaeAttribution("strategy"),
+        ],
+      );
       if (strategies.strategies.length === 0) {
         return (
           <EmptyState
@@ -616,6 +769,11 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
               </pre>
             ))}
           </div>
+          <TaeAttributionTable
+            title="TAE strategy attribution"
+            rows={attribution.rows}
+            empty="Strategy attribution stays insufficient_sample until verified closed trades exist."
+          />
           {signals.signals.length === 0 ? (
             <EmptyState title="Strategy signals" detail={signals.empty_reason || emptyReason} />
           ) : (
@@ -1361,9 +1519,14 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "history") {
-      const [orders, receipts] = await Promise.all([fetchMleOrders(), fetchMleReceipts()]);
+      const [orders, receipts, tae] = await Promise.all([
+        fetchMleOrders(),
+        fetchMleReceipts(),
+        fetchTaeStatus(),
+      ]);
       return (
         <div className="space-y-4">
+          <TaeBookPanel title="Live costs and slippage" book={tae.books.live} />
           {orders.orders.length === 0 ? (
             <EmptyState title="Trade history" detail={orders.empty_reason || emptyReason} />
           ) : (
@@ -1426,17 +1589,20 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "portfolio") {
-      const [data, quote, mle] = await Promise.all([
+      const [data, quote, mle, tae] = await Promise.all([
         fetchPortfolio(),
         fetchMleQuote(),
         fetchMleStatus(),
+        fetchTaeStatus(),
       ]);
       return (
         <div className="space-y-4">
           <div className="grid gap-3 md:grid-cols-3">
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">
               <p className="font-mono text-xs text-terminal-muted">Live PnL</p>
-              <p className="mt-2 text-lg">{data.pnl_available ? "available" : "unavailable"}</p>
+              <p className="mt-2 text-lg">
+                {data.pnl_available ? (data.pnl ?? "available") : "unavailable"}
+              </p>
             </div>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">
               <p className="font-mono text-xs text-terminal-muted">Live positions</p>
@@ -1448,6 +1614,10 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
             </div>
           </div>
           <p className="text-sm text-terminal-muted">{data.empty_reason}</p>
+          <TaeBookPanel title="Live book" book={tae.books.live} />
+          <TaeBookPanel title="Paper book" book={tae.books.paper} />
+          <TaeBookPanel title="Shadow book" book={tae.books.shadow} />
+          <TaeBookPanel title="Simulated book" book={tae.books.simulated} />
           <div className="rounded border border-terminal-line bg-terminal-panel p-4">
             <p className="font-mono text-xs text-terminal-muted">Jupiter quote preview</p>
             <p className="mt-2 text-sm">
@@ -1470,6 +1640,49 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
           {(data.paper_balances ?? []).length > 0 ? (
             <BalanceTable rows={data.paper_balances ?? []} />
           ) : null}
+        </div>
+      );
+    }
+
+    if (slug === "analytics") {
+      const [tae, strategies, wallets, chains, agents] = await Promise.all([
+        fetchTaeStatus(),
+        fetchTaeAttribution("strategy"),
+        fetchTaeAttribution("wallet"),
+        fetchTaeAttribution("chain"),
+        fetchTaeAgents(),
+      ]);
+      return (
+        <div className="space-y-4">
+          <p className="text-sm text-terminal-muted">{tae.note}</p>
+          <p className="font-mono text-xs text-terminal-muted">
+            heartbeat {tae.heartbeat_ok ? "fresh" : "stale"} · live PnL{" "}
+            {tae.live_pnl_available ? "available" : "unavailable"}
+          </p>
+          <TaeBookPanel title="Live book" book={tae.books.live} />
+          <TaeBookPanel title="Paper book" book={tae.books.paper} />
+          <TaeBookPanel title="Shadow book" book={tae.books.shadow} />
+          <TaeBookPanel title="Simulated book" book={tae.books.simulated} />
+          <TaeAttributionTable
+            title="Strategy attribution"
+            rows={strategies.rows}
+            empty="Strategy attribution stays insufficient_sample until verified closed trades exist."
+          />
+          <TaeAttributionTable
+            title="Wallet-following attribution"
+            rows={wallets.rows}
+            empty="Wallet-following attribution stays insufficient_sample until qualified wallets produce shadow fills."
+          />
+          <TaeAttributionTable
+            title="Chain attribution"
+            rows={chains.rows}
+            empty="Chain attribution stays insufficient_sample until verified closed trades exist."
+          />
+          <TaeAttributionTable
+            title="Agent accuracy"
+            rows={agents.agents}
+            empty="Agent accuracy stays insufficient_sample until decisions link to downstream outcomes."
+          />
         </div>
       );
     }

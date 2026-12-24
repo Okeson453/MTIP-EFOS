@@ -2,7 +2,18 @@
 
 Institutional-grade, multi-chain cryptocurrency intelligence and autonomous trading platform.
 
-This repository currently contains **Phase 10: MLE multi-chain liquidity and execution**. Later phases add analytics and live deployment. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, exposure, PnL, signed transactions, historical prices, backtest results, paper fills, shadow PnL, or on-chain fills.
+This repository currently contains **Phase 11: TAE trading analytics**. Later phases add alerts and live deployment. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, exposure, PnL, signed transactions, historical prices, backtest results, paper fills, shadow PnL, or on-chain fills.
+
+## What Phase 11 delivers
+
+- Fail-closed portfolio accounting for total value, available capital, and invested capital
+- Realized, unrealized, daily, weekly, monthly, and lifetime PnL on separate live, paper, shadow, and simulated books
+- Win rate, profit factor, maximum drawdown, average trade duration, transaction costs, and slippage
+- Strategy, wallet-following, chain, and MAE agent attribution from persisted ledgers
+- TAE worker, Alembic `0011`, and `/api/v1/tae` APIs
+- Terminal Performance Analytics, Portfolio Management, and Overview wired to live TAE data
+
+Missing live capital or verified fills stay `unavailable`, `unconfigured`, or `insufficient_sample`. Paper, shadow, and simulated figures are never shown as live realized profit.
 
 ## What Phase 10 delivers
 
@@ -28,14 +39,14 @@ Paper, simulated, and blocked attempts are labeled and never shown as live on-ch
 
 Simulated, paper, and shadow figures are labeled explicitly and are never presented as actual realized live profit. Missing historical coverage is reported; synthetic candles are never shown as real market data.
 
-Phase 1–8 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, multi-chain adapters, MCIE fail-closed screening, HTIS reconstruction, WIE graphs, MSE strategies, MAE orchestration, RME risk controls, isolated signing, and the 21-section terminal.
+Phase 1–10 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, multi-chain adapters, MCIE fail-closed screening, HTIS reconstruction, WIE graphs, MSE strategies, MAE orchestration, RME risk controls, isolated signing, MLE execution, and the trading terminal.
 
 ## Repository layout
 
 ```
-backend/                 FastAPI service, ingestion/MCIE/HTIS/WIE/MSE/MAE/RME/HRE/MLE/signer workers, Alembic migrations, tests
+backend/                 FastAPI service, ingestion/MCIE/HTIS/WIE/MSE/MAE/RME/HRE/MLE/TAE/signer workers, Alembic migrations, tests
 frontend/                Next.js App Router trading terminal
-docs/architecture.md     System layout, env vars, Phase 10 readiness
+docs/architecture.md     System layout, env vars, Phase 11 readiness
 docs/specs/              Master build prompt and Grok integration spec
 docker-compose.yml       Local infrastructure and services
 .env.example             Validated environment template
@@ -75,8 +86,9 @@ Services:
 | RME        | `/api/v1/rme/status`         |
 | HRE        | `/api/v1/hre/status`         |
 | MLE        | `/api/v1/mle/status`         |
+| TAE        | `/api/v1/tae/status`         |
 
-The backend container applies Alembic migrations on startup. The ingestion worker writes live provider data. The MCIE worker assesses ingested Solana tokens. The HTIS worker reconstructs wallets. The WIE worker builds clusters and relationship graphs from stored chain evidence. The MSE worker scores strategies. The MAE worker runs the six-agent handoff. The RME worker enforces deterministic risk checks. The HRE worker replays persisted history, runs paper trading, and updates the shadow portfolio. The signer worker holds keys only when configured and never broadcasts mainnet transactions in this phase.
+The backend container applies Alembic migrations on startup. The ingestion worker writes live provider data. The MCIE worker assesses ingested Solana tokens. The HTIS worker reconstructs wallets. The WIE worker builds clusters and relationship graphs from stored chain evidence. The MSE worker scores strategies. The MAE worker runs the six-agent handoff. The RME worker enforces deterministic risk checks. The HRE worker replays persisted history, runs paper trading, and updates the shadow portfolio. The TAE worker rolls up fail-closed analytics from persisted ledgers. The signer worker holds keys only when configured and never broadcasts mainnet transactions in this phase.
 
 ### Backend without Docker (API only)
 
@@ -98,6 +110,8 @@ python -m mtip.workers.mse
 python -m mtip.workers.mae
 python -m mtip.workers.rme
 python -m mtip.workers.hre
+python -m mtip.workers.mle
+python -m mtip.workers.tae
 python -m mtip.workers.signer
 ```
 
@@ -153,9 +167,9 @@ docker compose config
 
 Integration tests expect TimescaleDB, Redis, and Redpanda on localhost. Live provider tests run only when `MTIP_LIVE_PROVIDER_TESTS=1`.
 
-## Phase 10 readiness
+## Phase 11 readiness
 
-Phase 10 implements multi-chain liquidity and execution. Live broadcast stays blocked in paper mode. Phase 11 should add deterministic trading analytics. MLE continues to refuse fabricated fills, unlabeled paper executions, and live PnL that has not been reconciled.
+Phase 11 implements fail-closed trading analytics. Live portfolio value and live realized PnL stay unavailable until live capital and verified fills exist. Paper, shadow, and simulated books stay labeled and are never blended into live profit. Phase 12 should add alerts and notifications.
 
 ## Specifications
 

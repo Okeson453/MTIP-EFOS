@@ -279,16 +279,124 @@ export async function fetchMleQuote(): Promise<{
   return getJson("/api/v1/mle/quote");
 }
 
+export type TaeMetric = {
+  value: string | null;
+  available: boolean;
+  state: string;
+  reason: string | null;
+};
+
+export type TaeBook = {
+  book: string;
+  result_label: string;
+  live_realized_pnl: boolean;
+  capital_state: string;
+  total_portfolio_value: TaeMetric;
+  available_capital: TaeMetric;
+  invested_capital: TaeMetric;
+  pnl: {
+    realized: TaeMetric;
+    unrealized: TaeMetric;
+    daily: TaeMetric;
+    weekly: TaeMetric;
+    monthly: TaeMetric;
+    lifetime: TaeMetric;
+  };
+  performance: {
+    closed_trades: number;
+    win_rate: TaeMetric;
+    profit_factor: TaeMetric;
+    max_drawdown: TaeMetric;
+    average_trade_duration_seconds: TaeMetric;
+    sample_state: string;
+  };
+  costs: {
+    transaction_costs_usd: TaeMetric;
+    expected_slippage_bps: TaeMetric;
+    realized_slippage_bps: TaeMetric;
+  };
+  closed_trades: number;
+  empty_reason: string | null;
+  note: string;
+};
+
+export type TaeStatus = {
+  phase: number;
+  heartbeat_ok: boolean;
+  books: {
+    live: TaeBook;
+    paper: TaeBook;
+    shadow: TaeBook;
+    simulated: TaeBook;
+  };
+  live_pnl_available: boolean;
+  note: string;
+};
+
+export type TaeAttributionRow = {
+  book: string;
+  key: string;
+  family?: string;
+  result_label: string;
+  live_realized_pnl: boolean;
+  realized_pnl?: TaeMetric;
+  sample_state: string;
+  underperforming?: boolean;
+  accuracy?: TaeMetric;
+  cost_efficiency_usd_per_token?: TaeMetric;
+  grok_executions?: number;
+  fallback_executions?: number;
+  production_priority?: boolean;
+  note: string;
+};
+
+export function formatTaeMetric(metric: TaeMetric | null | undefined): string {
+  if (!metric || !metric.available || metric.value === null) {
+    return metric?.state || "unavailable";
+  }
+  return metric.value;
+}
+
 export async function fetchPortfolio(): Promise<{
-  pnl: null;
+  pnl: string | null;
   pnl_available: boolean;
+  live_realized_pnl?: boolean;
   empty_reason: string;
   positions: number;
   live_positions?: number;
+  live?: TaeBook;
+  paper?: TaeBook;
   live_balances?: { asset_symbol: string; balance: string | null; result_label: string }[];
   paper_balances?: { asset_symbol: string; balance: string | null; result_label: string }[];
 }> {
   return getJson("/api/v1/portfolio");
+}
+
+export async function fetchTaeStatus(): Promise<TaeStatus> {
+  return getJson("/api/v1/tae/status");
+}
+
+export async function fetchTaePortfolio(book = "live"): Promise<TaeBook> {
+  return getJson(`/api/v1/tae/portfolio?book=${encodeURIComponent(book)}`);
+}
+
+export async function fetchTaeAttribution(
+  dimension: string,
+  book?: string,
+): Promise<{ dimension: string; rows: TaeAttributionRow[]; count: number; note: string }> {
+  const params = new URLSearchParams({ dimension });
+  if (book) {
+    params.set("book", book);
+  }
+  return getJson(`/api/v1/tae/attribution?${params.toString()}`);
+}
+
+export async function fetchTaeAgents(): Promise<{
+  agents: TaeAttributionRow[];
+  count: number;
+  note: string;
+}> {
+  return getJson("/api/v1/tae/agents");
 }
 
 export type MaeAgent = {

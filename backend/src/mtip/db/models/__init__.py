@@ -6,6 +6,7 @@ from mtip.db.models.agents import (
     AgentHeartbeat,
     GrokIntelligenceCache,
 )
+from mtip.db.models.analytics import TaeAttribution, TaeRollup, TaeSnapshot
 from mtip.db.models.audit import AuditEvent, Notification
 from mtip.db.models.chains import Chain
 from mtip.db.models.execution import ChainNonce, ExecutionAttempt, ExecutionChainStatus
@@ -120,4 +121,7 @@ __all__ = [
     "WalletTokenLink",
     "MarketRegimeSnapshot",
     "OpportunityScoreHistory",
+    "TaeAttribution",
+    "TaeRollup",
+    "TaeSnapshot",
 ]

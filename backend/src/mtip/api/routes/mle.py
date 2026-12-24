@@ -29,6 +29,8 @@ from mtip.providers.http import HttpProvider
 from mtip.rme.persist import RmeStore
 from mtip.security.audit import record_audit_event
 from mtip.security.rbac import Permission, RoleName
+from mtip.tae.engine import TaeEngine
+from mtip.tae.types import TAE_NOTE
 
 router = APIRouter(prefix="/api/v1/mle", tags=["mle"])
 HEARTBEAT_KEY = "mtip:mle:heartbeat"
@@ -317,13 +319,24 @@ async def mle_portfolio(session: AsyncSession = Depends(db_session)) -> dict[str
     paper_balances = await store.latest_balances("paper")
     positions = await store.counts()
     reconciliation = await reconcile_ledger(session)
+    tae = TaeEngine(
+        get_settings(),
+        session,
+        IngestionPublisher(get_event_bus(), get_redis(), producer="tae-api"),
+        get_redis(),
+    )
+    live_book = await tae.compute_book("live")
+    paper_book = await tae.compute_book("paper")
+    realized = live_book["pnl"]["realized"]
     return {
         "mode": mode.mode,
-        "pnl": None,
-        "pnl_available": False,
-        "live_realized_pnl": False,
+        "pnl": realized["value"] if realized["available"] else None,
+        "pnl_available": realized["available"],
+        "live_realized_pnl": bool(live_book["live_realized_pnl"]),
         "positions": positions["positions"],
         "live_positions": positions["live_positions"],
+        "live": live_book,
+        "paper": paper_book,
         "live_balances": [
             {
                 "asset_symbol": row.asset_symbol,
@@ -343,10 +356,7 @@ async def mle_portfolio(session: AsyncSession = Depends(db_session)) -> dict[str
             for row in paper_balances
         ],
         "reconciliation": reconciliation,
-        "empty_reason": (
-            "Deterministic live PnL is implemented in Phase 11. "
-            "Paper balances are labeled paper and are never shown as live profit."
-        ),
+        "empty_reason": live_book["empty_reason"] or TAE_NOTE,
     }
 
 

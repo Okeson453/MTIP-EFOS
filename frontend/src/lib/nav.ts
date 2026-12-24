@@ -109,9 +109,21 @@ export const NAV_SECTIONS: NavSection[] = [
     href: "/portfolio",
     id: "portfolio",
     label: "Portfolio Management",
-    phase: 10,
-    summary: "Live and paper balances from MLE reconciliation. Simulated results are never shown as live profit.",
-    emptyReason: "Live PnL stays unavailable until Phase 11. Paper balances are labeled paper.",
+    phase: 11,
+    summary:
+      "Live, paper, and shadow capital from TAE. Simulated results are never shown as live profit.",
+    emptyReason:
+      "Live portfolio value stays unavailable until live capital and verified fills exist. Paper and shadow books stay labeled.",
+  },
+  {
+    href: "/analytics",
+    id: "analytics",
+    label: "Performance Analytics",
+    phase: 11,
+    summary:
+      "Fail-closed TAE performance, costs, slippage, and attribution across live, paper, shadow, and simulated books.",
+    emptyReason:
+      "Analytics stay unavailable, unconfigured, or insufficient_sample until verified fills and capital exist. Paper, shadow, and simulated PnL are never live profit.",
   },
   {
     href: "/risk",

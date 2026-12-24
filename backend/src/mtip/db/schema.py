@@ -53,6 +53,12 @@ PHASE_10_TABLES: tuple[str, ...] = (
     "chain_nonces",
 )
 
+PHASE_11_TABLES: tuple[str, ...] = (
+    "tae_snapshots",
+    "tae_rollups",
+    "tae_attribution",
+)
+
 HYPERTABLES: tuple[tuple[str, str], ...] = (
     ("transactions", "block_time"),
     ("historical_balances", "as_of"),
@@ -64,4 +70,5 @@ HYPERTABLES: tuple[tuple[str, str], ...] = (
     ("audit_events", "occurred_at"),
     ("market_regime_snapshots", "observed_at"),
     ("opportunity_score_history", "scored_at"),
+    ("tae_snapshots", "as_of"),
 )

@@ -78,7 +78,7 @@ SUBSYSTEMS: tuple[Subsystem, ...] = (
         "TAE",
         "Trading Analytics Engine",
         11,
-        "pending",
+        "active",
         "Deterministic PnL, exposure, and strategy performance accounting.",
     ),
     Subsystem(

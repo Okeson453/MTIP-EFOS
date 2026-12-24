@@ -25,6 +25,7 @@ from mtip.api.routes import (
     mse,
     rme,
     system,
+    tae,
     wie,
 )
 from mtip.cache.redis import close_redis, init_redis
@@ -66,7 +67,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="MTIP API",
         version=__version__,
-        description="Meme Trader Intelligence Platform — Phase 10 MLE API",
+        description="Meme Trader Intelligence Platform — Phase 11 TAE API",
         lifespan=lifespan,
     )
     app.add_middleware(
@@ -94,6 +95,7 @@ def create_app() -> FastAPI:
     app.include_router(rme.router)
     app.include_router(hre.router)
     app.include_router(mle.router)
+    app.include_router(tae.router)
     app.include_router(auth.router)
     return app
 
