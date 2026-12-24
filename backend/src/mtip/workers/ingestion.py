@@ -43,6 +43,9 @@ async def run_worker() -> None:
         loop.add_signal_handler(sig, _request_stop)
 
     logger.info("ingestion_worker_started", interval=settings.ingestion_interval_seconds)
+    heartbeat_task = asyncio.create_task(
+        _heartbeat_loop(IntegrityStore(redis), settings.ingestion_heartbeat_ttl_seconds, stop)
+    )
     try:
         while not stop.is_set():
             factory = get_session_factory()
@@ -64,11 +67,25 @@ async def run_worker() -> None:
             except TimeoutError:
                 continue
     finally:
+        heartbeat_task.cancel()
+        try:
+            await heartbeat_task
+        except asyncio.CancelledError:
+            pass
         await http.aclose()
         await close_event_bus()
         await close_redis()
         await dispose_engine()
         logger.info("ingestion_worker_stopped")
+
+
+async def _heartbeat_loop(store: IntegrityStore, ttl_seconds: int, stop: asyncio.Event) -> None:
+    while not stop.is_set():
+        await store.write_heartbeat(ttl_seconds)
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=15)
+        except TimeoutError:
+            continue
 
 
 def main() -> None:

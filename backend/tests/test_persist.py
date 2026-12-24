@@ -1,14 +1,19 @@
 from __future__ import annotations
 
 import os
+import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from mtip.config import get_settings, reset_settings_cache
+from mtip.db.models.infra import TransactionLedgerKey
+from mtip.db.models.ingestion import IngestionCheckpoint
+from mtip.db.models.market import LiquidityPool, Token, TradingPair
+from mtip.db.models.wallets import HistoricalBalance, Transaction, Wallet
 from mtip.ingestion.persist import IngestionStore
 
 pytestmark = pytest.mark.integration
@@ -40,64 +45,111 @@ async def session() -> AsyncSession:
     await engine.dispose()
 
 
+async def _cleanup_persist_fixture(session: AsyncSession, suffix: str) -> None:
+    token_a = f"TestMintA{suffix}"
+    token_b = f"TestMintB{suffix}"
+    pair_address = f"TestPairC{suffix}"
+    wallet_address = f"TestWalletD{suffix}"
+    tx_hash = f"TestSigE{suffix}"
+    token_ids = list(
+        await session.scalars(select(Token.id).where(Token.address.in_([token_a, token_b])))
+    )
+    wallet_ids = list(
+        await session.scalars(select(Wallet.id).where(Wallet.address == wallet_address))
+    )
+    if wallet_ids:
+        await session.execute(
+            delete(HistoricalBalance).where(HistoricalBalance.wallet_id.in_(wallet_ids))
+        )
+    if token_ids:
+        await session.execute(
+            delete(HistoricalBalance).where(HistoricalBalance.token_id.in_(token_ids))
+        )
+    await session.execute(delete(LiquidityPool).where(LiquidityPool.pool_address == pair_address))
+    await session.execute(delete(TradingPair).where(TradingPair.pair_address == pair_address))
+    await session.execute(delete(Transaction).where(Transaction.tx_hash == tx_hash))
+    await session.execute(
+        delete(TransactionLedgerKey).where(TransactionLedgerKey.tx_hash == tx_hash)
+    )
+    if wallet_ids:
+        await session.execute(delete(Wallet).where(Wallet.id.in_(wallet_ids)))
+    if token_ids:
+        await session.execute(delete(Token).where(Token.id.in_(token_ids)))
+    worker_name = f"test-worker-{suffix}"
+    await session.execute(
+        delete(IngestionCheckpoint).where(IngestionCheckpoint.worker_name == worker_name)
+    )
+    await session.commit()
+
+
 @pytest.mark.asyncio
 async def test_persist_token_pair_tx_and_checkpoint(session: AsyncSession) -> None:
+    suffix = uuid.uuid4().hex[:24]
+    token_a_address = f"TestMintA{suffix}"
+    token_b_address = f"TestMintB{suffix}"
+    pair_address = f"TestPairC{suffix}"
+    wallet_address = f"TestWalletD{suffix}"
+    tx_hash = f"TestSigE{suffix}"
+    worker_name = f"test-worker-{suffix}"
     store = IngestionStore(session)
-    token_a = await store.upsert_token(
-        "solana",
-        "TestMintAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-        symbol="TSTA",
-        decimals=6,
-        mint_authority_revoked=True,
-        freeze_authority_revoked=True,
-    )
-    token_b = await store.upsert_token(
-        "solana",
-        "TestMintBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
-        symbol="TSTB",
-        decimals=9,
-    )
-    pair = await store.upsert_pair(
-        "solana",
-        pair_address="TestPairCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
-        venue="raydium",
-        base=token_a,
-        quote=token_b,
-    )
-    assert pair is not None
-    pool = await store.upsert_pool(
-        "solana",
-        pool_address="TestPairCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
-        dex="raydium",
-        token_a=token_a,
-        token_b=token_b,
-        pair=pair,
-        pool_type="amm",
-    )
-    assert pool.lp_locked is None
-    wallet = await store.upsert_wallet("solana", "TestWalletDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD")
-    await store.record_balance(wallet, token_a, balance=Decimal("1000"), source="solana-rpc")
-    first = await store.record_transaction(
-        "solana",
-        tx_hash="TestSigEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
-        block_time=datetime.now(UTC),
-        status="confirmed",
-        block_number=1,
-    )
-    second = await store.record_transaction(
-        "solana",
-        tx_hash="TestSigEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
-        block_time=datetime.now(UTC),
-        status="confirmed",
-        block_number=1,
-    )
-    assert first is not None
-    assert second is None
-    checkpoint = await store.save_checkpoint(
-        worker_name="test-worker",
-        chain_slug="solana",
-        cursor="123",
-        detail={"source": "test"},
-    )
-    assert checkpoint.cursor == "123"
-    await session.commit()
+    try:
+        token_a = await store.upsert_token(
+            "solana",
+            token_a_address,
+            symbol="TSTA",
+            decimals=6,
+            mint_authority_revoked=True,
+            freeze_authority_revoked=True,
+        )
+        token_b = await store.upsert_token(
+            "solana",
+            token_b_address,
+            symbol="TSTB",
+            decimals=9,
+        )
+        pair = await store.upsert_pair(
+            "solana",
+            pair_address=pair_address,
+            venue="raydium",
+            base=token_a,
+            quote=token_b,
+        )
+        assert pair is not None
+        pool = await store.upsert_pool(
+            "solana",
+            pool_address=pair_address,
+            dex="raydium",
+            token_a=token_a,
+            token_b=token_b,
+            pair=pair,
+            pool_type="amm",
+        )
+        assert pool.lp_locked is None
+        wallet = await store.upsert_wallet("solana", wallet_address)
+        await store.record_balance(wallet, token_a, balance=Decimal("1000"), source="solana-rpc")
+        first = await store.record_transaction(
+            "solana",
+            tx_hash=tx_hash,
+            block_time=datetime.now(UTC),
+            status="confirmed",
+            block_number=1,
+        )
+        second = await store.record_transaction(
+            "solana",
+            tx_hash=tx_hash,
+            block_time=datetime.now(UTC),
+            status="confirmed",
+            block_number=1,
+        )
+        assert first is not None
+        assert second is None
+        checkpoint = await store.save_checkpoint(
+            worker_name=worker_name,
+            chain_slug="solana",
+            cursor="123",
+            detail={"source": "test"},
+        )
+        assert checkpoint.cursor == "123"
+        await session.commit()
+    finally:
+        await _cleanup_persist_fixture(session, suffix)

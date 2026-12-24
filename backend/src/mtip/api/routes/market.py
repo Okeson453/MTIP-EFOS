@@ -23,23 +23,54 @@ async def list_tokens(
     chain: str | None = None,
     limit: int = Query(default=50, ge=1, le=200),
 ) -> dict[str, Any]:
-    stmt = (
-        select(Token, Chain.slug)
-        .join(Chain, Chain.id == Token.chain_id)
-        .order_by(Token.updated_at.desc())
-        .limit(limit)
-    )
+    stmt = select(Token, Chain.slug).join(Chain, Chain.id == Token.chain_id)
     if chain:
         stmt = stmt.where(Chain.slug == chain)
+    priced_ids = (
+        select(TokenPerformance.token_id)
+        .where(TokenPerformance.price_usd.is_not(None))
+        .distinct()
+        .subquery()
+    )
+    stmt = (
+        stmt.outerjoin(priced_ids, priced_ids.c.token_id == Token.id)
+        .order_by(
+            priced_ids.c.token_id.is_not(None).desc(),
+            Token.updated_at.desc(),
+        )
+        .limit(limit)
+    )
     rows = (await session.execute(stmt)).all()
     tokens = []
     for token, slug in rows:
-        perf = await session.scalar(
+        price_row = await session.scalar(
             select(TokenPerformance)
-            .where(TokenPerformance.token_id == token.id)
+            .where(
+                TokenPerformance.token_id == token.id,
+                TokenPerformance.price_usd.is_not(None),
+            )
             .order_by(TokenPerformance.observed_at.desc())
             .limit(1)
         )
+        liquidity_row = await session.scalar(
+            select(TokenPerformance)
+            .where(
+                TokenPerformance.token_id == token.id,
+                TokenPerformance.liquidity_usd.is_not(None),
+            )
+            .order_by(TokenPerformance.observed_at.desc())
+            .limit(1)
+        )
+        volume_row = await session.scalar(
+            select(TokenPerformance)
+            .where(
+                TokenPerformance.token_id == token.id,
+                TokenPerformance.volume_60m_usd.is_not(None),
+            )
+            .order_by(TokenPerformance.observed_at.desc())
+            .limit(1)
+        )
+        source_row = price_row or liquidity_row or volume_row
         tokens.append(
             {
                 "id": str(token.id),
@@ -54,15 +85,17 @@ async def list_tokens(
                 "mint_authority_revoked": token.mint_authority_revoked,
                 "freeze_authority_revoked": token.freeze_authority_revoked,
                 "first_seen_at": token.first_seen_at.isoformat() if token.first_seen_at else None,
-                "price_usd": str(perf.price_usd) if perf and perf.price_usd is not None else None,
+                "price_usd": str(price_row.price_usd) if price_row is not None else None,
                 "liquidity_usd": (
-                    str(perf.liquidity_usd) if perf and perf.liquidity_usd is not None else None
+                    str(liquidity_row.liquidity_usd) if liquidity_row is not None else None
                 ),
                 "volume_60m_usd": (
-                    str(perf.volume_60m_usd) if perf and perf.volume_60m_usd is not None else None
+                    str(volume_row.volume_60m_usd) if volume_row is not None else None
                 ),
-                "performance_source": perf.source if perf else None,
-                "performance_observed_at": perf.observed_at.isoformat() if perf else None,
+                "performance_source": source_row.source if source_row is not None else None,
+                "performance_observed_at": (
+                    source_row.observed_at.isoformat() if source_row is not None else None
+                ),
             }
         )
     return {

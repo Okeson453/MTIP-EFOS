@@ -128,7 +128,7 @@ class Settings(BaseSettings):
     circuit_reset_seconds: int = 30
     ingestion_enabled: bool = True
     ingestion_interval_seconds: int = 30
-    ingestion_heartbeat_ttl_seconds: int = 90
+    ingestion_heartbeat_ttl_seconds: int = 180
     ingestion_tx_limit: int = 4
     ingestion_wallet_limit: int = 3
     live_provider_tests: bool = False

@@ -75,6 +75,7 @@ class IngestionPipeline:
             market_feed_ok=market_ok,
             worker_heartbeat_ok=True,
         )
+        await self.integrity.write_heartbeat(self.settings.ingestion_heartbeat_ttl_seconds)
         await self.integrity.save(integrity)
         await self.store.save_checkpoint(
             worker_name=WORKER_NAME,
@@ -235,6 +236,10 @@ class IngestionPipeline:
             if isinstance(meta.get("dev"), str):
                 wallets_seen += 1
 
+        priced_mints = [mint for mint, _meta in (launchpad_items + other_items)[:40]]
+        if WRAPPED_SOL not in priced_mints:
+            priced_mints.append(WRAPPED_SOL)
+        await self._ingest_jupiter_prices(priced_mints, correlation_id)
         await self._ingest_venue_pools(correlation_id)
         await self._ingest_dexscreener_profiles(profiles, correlation_id)
         return market_ok
@@ -315,6 +320,40 @@ class IngestionPipeline:
 
         if deployer is not None and ingest_balances:
             await self._ingest_wallet_balances(adapter, deployer.address, correlation_id)
+
+    async def _ingest_jupiter_prices(self, mints: list[str], correlation_id: uuid.UUID) -> None:
+        if not mints:
+            return
+        try:
+            payload = await self.jupiter.prices(mints)
+        except ProviderError as exc:
+            logger.warning("jupiter_price_lookup_failed", error=str(exc))
+            return
+        for mint, row in payload.items():
+            if not isinstance(mint, str) or not isinstance(row, dict):
+                continue
+            price = row.get("usdPrice")
+            liquidity = row.get("liquidity")
+            if price is None and liquidity is None:
+                continue
+            token = await self.store.upsert_token("solana", mint)
+            await self.store.record_performance(
+                token,
+                source="jupiter",
+                price_usd=price,
+                liquidity_usd=liquidity,
+            )
+            await self.publisher.publish(
+                "chain.token.priced",
+                {
+                    "chain": "solana",
+                    "address": mint,
+                    "source": "jupiter",
+                    "price_usd": price,
+                },
+                idempotency_key=f"price:solana:{mint}:{utcnow().strftime('%Y%m%d%H%M')}",
+                correlation_id=correlation_id,
+            )
 
     async def _ingest_venue_pools(self, correlation_id: uuid.UUID) -> None:
         raydium_pools = await self._safe_list(lambda: self.raydium.pools(page_size=8), "raydium")
