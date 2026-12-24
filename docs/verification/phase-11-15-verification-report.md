@@ -235,7 +235,13 @@ Parent order is intact: Phase 11 follows `02d67ee`, Phase 12 follows Phase 11, P
 
 Pre-audit local `HEAD` matched `github/main` at `08759576ef89f944f12bd241056e1365ecfa06f4`. The working tree was clean before remediation.
 
-Delivery commit after remediation and this report is recorded in section 9 after push. `git ls-remote github main` must match local `HEAD`.
+Remediation commit:
+
+```
+134b66882fe5923219d127bd53ba99b4fe5b6cee Remediate Phase 11-15 audit findings and add the verification report.
+```
+
+The report-hash update that follows this paragraph is the final delivery commit. After push, `git ls-remote github main` must match local `HEAD`.
 
 ## 10. Outstanding issues and technical limitations
 
