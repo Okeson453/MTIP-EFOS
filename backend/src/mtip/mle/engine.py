@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mtip.cache.redis import RedisClient
 from mtip.config import Settings
 from mtip.core.time import utcnow
+from mtip.db.models.trading import TradeProposal
 from mtip.ingestion.publisher import IngestionPublisher
 from mtip.logging import get_logger
 from mtip.mle.adapters.evm import (
@@ -81,9 +82,16 @@ class MleEngine:
         venues = await probe_solana_venues(self.settings, self.http)
         await self.redis.set(VENUES_KEY, _json(venues), ttl_seconds=300)
         readiness = await self._refresh_readiness(gate, signer)
-        blocked = await self._process_proposals(gate, limits, correlation_id)
+        blocked = await self._process_proposals(
+            gate, limits, correlation_id, mode=mode_row.mode, signer_ready=bool(signer.get("ready"))
+        )
         confirmed = await self._confirm_submitted(correlation_id)
-        exits = await self._manage_exits(gate, correlation_id)
+        exits = await self._manage_exits(
+            gate,
+            correlation_id,
+            mode=mode_row.mode,
+            signer_ready=bool(signer.get("ready")),
+        )
         reconciliation = await reconcile_ledger(self.session)
         chain_balances = await self._observe_chain_balances(signer)
         reconciliation["mode"] = mode_row.mode
@@ -161,25 +169,42 @@ class MleEngine:
         return rows
 
     async def _process_proposals(
-        self, gate: LiveGate, limits: Any, correlation_id: uuid.UUID
+        self,
+        gate: LiveGate,
+        limits: Any,
+        correlation_id: uuid.UUID,
+        *,
+        mode: str,
+        signer_ready: bool,
     ) -> int:
         blocked = 0
         integrity = await self._integrity()
+        emergency_exit_allowed = (
+            mode == "emergency_suspension"
+            and self.settings.live_trading_enabled
+            and self.settings.signer_enabled
+            and signer_ready
+        )
         for proposal in await self.store.approved_proposals():
             token = await self.store.load_token(proposal.token_id)
             chain = await self.store.load_chain(token.chain_id) if token is not None else None
             chain_slug = chain.slug if chain is not None else "unknown"
-            if not gate.allowed:
-                label = (
-                    RESULT_PAPER
-                    if "paper_mode_does_not_broadcast" in gate.reasons
-                    else RESULT_BLOCKED
-                )
+            existing = await self.store.order_by_idempotency(f"mle.order:{proposal.id}")
+            if existing is not None and existing.status in {
+                "submitted",
+                "partial",
+                "filled",
+                "failed",
+                "cancelled",
+            }:
+                continue
+            emergency_sell = proposal.side == "sell" and emergency_exit_allowed
+            if not gate.allowed and not emergency_sell:
                 await self.store.record_attempt(
                     idempotency_key=f"mle.gate:{proposal.id}",
                     stage="gate",
                     status="blocked",
-                    result_label=label,
+                    result_label=RESULT_BLOCKED,
                     reason="; ".join(gate.reasons),
                     proposal_id=proposal.id,
                     chain_id=chain.id if chain is not None else None,
@@ -193,6 +218,7 @@ class MleEngine:
                 limits=limits,
                 integrity_reliable=bool(integrity.get("market_data_reliable")),
                 correlation_id=correlation_id,
+                emergency_exit=emergency_sell,
             )
         return blocked
 
@@ -204,6 +230,7 @@ class MleEngine:
         limits: Any,
         integrity_reliable: bool,
         correlation_id: uuid.UUID,
+        emergency_exit: bool = False,
     ) -> None:
         adapter = self.adapters.get(chain_slug)
         token = await self.store.load_token(proposal.token_id)
@@ -220,11 +247,12 @@ class MleEngine:
             await self._block(proposal, "rme_authorization_missing", chain.id)
             return
         during = evaluate_during_execution(
-            mode="live",
+            mode="emergency_suspension" if emergency_exit else "live",
             order_status="pending",
             observed_slippage_bps=None,
             limits=limits,
             integrity_reliable=integrity_reliable,
+            side=proposal.side,
         )
         if during.decision != "approve":
             await self._block(proposal, "; ".join(during.reasons), chain.id)
@@ -238,6 +266,7 @@ class MleEngine:
                 authorization_token=authorization.token,
                 limits=limits,
                 correlation_id=correlation_id,
+                emergency_exit=emergency_exit,
             )
             return
         if chain_slug in EVM_CHAINS and isinstance(adapter, EvmExecutionAdapter):
@@ -248,6 +277,7 @@ class MleEngine:
                 chain_id=chain.id,
                 authorization_token=authorization.token,
                 correlation_id=correlation_id,
+                emergency_exit=emergency_exit,
             )
             return
         await self._block(proposal, "chain_execution_unsupported", chain.id)
@@ -262,6 +292,7 @@ class MleEngine:
         authorization_token: str,
         limits: Any,
         correlation_id: uuid.UUID,
+        emergency_exit: bool = False,
     ) -> None:
         signer = await self._signer_status()
         public_hex = signer.get("solana_public_key")
@@ -271,12 +302,16 @@ class MleEngine:
         public_key = b58encode(bytes.fromhex(public_hex))
         input_mint = "So11111111111111111111111111111111111111112"
         output_mint = token_address
+        token = await self.store.load_token(proposal.token_id)
         if proposal.side == "sell":
             observed = await adapter.token_balance(owner=public_key, mint=token_address)
             if observed is None or observed <= 0:
                 await self._block(proposal, "solana_token_balance_unavailable", chain_id)
                 return
-            amount = observed
+            amount = await self._capped_sell_raw(proposal, token, observed)
+            if amount is None:
+                await self._block(proposal, "live_position_quantity_unavailable", chain_id)
+                return
             input_mint, output_mint = token_address, input_mint
         else:
             sized = await self._lamports_from_usd(proposal.size_usd)
@@ -337,7 +372,6 @@ class MleEngine:
         if not simulation.get("ok"):
             await self._block(proposal, str(simulation.get("reason")), chain_id)
             return
-        token = await self.store.load_token(proposal.token_id)
         filled_raw = quote.get("out_amount") if proposal.side == "buy" else str(amount)
         order, duplicate = await self.store.create_order(
             proposal=proposal,
@@ -362,6 +396,7 @@ class MleEngine:
             authorization_token=authorization_token,
             idempotency_key=f"mle.sign:{proposal.id}",
             nonce=f"solana:{proposal.id}",
+            purpose="emergency_exit" if emergency_exit else "trading",
         )
         await self.store.record_attempt(
             idempotency_key=f"mle.sign.attempt:{proposal.id}",
@@ -410,7 +445,6 @@ class MleEngine:
             fee_native=order.priority_fee_native,
             raw={"broadcast": True},
         )
-        proposal.status = "executed"
         await self.publisher.publish(
             "mle.order.submitted",
             {"order_id": str(order.id), "tx_hash": order.tx_hash, "result_label": RESULT_LIVE},
@@ -427,6 +461,7 @@ class MleEngine:
         chain_id: uuid.UUID,
         authorization_token: str,
         correlation_id: uuid.UUID,
+        emergency_exit: bool = False,
     ) -> None:
         signer = await self._signer_status()
         public_hex = signer.get("evm_public_key")
@@ -478,6 +513,7 @@ class MleEngine:
                 amount=amount_in,
                 chain_id=chain_id,
                 authorization_token=authorization_token,
+                purpose="emergency_exit" if emergency_exit else "trading",
             )
             if not prepared:
                 return
@@ -500,6 +536,7 @@ class MleEngine:
                     data=weth_deposit_data(),
                     value=amount_in,
                     consume_order=False,
+                    purpose="emergency_exit" if emergency_exit else "trading",
                 )
                 if not deposited:
                     return
@@ -562,10 +599,10 @@ class MleEngine:
             value=value,
             consume_order=True,
             order=order,
+            purpose="emergency_exit" if emergency_exit else "trading",
         )
         if not submitted:
             return
-        proposal.status = "executed"
         await self.publisher.publish(
             "mle.order.submitted",
             {"order_id": str(order.id), "tx_hash": order.tx_hash, "result_label": RESULT_LIVE},
@@ -586,7 +623,11 @@ class MleEngine:
             balance = await adapter.token_balance(token=token_address, owner=owner)
             if balance is None or balance <= 0:
                 return None, "evm_token_balance_unavailable"
-            return balance, ""
+            token = await self.store.load_token(proposal.token_id)
+            capped = await self._capped_sell_raw(proposal, token, balance)
+            if capped is None:
+                return None, "live_position_quantity_unavailable"
+            return capped, ""
         if proposal.size_usd is None:
             return None, "evm_order_size_unavailable"
         try:
@@ -611,6 +652,7 @@ class MleEngine:
         amount: int,
         chain_id: uuid.UUID,
         authorization_token: str,
+        purpose: str = "trading",
     ) -> bool:
         allowance = await adapter.allowance(token=token, owner=owner, spender=spender)
         if allowance is None:
@@ -629,6 +671,7 @@ class MleEngine:
             data=approve_data(spender=spender, amount=amount),
             value=0,
             consume_order=False,
+            purpose=purpose,
         )
 
     async def _submit_evm_call(
@@ -645,6 +688,7 @@ class MleEngine:
         value: int,
         consume_order: bool,
         order: Any | None = None,
+        purpose: str = "trading",
     ) -> bool:
         nonce = await adapter.pending_nonce(owner)
         if nonce is None:
@@ -702,6 +746,7 @@ class MleEngine:
             idempotency_key=f"mle.sign:{proposal.id}:{step}",
             nonce=f"evm:{proposal.id}:{step}:{reserved}",
             simulation_payload=json_call(to, data, owner, value),
+            purpose=purpose,
         )
         await self.store.record_attempt(
             idempotency_key=f"mle.sign.attempt:{proposal.id}:{step}",
@@ -900,6 +945,10 @@ class MleEngine:
                 order.filled_qty = order.requested_qty
                 order.confirmed_at = utcnow()
                 await self.store.apply_confirmed_fill(order)
+                if order.proposal_id is not None:
+                    proposal = await self.session.get(TradeProposal, order.proposal_id)
+                    if proposal is not None and proposal.status == "approved":
+                        proposal.status = "executed"
                 confirmed += 1
                 await self.publisher.publish(
                     "mle.order.confirmed",
@@ -914,6 +963,10 @@ class MleEngine:
             elif receipt_status == "failed":
                 order.status = "failed"
                 order.failure_reason = "on_chain_transaction_failed"
+                if order.proposal_id is not None:
+                    proposal = await self.session.get(TradeProposal, order.proposal_id)
+                    if proposal is not None and proposal.status == "approved":
+                        proposal.status = "rejected"
                 await self.store.record_attempt(
                     idempotency_key=f"mle.recover:{order.id}",
                     stage="recover",
@@ -925,8 +978,21 @@ class MleEngine:
                 )
         return confirmed
 
-    async def _manage_exits(self, gate: LiveGate, correlation_id: uuid.UUID) -> int:
+    async def _manage_exits(
+        self,
+        gate: LiveGate,
+        correlation_id: uuid.UUID,
+        *,
+        mode: str,
+        signer_ready: bool,
+    ) -> int:
         attempts = 0
+        emergency_exit_allowed = (
+            mode == "emergency_suspension"
+            and self.settings.live_trading_enabled
+            and self.settings.signer_enabled
+            and signer_ready
+        )
         for position in await self.store.open_positions():
             stop = await self.store.latest_stop(position.id)
             trailing = await self.store.latest_trailing(position.id)
@@ -937,7 +1003,7 @@ class MleEngine:
                 continue
             label = RESULT_LIVE if position.mode == "live" else RESULT_PAPER
             authorized = False
-            if gate.allowed and position.mode == "live":
+            if (gate.allowed or emergency_exit_allowed) and position.mode == "live":
                 authorized = await self._live_exit_authorized(position.token_id)
             reason = (
                 "stop_exit_authorized_for_execution"
@@ -1012,6 +1078,7 @@ class MleEngine:
         idempotency_key: str,
         nonce: str,
         simulation_payload: str | None = None,
+        purpose: str = "trading",
     ) -> dict[str, Any]:
         payload_hash = keccak256(unsigned_payload.encode("utf-8")).hex()
         try:
@@ -1031,17 +1098,22 @@ class MleEngine:
                         "authorization_token": authorization_token,
                         "idempotency_key": idempotency_key,
                         "nonce": nonce,
-                        "purpose": "trading",
+                        "purpose": purpose,
                         "withdrawal": False,
                         "treasury": False,
                         "simulation_payload": simulation_payload,
                     },
                 )
+            if response.status_code != 200:
+                return {
+                    "status": "failed",
+                    "reason": f"signer_http_{response.status_code}",
+                }
             body = response.json()
             if isinstance(body, dict):
                 return body
             return {"status": "failed", "reason": "invalid_signer_response"}
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, ValueError) as exc:
             return {"status": "failed", "reason": str(exc)}
 
     async def _lamports_from_usd(self, size_usd: object) -> int | None:
@@ -1070,6 +1142,20 @@ class MleEngine:
         if state is None:
             return {"market_data_reliable": False, "reasons": ["integrity status is unavailable"]}
         return state.as_dict()
+
+    async def _capped_sell_raw(self, proposal: Any, token: Any, observed: int) -> int | None:
+        position = await self.store.open_live_position(token_id=proposal.token_id)
+        if position is None or Decimal(position.quantity) <= 0:
+            return None
+        quantity = Decimal(position.quantity)
+        decimals = getattr(token, "decimals", None) if token is not None else None
+        if isinstance(decimals, int) and decimals >= 0:
+            tracked = int(quantity * (Decimal(10) ** decimals))
+        else:
+            tracked = int(quantity)
+        if tracked <= 0:
+            return None
+        return min(observed, tracked)
 
 
 def _sol_price(payload: dict[str, Any]) -> Decimal | None:

@@ -14,6 +14,7 @@ from mtip.mse.regime import classify_regime
 from mtip.mse.scoring import score_opportunity
 from mtip.mse.smart_money import (
     evaluate_smart_money_entry,
+    evaluate_smart_money_exit,
     risk_adjusted_size,
     wallet_is_qualified,
 )
@@ -140,6 +141,22 @@ def test_smart_money_does_not_blindly_copy_stale_or_unsecured_entries() -> None:
     )
     assert sizing["blocked"] is True
     assert sizing["size_fraction"] is None
+    sold = evaluate_smart_money_exit(
+        purchase_observed=True,
+        qualified_wallet_sold=True,
+        mcie_verdict="pass",
+        liquidity_usd=Decimal("50000"),
+    )
+    assert sold["direction"] == "exit"
+    assert sold["exit"] is True
+    hold = evaluate_smart_money_exit(
+        purchase_observed=True,
+        qualified_wallet_sold=False,
+        mcie_verdict="pass",
+        liquidity_usd=Decimal("50000"),
+    )
+    assert hold["direction"] == "hold"
+    assert hold["exit"] is False
 
 
 def test_independent_indicators_require_verified_bars() -> None:

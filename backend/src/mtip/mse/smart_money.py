@@ -94,6 +94,34 @@ def evaluate_smart_money_entry(
     }
 
 
+def evaluate_smart_money_exit(
+    *,
+    purchase_observed: bool,
+    qualified_wallet_sold: bool,
+    mcie_verdict: str | None,
+    liquidity_usd: Decimal | None,
+) -> dict[str, Any]:
+    reasons: list[str] = []
+    if not purchase_observed:
+        return {
+            "exit": False,
+            "direction": "blocked",
+            "reasons": ["no verified qualified-wallet purchase is available to exit"],
+        }
+    if qualified_wallet_sold:
+        reasons.append("qualified wallet sold the token")
+    if mcie_verdict != "pass":
+        reasons.append("token security is no longer pass")
+    if liquidity_usd is None or liquidity_usd <= 0:
+        reasons.append("liquidity collapsed or is unverified")
+    return {
+        "exit": bool(reasons),
+        "direction": "exit" if reasons else "hold",
+        "reasons": reasons,
+        "blind_copy": False,
+    }
+
+
 def risk_adjusted_size(
     *,
     max_position_pct: Decimal,

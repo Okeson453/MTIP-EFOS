@@ -74,7 +74,9 @@ def _timestamps() -> tuple[sa.Column, sa.Column]:
 
 def upgrade() -> None:
     if _has_table("risk_assessments"):
-        op.alter_column("risk_assessments", "proposal_id", existing_type=postgresql.UUID(), nullable=True)
+        op.alter_column(
+            "risk_assessments", "proposal_id", existing_type=postgresql.UUID(), nullable=True
+        )
         _add_column(
             "risk_assessments",
             sa.Column("token_id", postgresql.UUID(as_uuid=True), nullable=True),
@@ -220,16 +222,10 @@ def upgrade() -> None:
             sa.Column("status", sa.String(length=16), nullable=False, server_default="issued"),
             sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("consumed_at", sa.DateTime(timezone=True), nullable=True),
-            sa.ForeignKeyConstraint(
-                ["proposal_id"], ["trade_proposals.id"], ondelete="CASCADE"
-            ),
-            sa.ForeignKeyConstraint(
-                ["assessment_id"], ["risk_assessments.id"], ondelete="CASCADE"
-            ),
+            sa.ForeignKeyConstraint(["proposal_id"], ["trade_proposals.id"], ondelete="CASCADE"),
+            sa.ForeignKeyConstraint(["assessment_id"], ["risk_assessments.id"], ondelete="CASCADE"),
             sa.UniqueConstraint("token", name="uq_risk_authorizations_token"),
-            sa.UniqueConstraint(
-                "idempotency_key", name="uq_risk_authorizations_idempotency_key"
-            ),
+            sa.UniqueConstraint("idempotency_key", name="uq_risk_authorizations_idempotency_key"),
             sa.CheckConstraint(
                 "status IN ('issued', 'consumed', 'revoked', 'expired')",
                 name="ck_risk_authorizations_status",
@@ -302,10 +298,10 @@ def downgrade() -> None:
             "fk_risk_assessments_token_id_tokens",
         ):
             if fk_name in fks:
-                op.drop_constraint(fk_name, "risk_assessments", type_="foreignkey")
+                op.drop_constraint(op.f(fk_name), "risk_assessments", type_="foreignkey")
         checks = {item["name"] for item in inspector.get_check_constraints("risk_assessments")}
         if "ck_risk_assessments_phase" in checks:
-            op.drop_constraint("ck_risk_assessments_phase", "risk_assessments", type_="check")
+            op.drop_constraint(op.f("ck_risk_assessments_phase"), "risk_assessments", type_="check")
         for index_name in (
             "ix_risk_assessments_order_id",
             "ix_risk_assessments_position_id",

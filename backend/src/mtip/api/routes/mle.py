@@ -310,12 +310,15 @@ async def mle_reconciliation(session: AsyncSession = Depends(db_session)) -> dic
 @router.get("/portfolio")
 async def mle_portfolio(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
     store = MleStore(session)
+    rme = RmeStore(session)
+    mode, _config = await rme.ensure_defaults(get_settings())
+    await session.commit()
     live_balances = await store.latest_balances("live")
     paper_balances = await store.latest_balances("paper")
     positions = await store.counts()
     reconciliation = await reconcile_ledger(session)
     return {
-        "mode": "paper",
+        "mode": mode.mode,
         "pnl": None,
         "pnl_available": False,
         "live_realized_pnl": False,

@@ -444,7 +444,7 @@ class RmeEngine:
         price: Decimal,
         correlation_id: uuid.UUID,
     ) -> None:
-        if position.mode != "live" or mode_row.mode != "live":
+        if position.mode != "live" or mode_row.mode not in {"live", "emergency_suspension"}:
             return
         existing = await self.session.scalar(
             select(TradeProposal).where(
@@ -579,6 +579,7 @@ class RmeEngine:
                 observed_slippage_bps=None,
                 limits=limits,
                 integrity_reliable=bool(integrity.get("market_data_reliable")),
+                side=order.side,
             )
             if result.decision != "approve":
                 await self.store.record_assessment(
@@ -592,10 +593,14 @@ class RmeEngine:
                     limits_snapshot=limits.as_dict(),
                     sized_usd=None,
                 )
-                if mode_row.mode == "emergency_suspension" or status == "failed":
-                    order.status = (
-                        "cancelled" if mode_row.mode == "emergency_suspension" else "failed"
-                    )
+                if (
+                    mode_row.mode == "emergency_suspension"
+                    and order.side != "sell"
+                    and order.status == "pending"
+                ):
+                    order.status = "cancelled"
+                elif status == "failed" and order.status != "submitted":
+                    order.status = "failed"
             checked += 1
         for order in await self.store.failed_orders():
             result = evaluate_post_execution(
@@ -628,6 +633,8 @@ class RmeEngine:
     async def _cancel_eligible_orders(self) -> int:
         cancelled = 0
         for order in await self.store.pending_orders():
+            if order.status != "pending" or order.side == "sell":
+                continue
             order.status = "cancelled"
             cancelled += 1
         await self.session.flush()
@@ -639,12 +646,25 @@ class RmeEngine:
         if mode_row.emergency_policy != "flatten":
             return
         for position in await self.store.open_positions():
-            if position.status == "open":
-                position.status = "closing"
+            if position.status != "open":
+                continue
+            position.status = "closing"
+            price = await self.store.latest_price(position.token_id)
+            await self._authorize_live_exit(
+                position,
+                mode_row,
+                price if price is not None else Decimal("0"),
+                correlation_id,
+            )
         await self.session.flush()
         await self.publisher.publish(
             "rme.emergency.positions",
-            {"policy": "flatten", "note": "positions marked closing; fills are not fabricated"},
+            {
+                "policy": "flatten",
+                "note": (
+                    "positions marked closing; live exits require authorization and confirmation"
+                ),
+            },
             idempotency_key=f"rme.emergency.positions:{correlation_id}",
             correlation_id=correlation_id,
         )

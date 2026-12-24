@@ -20,10 +20,18 @@ def evaluate_pre_trade(context: PreTradeContext, limits: RiskLimits) -> CheckRes
         "mcie_verdict": context.mcie_verdict,
     }
 
-    if context.mode == "emergency_suspension":
+    if context.mode == "emergency_suspension" and context.side != "sell":
         return CheckResult(
             decision="suspend",
             reasons=["emergency_suspension_blocks_new_entries"],
+            details=details,
+        )
+    if context.mode == "emergency_suspension" and context.side == "sell":
+        sized = context.requested_size_usd
+        return CheckResult(
+            decision="approve",
+            reasons=["emergency_risk_reducing_exit_authorized"],
+            sized_usd=sized,
             details=details,
         )
     if context.mode == "live" and context.capital_source != "ledger":
@@ -94,9 +102,14 @@ def evaluate_during_execution(
     observed_slippage_bps: int | None,
     limits: RiskLimits,
     integrity_reliable: bool,
+    side: str = "buy",
 ) -> CheckResult:
     reasons: list[str] = []
-    if mode == "emergency_suspension" and order_status in {"pending", "submitted", "partial"}:
+    if (
+        mode == "emergency_suspension"
+        and side != "sell"
+        and order_status in {"pending", "submitted", "partial"}
+    ):
         reasons.append("emergency_suspension_cancels_pending_order")
     if not integrity_reliable:
         reasons.append("market_data_integrity_failed")

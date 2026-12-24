@@ -29,6 +29,7 @@ from mtip.mse.regime import classify_regime
 from mtip.mse.scoring import score_opportunity
 from mtip.mse.smart_money import (
     evaluate_smart_money_entry,
+    evaluate_smart_money_exit,
     risk_adjusted_size,
     wallet_is_qualified,
 )
@@ -413,6 +414,8 @@ class MseEngine:
                 "htis_quality": None,
             }
         best: dict[str, Any] | None = None
+        viable: dict[str, Any] | None = None
+        exit_signal: dict[str, Any] | None = None
         for item in qualified:
             wallet: Wallet = item["wallet"]
             performance: WalletPerformance = item["performance"]
@@ -432,10 +435,31 @@ class MseEngine:
             evaluation["wallet_address"] = wallet.address
             evaluation["htis_quality"] = str(quality) if quality is not None else None
             evaluation["purchase"] = purchase
-            if evaluation.get("viable"):
-                return evaluation
+            closed_at = purchase.get("closed_at") if purchase else None
+            sold = bool(
+                isinstance(closed_at, datetime) and utcnow() - closed_at <= timedelta(hours=24)
+            )
+            exit_eval = evaluate_smart_money_exit(
+                purchase_observed=purchase is not None,
+                qualified_wallet_sold=sold,
+                mcie_verdict=report.verdict,
+                liquidity_usd=liquidity,
+            )
+            evaluation["exit"] = exit_eval["exit"]
+            evaluation["exit_reasons"] = exit_eval["reasons"]
+            if exit_eval["exit"]:
+                evaluation["direction"] = "exit"
+                evaluation["viable"] = False
+                exit_signal = evaluation
+                continue
+            if evaluation.get("viable") and viable is None:
+                viable = evaluation
             if best is None or evaluation.get("purchase_observed"):
                 best = evaluation
+        if exit_signal is not None:
+            return exit_signal
+        if viable is not None:
+            return viable
         return best or {
             "family": "smart_money",
             "qualified": True,
@@ -461,21 +485,34 @@ class MseEngine:
         )
         if performance is not None:
             trades = (performance.activity or {}).get("closed_trades") or []
+            latest: dict[str, Any] | None = None
             for trade in trades:
                 if not isinstance(trade, dict) or trade.get("mint") != token.address:
                     continue
                 opened = _parse_time(trade.get("opened_at"))
+                closed = _parse_time(trade.get("closed_at"))
                 cost = _decimal(trade.get("cost_usd"))
                 qty = _decimal(trade.get("quantity"))
                 entry_price = None
                 if cost is not None and qty is not None and qty > 0:
                     entry_price = cost / qty
-                return {
+                candidate = {
                     "source": "htis_closed_trade",
                     "purchased_at": opened,
+                    "closed_at": closed,
                     "entry_price_usd": entry_price,
                     "mint": token.address,
                 }
+                if latest is None:
+                    latest = candidate
+                    continue
+                latest_closed = latest.get("closed_at")
+                if isinstance(closed, datetime) and (
+                    not isinstance(latest_closed, datetime) or closed > latest_closed
+                ):
+                    latest = candidate
+            if latest is not None:
+                return latest
         link = await self.session.scalar(
             select(WalletTokenLink)
             .where(

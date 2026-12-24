@@ -217,7 +217,8 @@ async def mae_proposals(
         if items
         else (
             "No trade proposals are recorded. New proposals stay suspended when "
-            "Grok intelligence or risk authorization is unavailable."
+            "Grok intelligence or risk authorization is unavailable. "
+            "Suspended proposals are not fabricated. Live broadcast stays blocked in paper mode."
         ),
     }
 

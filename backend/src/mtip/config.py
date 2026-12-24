@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     app_name: str = "MTIP"
     api_host: str = "0.0.0.0"  # noqa: S104  # nosec B104 - container bind address
     api_port: int = 8000
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     database_url: str = Field(
         default="postgresql+asyncpg://mtip:mtip@localhost:5432/mtip",

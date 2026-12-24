@@ -103,19 +103,49 @@ async def _capital(store: RmeStore, *, mode: str, limits: RiskLimits) -> tuple[D
             return limits.paper_capital_usd, "owner_configured_paper_capital"
         return None, "paper_capital_unconfigured"
     balances = await store.latest_balances("live")
-    usd = _usd_from_balances(balances)
+    usd = await _usd_from_balances(store, balances)
     if usd is None:
         return None, "live_ledger_balances_unavailable"
     return usd, "ledger"
 
 
-def _usd_from_balances(balances: list[PortfolioBalance]) -> Decimal | None:
+_STABLES = {"USD", "USDC", "USDT"}
+_NATIVE_ALIASES = {
+    "SOL": ("SOL", "WSOL"),
+    "WSOL": ("SOL", "WSOL"),
+    "ETH": ("ETH", "WETH"),
+    "WETH": ("ETH", "WETH"),
+    "BNB": ("BNB", "WBNB"),
+    "WBNB": ("BNB", "WBNB"),
+    "POL": ("POL", "MATIC", "WPOL", "WMATIC"),
+    "MATIC": ("POL", "MATIC", "WPOL", "WMATIC"),
+    "AVAX": ("AVAX", "WAVAX"),
+    "WAVAX": ("AVAX", "WAVAX"),
+}
+
+
+async def _usd_from_balances(store: RmeStore, balances: list[PortfolioBalance]) -> Decimal | None:
     total = Decimal("0")
     found = False
     for row in balances:
-        if row.asset_symbol.upper() in {"USD", "USDC", "USDT"}:
-            total += Decimal(row.balance)
+        amount = Decimal(row.balance)
+        if amount == 0:
+            continue
+        symbol = row.asset_symbol.upper()
+        if symbol in _STABLES:
+            total += amount
             found = True
+            continue
+        price = None
+        if row.token_id is not None:
+            price = await store.latest_price(row.token_id)
+        if price is None and row.chain_id is not None:
+            aliases = _NATIVE_ALIASES.get(symbol, (symbol,))
+            price = await store.latest_price_for_symbol(row.chain_id, aliases)
+        if price is None:
+            return None
+        total += amount * price
+        found = True
     if not found:
         return None
     return total

@@ -153,6 +153,64 @@ def test_pre_sign_requires_issued_authorization() -> None:
     assert replay.reason == "replay_attack_blocked"
 
 
+def test_pre_sign_allows_emergency_exit_only_during_suspension() -> None:
+    authorization = RiskAuthorization(
+        proposal_id=uuid4(),
+        assessment_id=uuid4(),
+        token="auth-token",
+        idempotency_key="idem-auth",
+        status="issued",
+        expires_at=utcnow() + timedelta(minutes=5),
+    )
+    intent = SignIntent(
+        chain_slug="solana",
+        key_id="trading-1",
+        payload_hash="ab" * 32,
+        unsigned_payload="00",
+        authorization_token="auth-token",
+        idempotency_key="idem-1234",
+        nonce="nonce-123",
+        purpose="emergency_exit",
+        withdrawal=False,
+        treasury=False,
+    )
+    emergency = validate_pre_sign(
+        intent=intent,
+        mode=OperationalModeState(
+            profile="default", mode="emergency_suspension", emergency_policy="flatten"
+        ),
+        authorization=authorization,
+        duplicate=False,
+        replayed_nonce=False,
+        simulation=SimulationResult(True, "ok", {}),
+        key_purpose="trading",
+    )
+    assert emergency.ok is True
+    trading = validate_pre_sign(
+        intent=SignIntent(
+            chain_slug="solana",
+            key_id="trading-1",
+            payload_hash="ab" * 32,
+            unsigned_payload="00",
+            authorization_token="auth-token",
+            idempotency_key="idem-1234",
+            nonce="nonce-123",
+            purpose="trading",
+            withdrawal=False,
+            treasury=False,
+        ),
+        mode=OperationalModeState(
+            profile="default", mode="emergency_suspension", emergency_policy="flatten"
+        ),
+        authorization=authorization,
+        duplicate=False,
+        replayed_nonce=False,
+        simulation=SimulationResult(True, "ok", {}),
+        key_purpose="trading",
+    )
+    assert trading.reason == "emergency_suspension_blocks_signing"
+
+
 @pytest.mark.asyncio
 async def test_api_signer_never_loads_keys() -> None:
     settings = Settings(

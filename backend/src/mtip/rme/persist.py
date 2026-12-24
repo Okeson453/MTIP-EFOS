@@ -125,6 +125,25 @@ class RmeStore:
             return None
         return Decimal(row.price_usd)
 
+    async def latest_price_for_symbol(
+        self, chain_id: uuid.UUID, symbols: tuple[str, ...]
+    ) -> Decimal | None:
+        wanted = [symbol.upper() for symbol in symbols]
+        tokens = (
+            await self.session.scalars(
+                select(Token).where(
+                    Token.chain_id == chain_id,
+                    Token.symbol.is_not(None),
+                    func.upper(Token.symbol).in_(wanted),
+                )
+            )
+        ).all()
+        for token in tokens:
+            price = await self.latest_price(token.id)
+            if price is not None:
+                return price
+        return None
+
     async def open_positions(self, mode: str | None = None) -> list[Position]:
         stmt = select(Position).where(Position.status.in_(("open", "closing")))
         if mode in {"paper", "live"}:

@@ -215,6 +215,11 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             assert portfolio.status_code == 200
             assert portfolio.json()["pnl"] is None
             assert portfolio.json()["pnl_available"] is False
+            orders = await client.get("/api/v1/orders")
+            assert orders.status_code == 200
+            assert "orders" in orders.json()
+            positions = await client.get("/api/v1/positions")
+            assert positions.status_code == 200
 
             agents = await client.get("/api/v1/agents/status")
             assert agents.status_code == 200

@@ -19,6 +19,9 @@ class FakeRedis:
         self.keys.add(namespaced)
         return True
 
+    async def release_idempotency(self, key: str) -> None:
+        self.keys.discard(f"mtip:idempotency:{key}")
+
 
 @pytest.mark.asyncio
 async def test_publisher_is_idempotent_and_uses_dlq_on_failure() -> None:
@@ -61,3 +64,11 @@ async def test_publisher_routes_failures_to_dlq() -> None:
     )
     assert ok is False
     assert len(bus.dlq) == 1
+    retry = await publisher.publish(
+        "chain.tx.ingested",
+        {"tx_hash": "abc"},
+        idempotency_key="tx:solana:abc12345",
+        correlation_id=uuid.uuid4(),
+    )
+    assert retry is False
+    assert len(bus.dlq) == 2

@@ -76,6 +76,11 @@ async def run_paper_cycle(
     blocked_reason = None
     if mode_row.mode == "emergency_suspension":
         blocked_reason = "emergency_suspension_blocks_new_entries"
+        closed = await _evaluate_emergency_exits(
+            store,
+            mode_row=mode_row,
+            token_limit=token_limit,
+        )
     elif capital is None:
         blocked_reason = "paper_capital_unconfigured"
     elif not integrity_reliable:
@@ -157,6 +162,60 @@ async def _settle_pending(store: HreStore, settings: Settings) -> int:
         filled += 1
     await store.session.flush()
     return filled
+
+
+async def _evaluate_emergency_exits(
+    store: HreStore,
+    *,
+    mode_row: OperationalModeState,
+    token_limit: int,
+) -> int:
+    closed = 0
+    strategies = [row for row in await store.strategies() if row.is_enabled]
+    family = strategies[0].family if strategies else "independent"
+    strategy_id = strategies[0].id if strategies else None
+    pending_tokens = {row.token_id for row in await store.pending_paper_trades()}
+    flatten = mode_row.emergency_policy == "flatten"
+    for position in await store.open_paper_positions():
+        if position.token_id in pending_tokens:
+            continue
+        bars = priced_bars(await store.load_token_bars(position.token_id))
+        latest = latest_visible(bars, utcnow()) if bars else None
+        price = bar_price(latest) if latest is not None else None
+        should_exit = flatten or position.status == "closing"
+        if not should_exit and bars:
+            report = await store.report_for(position.token_id)
+            verdict = report.verdict if report is not None else None
+            evaluation = evaluate_family(
+                family,
+                bars=bars,
+                as_of=utcnow(),
+                mcie_verdict=verdict,
+                market_data_reliable=True,
+                liquidity_usd=bar_liquidity(latest) if latest is not None else None,
+                volume_60m_usd=bar_volume(latest) if latest is not None else None,
+                top10_max_pct=Decimal("1"),
+            )
+            independent = evaluate_independent(
+                bars,
+                mcie_verdict=verdict,
+                market_data_reliable=True,
+            )
+            should_exit = wants_exit(family, evaluation, independent)
+        if not should_exit or price is None or price <= 0:
+            continue
+        await _queue_trade(
+            store,
+            token_id=position.token_id,
+            strategy_id=strategy_id,
+            side="sell",
+            size_usd=Decimal(position.quantity) * price,
+        )
+        closed += 1
+        if closed >= token_limit:
+            break
+    await store.session.flush()
+    return closed
 
 
 async def _evaluate_entries_and_exits(
@@ -292,6 +351,8 @@ async def _apply_fill(store: HreStore, trade: PaperTrade) -> None:
         if cash is not None:
             cash = cash - notional - fees
         existing = positions.get(trade.token_id)
+        fill_price = Decimal(trade.simulated_fill_price_usd)
+        fill_qty = Decimal(trade.quantity)
         if existing is None:
             store.session.add(
                 Position(
@@ -299,11 +360,24 @@ async def _apply_fill(store: HreStore, trade: PaperTrade) -> None:
                     strategy_id=trade.strategy_id,
                     mode="paper",
                     status="open",
-                    quantity=trade.quantity,
-                    avg_entry_price_usd=trade.simulated_fill_price_usd,
+                    quantity=fill_qty,
+                    avg_entry_price_usd=fill_price,
                     opened_at=trade.executed_at,
                 )
             )
+        else:
+            previous_qty = Decimal(existing.quantity)
+            previous_avg = (
+                Decimal(existing.avg_entry_price_usd)
+                if existing.avg_entry_price_usd is not None
+                else fill_price
+            )
+            total_qty = previous_qty + fill_qty
+            existing.quantity = total_qty
+            if total_qty > 0:
+                existing.avg_entry_price_usd = (
+                    (previous_avg * previous_qty) + (fill_price * fill_qty)
+                ) / total_qty
         if account is not None:
             account.cash_usd = cash
         return

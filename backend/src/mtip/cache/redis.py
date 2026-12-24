@@ -40,6 +40,9 @@ class RedisClient:
         acquired = await self._redis.set(namespaced, "1", nx=True, ex=ttl_seconds)
         return bool(acquired)
 
+    async def release_idempotency(self, key: str) -> None:
+        await self._redis.delete(f"mtip:idempotency:{key}")
+
     async def close(self) -> None:
         close = getattr(self._redis, "aclose", None)
         if close is not None:

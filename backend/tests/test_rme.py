@@ -91,6 +91,15 @@ def test_emergency_mode_suspends_new_entries() -> None:
     assert "emergency_suspension_blocks_new_entries" in result.reasons
 
 
+def test_emergency_mode_allows_risk_reducing_sells() -> None:
+    result = evaluate_pre_trade(
+        _context(mode="emergency_suspension", side="sell", requested_size_usd=Decimal("250")),
+        limits_from_settings(_settings()),
+    )
+    assert result.decision == "approve"
+    assert "emergency_risk_reducing_exit_authorized" in result.reasons
+
+
 def test_integrity_failure_blocks_new_entries() -> None:
     result = evaluate_pre_trade(
         _context(integrity_reliable=False, integrity_reasons=("rpc down",)),
@@ -136,6 +145,15 @@ def test_during_execution_detects_failures_and_emergency() -> None:
         integrity_reliable=True,
     )
     assert "emergency_suspension_cancels_pending_order" in emergency.reasons
+    emergency_sell = evaluate_during_execution(
+        mode="emergency_suspension",
+        order_status="pending",
+        observed_slippage_bps=None,
+        limits=limits,
+        integrity_reliable=True,
+        side="sell",
+    )
+    assert emergency_sell.decision == "approve"
 
 
 def test_post_execution_requires_verified_fill() -> None:

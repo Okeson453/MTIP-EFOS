@@ -130,9 +130,7 @@ def upgrade() -> None:
             sa.ForeignKeyConstraint(["order_id"], ["orders.id"], ondelete="SET NULL"),
             sa.ForeignKeyConstraint(["proposal_id"], ["trade_proposals.id"], ondelete="SET NULL"),
             sa.ForeignKeyConstraint(["chain_id"], ["chains.id"], ondelete="SET NULL"),
-            sa.UniqueConstraint(
-                "idempotency_key", name="uq_execution_attempts_idempotency_key"
-            ),
+            sa.UniqueConstraint("idempotency_key", name="uq_execution_attempts_idempotency_key"),
             sa.CheckConstraint(
                 "stage IN ('quote', 'simulate', 'sign', 'broadcast', 'confirm', 'recover', 'gate')",
                 name="ck_execution_attempts_stage",
@@ -220,14 +218,14 @@ def downgrade() -> None:
     if _has_table("transaction_receipts"):
         if _has_check("transaction_receipts", "ck_transaction_receipts_result_label"):
             op.drop_constraint(
-                "ck_transaction_receipts_result_label",
+                op.f("ck_transaction_receipts_result_label"),
                 "transaction_receipts",
                 type_="check",
             )
         _drop_column("transaction_receipts", "result_label")
     if _has_table("orders"):
         if _has_check("orders", "ck_orders_result_label"):
-            op.drop_constraint("ck_orders_result_label", "orders", type_="check")
+            op.drop_constraint(op.f("ck_orders_result_label"), "orders", type_="check")
         _drop_column("orders", "confirmed_at")
         _drop_column("orders", "submitted_at")
         _drop_column("orders", "route")

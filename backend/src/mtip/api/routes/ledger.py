@@ -91,7 +91,7 @@ async def list_positions(session: AsyncSession = Depends(db_session)) -> dict[st
 
 @router.get("/orders")
 async def list_orders(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
-    return await mle_orders(session)
+    return await mle_orders(session, limit=50)
 
 
 @router.get("/transactions")

@@ -46,14 +46,17 @@ def validate_pre_sign(
         return ValidationResult(False, "withdrawal_restricted")
     if intent.treasury or intent.purpose == "treasury":
         return ValidationResult(False, "treasury_separation_blocks_signing")
-    if intent.purpose not in {"trading", "trade"}:
+    if intent.purpose not in {"trading", "trade", "emergency_exit"}:
         return ValidationResult(False, "unsupported_signing_purpose")
     if mode is None:
         return ValidationResult(False, "operational_mode_unavailable")
     if mode.mode == "emergency_suspension":
-        return ValidationResult(False, "emergency_suspension_blocks_signing")
-    if mode.mode != "live":
+        if intent.purpose != "emergency_exit":
+            return ValidationResult(False, "emergency_suspension_blocks_signing")
+    elif mode.mode != "live":
         return ValidationResult(False, "paper_mode_does_not_sign_chain_transactions")
+    elif intent.purpose == "emergency_exit":
+        return ValidationResult(False, "emergency_exit_requires_emergency_suspension")
     if authorization is None:
         return ValidationResult(False, "rme_authorization_missing")
     if authorization.status != "issued":

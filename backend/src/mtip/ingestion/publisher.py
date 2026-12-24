@@ -53,4 +53,7 @@ class IngestionPublisher:
                 await self._bus.publish_dlq(envelope, reason=str(exc))
             except Exception as dlq_exc:  # noqa: BLE001
                 logger.error("ingestion_dlq_failed", error=str(dlq_exc))
+            release = getattr(self._redis, "release_idempotency", None)
+            if release is not None:
+                await release(f"publish:{idempotency_key}")
             return False

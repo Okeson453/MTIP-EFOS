@@ -91,7 +91,9 @@ def upgrade() -> None:
                 "result_label", sa.String(length=16), nullable=False, server_default="simulated"
             ),
         )
-        checks = {item["name"] for item in _inspector().get_check_constraints("historical_backtests")}
+        checks = {
+            item["name"] for item in _inspector().get_check_constraints("historical_backtests")
+        }
         if "ck_historical_backtests_kind" not in checks:
             op.create_check_constraint(
                 "ck_historical_backtests_kind",
@@ -230,15 +232,19 @@ def downgrade() -> None:
     if _has_table("paper_trades"):
         checks = {item["name"] for item in _inspector().get_check_constraints("paper_trades")}
         if "ck_paper_trades_status" in checks:
-            op.drop_constraint("ck_paper_trades_status", "paper_trades", type_="check")
+            op.drop_constraint(op.f("ck_paper_trades_status"), "paper_trades", type_="check")
         _drop_column("paper_trades", "result_label")
         _drop_column("paper_trades", "failure_reason")
         _drop_column("paper_trades", "delay_ms")
         _drop_column("paper_trades", "status")
     if _has_table("historical_backtests"):
-        checks = {item["name"] for item in _inspector().get_check_constraints("historical_backtests")}
+        checks = {
+            item["name"] for item in _inspector().get_check_constraints("historical_backtests")
+        }
         if "ck_historical_backtests_kind" in checks:
-            op.drop_constraint("ck_historical_backtests_kind", "historical_backtests", type_="check")
+            op.drop_constraint(
+                op.f("ck_historical_backtests_kind"), "historical_backtests", type_="check"
+            )
         _drop_column("historical_backtests", "result_label")
         _drop_column("historical_backtests", "coverage")
         _drop_column("historical_backtests", "kind")
