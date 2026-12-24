@@ -266,7 +266,11 @@ async def update_controls(
 
 
 @router.get("/dlq")
-async def deployment_dlq(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+async def deployment_dlq(
+    session: AsyncSession = Depends(db_session),
+    principal: Principal = Depends(require_principal),
+) -> dict[str, Any]:
+    principal.require(Permission.SYSTEM_READ)
     payload = await inspect_dlq(session, get_redis())
     await session.commit()
     return payload
@@ -323,11 +327,21 @@ async def deployment_reconcile(
 async def deployment_reconciliation(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
     store = DeploymentStore(session)
     latest = await store.latest_reconciliation()
-    if latest is None:
-        payload = await run_reconciliation(session)
-        await session.commit()
-        return payload
     await session.commit()
+    if latest is None:
+        return {
+            "run_id": None,
+            "live_orders": 0,
+            "receipts": 0,
+            "balanced": None,
+            "mismatches": [],
+            "note": (
+                "No reconciliation run has been recorded yet. "
+                "POST /api/v1/deployment/reconcile records a ledger comparison."
+            ),
+            "ran_at": None,
+            "chain_balances_available": False,
+        }
     return {
         "run_id": str(latest.id),
         "live_orders": latest.live_orders,

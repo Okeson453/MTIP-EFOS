@@ -148,10 +148,10 @@ class AalEngine:
         await self.store.record_attempt(
             notification_id=alert.id,
             channel="websocket",
-            status="pending",
+            status="sent",
             attempt_no=1,
             error=None,
-            provider_message_id=None,
+            provider_message_id=f"websocket:{alert.id}",
         )
         return True
 

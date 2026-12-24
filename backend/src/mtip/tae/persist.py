@@ -165,13 +165,61 @@ class TaeStore:
         rows = (await self.session.scalars(select(Wallet).where(Wallet.id.in_(wallet_ids)))).all()
         return {row.id: row for row in rows}
 
-    async def agent_executions(self) -> list[AgentExecution]:
-        rows = (await self.session.scalars(select(AgentExecution))).all()
-        return list(rows)
+    async def agent_execution_stats(self) -> dict[str, dict[str, Any]]:
+        rows = (
+            await self.session.execute(
+                select(
+                    AgentExecution.agent_name,
+                    func.count().label("executions"),
+                    func.count().filter(AgentExecution.used_fallback.is_(True)).label("fallback"),
+                    func.count().filter(AgentExecution.used_fallback.is_(False)).label("grok"),
+                    func.coalesce(func.sum(AgentExecution.cost_usd), 0).label("cost_sum"),
+                    func.count(AgentExecution.cost_usd).label("cost_rows"),
+                    func.count(func.distinct(AgentExecution.token_id)).label("analyzed"),
+                ).group_by(AgentExecution.agent_name)
+            )
+        ).all()
+        return {
+            str(row.agent_name): {
+                "executions": int(row.executions or 0),
+                "fallback": int(row.fallback or 0),
+                "grok": int(row.grok or 0),
+                "cost_sum": Decimal(row.cost_sum or 0),
+                "cost_rows": int(row.cost_rows or 0),
+                "analyzed": int(row.analyzed or 0),
+            }
+            for row in rows
+        }
 
-    async def agent_decisions(self) -> list[AgentDecision]:
-        rows = (await self.session.scalars(select(AgentDecision))).all()
-        return list(rows)
+    async def agent_decision_counts(self) -> dict[str, int]:
+        rows = (
+            await self.session.execute(
+                select(AgentDecision.agent_name, func.count()).group_by(AgentDecision.agent_name)
+            )
+        ).all()
+        return {str(agent_name): int(count or 0) for agent_name, count in rows}
+
+    async def agent_linked_proposal_counts(self) -> dict[str, int]:
+        rows = (
+            await self.session.execute(
+                select(AgentDecision.agent_name, func.count())
+                .join(
+                    TradeProposal,
+                    TradeProposal.correlation_id == AgentDecision.correlation_id,
+                )
+                .where(AgentDecision.correlation_id.is_not(None))
+                .group_by(AgentDecision.agent_name)
+            )
+        ).all()
+        return {str(agent_name): int(count or 0) for agent_name, count in rows}
+
+    async def proposal_status_counts(self) -> dict[str, int]:
+        rows = (
+            await self.session.execute(
+                select(TradeProposal.status, func.count()).group_by(TradeProposal.status)
+            )
+        ).all()
+        return {str(status): int(count or 0) for status, count in rows}
 
     async def proposals(self) -> list[TradeProposal]:
         rows = (await self.session.scalars(select(TradeProposal))).all()

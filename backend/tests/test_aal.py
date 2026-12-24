@@ -58,6 +58,32 @@ def test_daily_and_weekly_periods_are_utc_aligned() -> None:
     assert weekly_end == datetime(2026, 12, 28, 0, 0, tzinfo=UTC)
 
 
+@pytest.mark.asyncio
+async def test_weekly_strategy_report_reads_nested_win_rate() -> None:
+    from mtip.aal.reports import build_weekly_strategy
+
+    class _Engine:
+        async def strategy_attribution(self) -> list[dict[str, object]]:
+            return [
+                {
+                    "book": "paper",
+                    "result_label": "paper",
+                    "key": "hybrid-intelligence",
+                    "family": "hybrid",
+                    "sample_state": "sampled",
+                    "realized_pnl": {"available": True, "value": "1.25"},
+                    "performance": {
+                        "win_rate": {"available": True, "value": "0.500000", "state": "available"}
+                    },
+                    "live_realized_pnl": False,
+                }
+            ]
+
+    report = await build_weekly_strategy(_Engine())  # type: ignore[arg-type]
+    assert report["strategies"][0]["win_rate"]["value"] == "0.500000"
+    assert report["strategies"][0]["live_realized_pnl"] is False
+
+
 def test_report_sample_state_never_invents_pnl() -> None:
     unconfigured = book_sample_state(
         {

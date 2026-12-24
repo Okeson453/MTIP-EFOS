@@ -218,41 +218,36 @@ class TaeEngine:
         return rows
 
     async def agent_attribution(self) -> list[dict[str, Any]]:
-        executions = await self.store.agent_executions()
-        decisions = await self.store.agent_decisions()
-        proposals = await self.store.proposals()
-        executed = [row for row in proposals if row.status == "executed"]
-        rejected = [row for row in proposals if row.status == "rejected"]
+        execution_stats = await self.store.agent_execution_stats()
+        decision_counts = await self.store.agent_decision_counts()
+        linked_counts = await self.store.agent_linked_proposal_counts()
+        proposal_counts = await self.store.proposal_status_counts()
+        executed = int(proposal_counts.get("executed") or 0)
+        rejected = int(proposal_counts.get("rejected") or 0)
         rows = []
         for agent in AGENTS:
-            agent_exec = [row for row in executions if row.agent_name == agent]
-            agent_dec = [row for row in decisions if row.agent_name == agent]
-            fallback = sum(1 for row in agent_exec if row.used_fallback)
-            grok = sum(1 for row in agent_exec if not row.used_fallback)
-            cost_values = [Decimal(row.cost_usd) for row in agent_exec if row.cost_usd is not None]
-            analyzed = len({row.token_id for row in agent_exec if row.token_id is not None})
-            linked = [
-                row
-                for row in agent_dec
-                if row.correlation_id is not None
-                and any(proposal.correlation_id == row.correlation_id for proposal in proposals)
-            ]
+            stats = execution_stats.get(agent) or {}
+            executions = int(stats.get("executions") or 0)
+            fallback = int(stats.get("fallback") or 0)
+            grok = int(stats.get("grok") or 0)
+            cost_rows = int(stats.get("cost_rows") or 0)
+            analyzed = int(stats.get("analyzed") or 0)
             accuracy = unavailable(
                 "insufficient_sample",
                 reason="agent accuracy needs decisions linked to downstream outcomes",
             )
             if agent == "executor" and (executed or rejected):
-                denom = len(executed) + len(rejected)
+                denom = executed + rejected
                 accuracy = available(
-                    (Decimal(len(executed)) / Decimal(denom)).quantize(Decimal("0.000001"))
+                    (Decimal(executed) / Decimal(denom)).quantize(Decimal("0.000001"))
                 )
             cost_efficiency = unavailable(
                 "unavailable",
                 reason="Grok cost telemetry is unavailable",
             )
-            if cost_values and analyzed > 0:
+            if cost_rows and analyzed > 0:
                 cost_efficiency = available(
-                    (sum(cost_values, Decimal("0")) / Decimal(analyzed)).quantize(
+                    (Decimal(stats.get("cost_sum") or 0) / Decimal(analyzed)).quantize(
                         Decimal("0.00000001")
                     )
                 )
@@ -262,9 +257,9 @@ class TaeEngine:
                     "key": agent,
                     "result_label": "live",
                     "live_realized_pnl": False,
-                    "decisions": len(agent_dec),
-                    "executions": len(agent_exec),
-                    "linked_proposals": len(linked),
+                    "decisions": int(decision_counts.get(agent) or 0),
+                    "executions": executions,
+                    "linked_proposals": int(linked_counts.get(agent) or 0),
                     "fallback_executions": fallback,
                     "grok_executions": grok,
                     "accuracy": accuracy,

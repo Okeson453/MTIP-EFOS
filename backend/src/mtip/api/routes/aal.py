@@ -273,10 +273,8 @@ async def aal_ws(websocket: WebSocket) -> None:
                 delay = 1.0
             except WebSocketDisconnect:
                 raise
-            except Exception as exc:  # noqa: BLE001
-                await websocket.send_json(
-                    {"type": "aal.error", "detail": "snapshot_unavailable", "error": str(exc)}
-                )
+            except Exception:  # noqa: BLE001
+                await websocket.send_json({"type": "aal.error", "detail": "snapshot_unavailable"})
                 delay = min(delay * 2, 15.0)
             await asyncio.sleep(delay if delay > 1.0 else 2.0)
     except WebSocketDisconnect:

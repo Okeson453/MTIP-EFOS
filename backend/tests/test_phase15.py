@@ -107,7 +107,10 @@ async def test_readiness_stays_fail_closed_on_fresh_stack(require_stack: None) -
             recon = await client.get("/api/v1/deployment/reconciliation")
             assert recon.status_code == 200
             assert recon.json()["chain_balances_available"] is False
-            dlq = await client.get("/api/v1/deployment/dlq")
+            denied_dlq = await client.get("/api/v1/deployment/dlq")
+            assert denied_dlq.status_code == 401
+            headers = await _owner_headers(client)
+            dlq = await client.get("/api/v1/deployment/dlq", headers=headers)
             assert dlq.status_code == 200
 
 

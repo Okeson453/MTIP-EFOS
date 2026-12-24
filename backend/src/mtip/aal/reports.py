@@ -91,6 +91,11 @@ async def build_weekly_strategy(engine: TaeEngine) -> dict[str, Any]:
         sample_state = str(row.get("sample_state") or "insufficient_sample")
         if sample_state == "sampled":
             sampled += 1
+        raw_performance = row.get("performance")
+        performance = raw_performance if isinstance(raw_performance, dict) else {}
+        win_rate = row.get("win_rate")
+        if win_rate is None:
+            win_rate = performance.get("win_rate")
         labeled.append(
             {
                 "book": row.get("book"),
@@ -99,7 +104,7 @@ async def build_weekly_strategy(engine: TaeEngine) -> dict[str, Any]:
                 "family": row.get("family"),
                 "sample_state": sample_state,
                 "realized_pnl": row.get("realized_pnl"),
-                "win_rate": row.get("win_rate"),
+                "win_rate": win_rate,
                 "live_realized_pnl": row.get("live_realized_pnl"),
             }
         )
