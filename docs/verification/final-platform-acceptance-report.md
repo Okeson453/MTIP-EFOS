@@ -366,4 +366,12 @@ Delivery commit:
 6365874cb4b95705d37cf970ef8b09d40bea011d	refs/heads/main
 ```
 
-Local `HEAD` matched remote `main`. A later report-only hash note, if present, must keep that same remote match after its own push.
+Local `HEAD` matched remote `main` at `6365874`.
+
+Report-only correction commit:
+
+```
+86fa048c815960cea69aa96071355c2c2c9793e7 Record GitHub verification of the final acceptance audit delivery.
+```
+
+After that push, `git ls-remote github main` returned `86fa048c815960cea69aa96071355c2c2c9793e7`, matching local `HEAD`.
