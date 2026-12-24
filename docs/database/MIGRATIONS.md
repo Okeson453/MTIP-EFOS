@@ -1,0 +1,33 @@
+# Migrations
+
+Alembic lives in `backend/alembic`. The backend container runs `alembic upgrade head` before Uvicorn starts.
+
+## Revisions
+
+| Revision | Purpose |
+|---|---|
+| `0001_phase1_core_schema` | Core identity, market, wallet, trading, and audit schema |
+| `0002_phase2_ingestion` | Ingestion checkpoints and adapter health |
+| `0003_phase3_mcie` | MCIE screening and intelligence reports |
+| `0004_phase4_htis` | Wallet reconstruction and watchlists |
+| `0005_phase5_wie` | Clusters, funding paths, token links |
+| `0006_phase6_mse` | Regime snapshots and opportunity scores |
+| `0007_phase7_mae` | Agent heartbeats and Grok cache |
+| `0008_phase8_rme` | Risk config, authorizations, signing attempts |
+| `0009_phase9_hre` | Replay, paper accounts, shadow portfolio |
+| `0010_phase10_mle` | Execution attempts, chain status, nonces |
+| `0011_phase11_tae` | Analytics snapshots, rollups, attribution |
+| `0012_phase12_aal` | Alerts, delivery attempts, reports |
+| `0013_phase15_deployment` | MFA, vault, DLQ, reconciliation, deployment state |
+
+## Commands
+
+```bash
+cd backend
+. .venv/bin/activate
+alembic heads
+alembic upgrade head
+alembic downgrade -1
+```
+
+`alembic.ini` uses a placeholder URL. Runtime migrations read `MTIP_DATABASE_URL` through `backend/alembic/env.py`. Confirm a single head before release. Do not rewrite applied revisions.

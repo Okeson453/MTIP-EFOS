@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to MTIP are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows the platform version in `backend/pyproject.toml`.
+
+## [1.0.0] - 2026-12-24
+
+Phase 15 live autonomous trading deployment. Paper mode remains the safe default. Live signing and broadcasting stay fail-closed.
+
+### Added
+
+- Phase 1: core schema, RBAC, audit trail, FastAPI service, and Compose stack
+- Phase 2: blockchain ingestion and multi-chain adapters
+- Phase 3: MCIE token security intelligence
+- Phase 4: HTIS historical wallet reconstruction
+- Phase 5: WIE wallet clustering and relationship graphs
+- Phase 6: MSE quantitative strategies and fail-closed opportunity scoring
+- Phase 7: MAE six-agent orchestration with Grok integration and deterministic fallback
+- Phase 8: RME independent risk authorization and isolated signing
+- Phase 9: HRE historical replay, backtesting, paper trading, and shadow portfolio
+- Phase 10: MLE multi-chain execution adapters and gated broadcast
+- Phase 11: TAE fail-closed live, paper, shadow, and simulated analytics
+- Phase 12: AAL alerts, reports, monitoring, and SHA-256 audit verification
+- Phase 13: complete operator terminal
+- Phase 14: end-to-end paper-trading validation and restart persistence
+- Phase 15: MFA, vault, live-readiness gate, production Compose, DLQ, and reconciliation
+
+### Audits
+
+- Phase 1–5, 6–10, 11–15, and Phase 14 verification reports under `docs/verification/`
+- Final 20-criteria acceptance audit: `docs/verification/final-platform-acceptance-report.md`
+- Final acceptance decision: **NOT YET ACCEPTED — BLOCKED / PARTIAL**
+
+### Fixed
+
+- Paper realized PnL, cash, and TAE now reconcile from the full fee-inclusive filled ledger
+
+### Known limitations
+
+- Live Grok calls require `MTIP_XAI_API_KEY`
+- Historical backtests currently produce 0 closed simulated trades because point-in-time MCIE evidence is missing
+- Live signing, broadcasting, and on-chain execution are blocked without a funded isolated wallet
+- Distinct take-profit exits are not implemented; stop-loss and trailing-profit protection are implemented
+- Sui, Aptos, TON, and Tron adapters are reachability-only

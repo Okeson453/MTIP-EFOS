@@ -1,8 +1,19 @@
-# MTIP architecture — Phase 15
+# MTIP architecture
+
+This file remains the compatibility overview for existing links. The expanded architecture set lives in [`docs/architecture/`](architecture/SYSTEM_ARCHITECTURE.md).
+
+- [System architecture](architecture/SYSTEM_ARCHITECTURE.md)
+- [Component architecture](architecture/COMPONENT_ARCHITECTURE.md)
+- [Data flow](architecture/DATA_FLOW.md)
+- [Agent architecture](architecture/AGENT_ARCHITECTURE.md)
+- [Execution architecture](architecture/EXECUTION_ARCHITECTURE.md)
+- [Security architecture](architecture/SECURITY_ARCHITECTURE.md)
 
 ## Purpose
 
 Phase 15 delivers live autonomous trading deployment on top of Phase 2 ingestion, Phase 3 MCIE, Phase 4 HTIS, Phase 5 WIE, Phase 6 MSE, Phase 7 MAE, Phase 8 RME, Phase 9 HRE, Phase 10 MLE, Phase 11 TAE, Phase 12 AAL, Phase 13 dashboard integration, and Phase 14 paper-trading validation. Empty, `unavailable`, `unverified`, `incomplete`, `blocked`, `not_ready`, `degraded_no_xai_key`, `fallback_suspended`, or `unconfigured` fields mean the source did not return a verified value. Missing prices, fills, security checks, opportunity scores, strategy performance, agent decisions, exposure, PnL, signatures, historical candles, backtest results, paper fills, shadow PnL, quotes, on-chain receipts, and Telegram delivery receipts are never fabricated.
+
+The final acceptance audit decision is **NOT YET ACCEPTED — BLOCKED / PARTIAL**. See [`docs/verification/final-platform-acceptance-report.md`](verification/final-platform-acceptance-report.md).
 
 ## Runtime topology
 
@@ -35,7 +46,7 @@ HRE reconstructs token discovery, wallet activity, prices, and liquidity only fr
 
 ## Backtesting and validation
 
-The engine backtests the three MSE families and wallet-following simulations. Walk-forward folds, the out-of-sample tail, Monte Carlo resampling of observed simulated trade outcomes, and reports for bull, bear, sideways, high-volatility, low-liquidity, and crash-stress regimes are persisted on `historical_backtests`. Monte Carlo never invents prices. Metrics stay `insufficient_sample` until the sample is large enough.
+The engine backtests the three MSE families and wallet-following simulations. Walk-forward folds, the out-of-sample tail, Monte Carlo resampling of observed simulated trade outcomes, and reports for bull, bear, sideways, high-volatility, low-liquidity, and crash-stress regimes are persisted on `historical_backtests`. Monte Carlo never invents prices. Metrics stay `insufficient_sample` until the sample is large enough. The latest acceptance snapshot recorded 0 closed simulated trades.
 
 ## Paper trading and shadow portfolio
 
@@ -43,9 +54,7 @@ Mode 1 paper trading uses real ingested market data, RME deterministic checks, a
 
 ## Database
 
-PostgreSQL 16 with TimescaleDB stores the canonical ledger and reference data.
-
-Section 5 entities remain unchanged. Phase 2 supporting tables: `ingestion_checkpoints`, `adapter_health_snapshots`. Phase 3 tables: `mcie_screening_config`, `token_intelligence_reports`, `discovery_signals`. Phase 4 extends `wallets` and `wallet_performance` and adds `wallet_watchlists`, `wallet_watchlist_members`, and `htis_reconstruction_jobs`. Phase 5 extends `wallets`, `wallet_clusters`, and `wallet_cluster_members` and adds `wallet_funding_paths` and `wallet_token_links`. Phase 6 extends `trading_strategies` and `token_intelligence_reports` and adds `market_regime_snapshots` and `opportunity_score_history`. Phase 7 extends `agent_executions` and `agent_decisions` and adds `agent_heartbeats` and `grok_intelligence_cache`. Phase 8 extends `risk_assessments` and adds `operational_mode_state`, `risk_config`, `risk_authorizations`, and `signing_attempts`. Phase 9 extends `historical_backtests` and `paper_trades` and adds `replay_runs`, `paper_accounts`, `shadow_portfolios`, and `shadow_trades`. Phase 10 extends `orders` and `transaction_receipts` and adds `execution_attempts`, `execution_chain_status`, and `chain_nonces`. Phase 11 adds `tae_snapshots`, `tae_rollups`, and `tae_attribution`. Phase 12 extends `notifications` and adds `aal_events`, `aal_delivery_attempts`, and `aal_reports`.
+PostgreSQL 16 with TimescaleDB stores the canonical ledger and reference data. Alembic head is `0013_phase15_deployment`. See [`docs/database/DATABASE_SCHEMA.md`](database/DATABASE_SCHEMA.md).
 
 ## Event contract
 
@@ -81,4 +90,4 @@ AAL evaluates persisted MCIE, MAE, RME, MLE, signer, and heartbeat state into de
 
 ## Phase 15 readiness
 
-Phase 15 ships the live deployment layer at version `1.0.0`. Paper mode remains the safe default on fresh deployments. Live keys, fills, and PnL are never fabricated.
+Phase 15 ships the live deployment layer at version `1.0.0`. Paper mode remains the safe default on fresh deployments. Live keys, fills, and PnL are never fabricated. Live signing and on-chain execution remain blocked in the current environment.
