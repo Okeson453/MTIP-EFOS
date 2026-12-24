@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const navSource = readFileSync(new URL("../src/lib/nav.ts", import.meta.url), "utf8");
+
+test("terminal exposes all 21 navigation sections", () => {
+  const labels = [
+    "Overview Dashboard",
+    "Live Token Scanner",
+    "New Token Launches",
+    "Token Security Intelligence",
+    "Smart-Money Tracker",
+    "Wallet Intelligence",
+    "Wallet Relationship Graph",
+    "Trader Rankings",
+    "Strategy Management",
+    "Autonomous Trading",
+    "Open Positions",
+    "Trade History",
+    "Portfolio Management",
+    "Risk Management",
+    "Historical Backtesting",
+    "Paper Trading",
+    "Multi-Chain Analytics",
+    "Agent Monitoring",
+    "Alerts Center",
+    "Audit Logs",
+    "System Configuration",
+  ];
+  for (const label of labels) {
+    assert.match(navSource, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
+  assert.equal(labels.length, 21);
+});
+
+test("navigation source contains no fabricated market figures", () => {
+  assert.doesNotMatch(navSource, /\$[0-9]/);
+  assert.doesNotMatch(navSource, /PnL\s*[:=]\s*[0-9]/i);
+});

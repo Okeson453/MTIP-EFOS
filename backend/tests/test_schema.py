@@ -1,0 +1,28 @@
+from __future__ import annotations
+
+from mtip.db import models as _models  # noqa: F401
+from mtip.db.base import Base
+from mtip.db.schema import HYPERTABLES, SECTION_5_ENTITIES
+from mtip.db.seed import CHAIN_SEEDS
+
+
+def test_all_section_5_entities_are_mapped() -> None:
+    tables = set(Base.metadata.tables)
+    missing = [name for name in SECTION_5_ENTITIES if name not in tables]
+    assert missing == []
+    assert len(SECTION_5_ENTITIES) == 30
+
+
+def test_hypertables_exist_in_metadata() -> None:
+    tables = set(Base.metadata.tables)
+    for table, _column in HYPERTABLES:
+        assert table in tables
+
+
+def test_solana_is_seeded_as_production_priority() -> None:
+    slugs = [row["slug"] for row in CHAIN_SEEDS]
+    assert "solana" in slugs
+    solana = next(row for row in CHAIN_SEEDS if row["slug"] == "solana")
+    assert solana["is_production_priority"] is True
+    assert solana["is_enabled"] is True
+    assert len(CHAIN_SEEDS) == 12

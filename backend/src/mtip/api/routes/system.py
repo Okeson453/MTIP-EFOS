@@ -1,0 +1,96 @@
+"""System status and subsystem registry."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from mtip import __version__
+from mtip.api.deps import db_session
+from mtip.api.routes.health import _check_dependencies
+from mtip.config import get_settings
+from mtip.core.subsystems import AGENT_HANDOFF, SUBSYSTEMS
+from mtip.db.models.chains import Chain
+from mtip.db.models.trading import Order, Position
+from mtip.db.models.wallets import TokenHolder, Wallet
+
+router = APIRouter(prefix="/api/v1/system", tags=["system"])
+
+
+@router.get("/status")
+async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    settings = get_settings()
+    checks = await _check_dependencies()
+    chain_count = await session.scalar(select(func.count()).select_from(Chain))
+    wallet_count = await session.scalar(select(func.count()).select_from(Wallet))
+    holder_count = await session.scalar(select(func.count()).select_from(TokenHolder))
+    position_count = await session.scalar(select(func.count()).select_from(Position))
+    order_count = await session.scalar(select(func.count()).select_from(Order))
+    return {
+        "service": settings.app_name,
+        "version": __version__,
+        "environment": settings.environment,
+        "trading_mode": settings.trading_mode,
+        "live_trading_enabled": settings.live_trading_enabled,
+        "phase": 1,
+        "checks": checks,
+        "counts": {
+            "chains": int(chain_count or 0),
+            "wallets": int(wallet_count or 0),
+            "token_holders": int(holder_count or 0),
+            "positions": int(position_count or 0),
+            "orders": int(order_count or 0),
+        },
+        "agent_handoff": list(AGENT_HANDOFF),
+        "notes": [
+            "Market data ingestion begins in Phase 2.",
+            "PnL is omitted until deterministic accounting is implemented.",
+            "Grok agents are not invoked in Phase 1.",
+        ],
+    }
+
+
+@router.get("/subsystems")
+async def subsystems() -> dict[str, Any]:
+    return {
+        "subsystems": [
+            {
+                "code": item.code,
+                "name": item.name,
+                "phase": item.phase,
+                "status": item.status,
+                "description": item.description,
+            }
+            for item in SUBSYSTEMS
+        ]
+    }
+
+
+@router.get("/config")
+async def public_config() -> dict[str, Any]:
+    settings = get_settings()
+    return {
+        "trading_mode": settings.trading_mode,
+        "live_trading_enabled": settings.live_trading_enabled,
+        "risk": {
+            "max_position_pct": str(settings.max_position_pct),
+            "initial_stop_loss_pct": str(settings.initial_stop_loss_pct),
+            "trailing_activation_pct": str(settings.trailing_activation_pct),
+            "max_daily_loss_pct": str(settings.max_daily_loss_pct),
+            "max_slippage_bps": settings.max_slippage_bps,
+            "max_concurrent_positions": settings.max_concurrent_positions,
+        },
+        "screening": {
+            "top10_holder_max_pct": str(settings.screen_top10_holder_max_pct),
+            "min_volume_60m_usd": str(settings.screen_min_volume_60m_usd),
+        },
+        "grok": {
+            "configured": settings.grok_configured,
+            "classifier_model": settings.xai_classifier_model,
+            "reasoning_model": settings.xai_reasoning_model,
+        },
+        "signer_enabled": settings.signer_enabled,
+    }

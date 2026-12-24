@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+import os
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from mtip.config import get_settings, reset_settings_cache
+from mtip.db.schema import HYPERTABLES, SECTION_5_ENTITIES
+from mtip.main import create_app
+
+pytestmark = pytest.mark.integration
+
+
+async def _database_available() -> bool:
+    settings = get_settings()
+    engine = create_async_engine(settings.database_url)
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+        return True
+    except Exception:
+        return False
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+async def require_stack() -> None:
+    reset_settings_cache()
+    if os.getenv("MTIP_SKIP_INTEGRATION") == "1":
+        pytest.skip("integration disabled")
+    if not await _database_available():
+        pytest.skip("database is not available")
+
+
+@pytest.mark.asyncio
+async def test_migrations_created_entities_and_hypertables(require_stack: None) -> None:
+    settings = get_settings()
+    engine = create_async_engine(settings.database_url)
+    async with engine.connect() as connection:
+        tables = {
+            row[0]
+            for row in (
+                await connection.execute(
+                    text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+                )
+            )
+        }
+        missing = [name for name in SECTION_5_ENTITIES if name not in tables]
+        assert missing == []
+        hypertables = {
+            row[0]
+            for row in (
+                await connection.execute(
+                    text("SELECT hypertable_name FROM timescaledb_information.hypertables")
+                )
+            )
+        }
+        for table, _column in HYPERTABLES:
+            assert table in hypertables
+        chain_count = await connection.scalar(text("SELECT count(*) FROM chains"))
+        assert int(chain_count or 0) == 12
+        priority = await connection.scalar(
+            text("SELECT slug FROM chains WHERE is_production_priority IS TRUE")
+        )
+        assert priority == "solana"
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_canonical_ledger_constraint(require_stack: None) -> None:
+    settings = get_settings()
+    engine = create_async_engine(settings.database_url)
+    async with engine.connect() as connection:
+        pk = await connection.scalar(
+            text(
+                """
+                SELECT pg_get_constraintdef(oid)
+                FROM pg_constraint
+                WHERE conrelid = 'transaction_ledger_keys'::regclass
+                  AND contype = 'p'
+                """
+            )
+        )
+        assert pk == "PRIMARY KEY (chain_id, tx_hash)"
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None) -> None:
+    app = create_app()
+    transport = ASGITransport(app=app)
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            health = await client.get("/health")
+            assert health.status_code == 200
+            assert health.json()["status"] == "ok"
+            assert "X-Correlation-ID" in health.headers
+
+            ready = await client.get("/ready")
+            assert ready.status_code == 200
+            assert ready.json()["status"] == "ready"
+
+            metrics = await client.get("/metrics")
+            assert metrics.status_code == 200
+            assert "mtip_dependency_up" in metrics.text
+
+            status = await client.get("/api/v1/system/status")
+            assert status.status_code == 200
+            body = status.json()
+            assert body["phase"] == 1
+            assert body["counts"]["chains"] == 12
+            assert "pnl" not in body
+
+            chains = await client.get("/api/v1/chains")
+            assert chains.status_code == 200
+            assert len(chains.json()["chains"]) == 12
+
+            portfolio = await client.get("/api/v1/portfolio")
+            assert portfolio.status_code == 200
+            assert portfolio.json()["pnl"] is None
+            assert portfolio.json()["pnl_available"] is False
+
+            agents = await client.get("/api/v1/agents/status")
+            assert agents.status_code == 200
+            assert all(agent["status"] == "not_started" for agent in agents.json()["agents"])
+
+            settings = get_settings()
+            login = await client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": settings.bootstrap_owner_email,
+                    "password": settings.bootstrap_owner_password.get_secret_value(),
+                },
+            )
+            assert login.status_code == 200
+            token = login.json()["access_token"]
+            me = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+            assert me.status_code == 200
+            assert "owner" in me.json()["roles"]

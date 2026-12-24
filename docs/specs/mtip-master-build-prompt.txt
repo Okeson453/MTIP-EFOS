@@ -1,0 +1,885 @@
+MTIP — MASTER BUILD PROMPT
+
+Multi-Chain Meme Trader Intelligence & Fully Autonomous Trading Platform
+
+1. PROJECT VISION
+
+Build MTIP (Meme Trader Intelligence Platform), an institutional-grade, multi-chain cryptocurrency intelligence and autonomous trading platform.
+
+MTIP must identify profitable cryptocurrency traders and wallets, discover emerging memecoin opportunities, analyze token security, reconstruct historical trading behavior, generate quantitative trading strategies, and autonomously execute profitable trading opportunities.
+
+The platform must operate continuously, 24/7, including overnight, without requiring manual monitoring.
+
+This is not a basic trading bot, token scanner, wallet tracker or collection of AI chatbots.
+
+It is a unified intelligence and execution ecosystem combining:
+
+- Blockchain intelligence.
+- Token discovery and analysis.
+- Human trader intelligence.
+- Wallet relationship analysis.
+- Quantitative strategy development.
+- Autonomous multi-agent trading.
+- Multi-chain transaction execution.
+- Portfolio and risk management.
+- Historical research and backtesting.
+- Real-time trading analytics.
+
+Primary objective: Discover profitable market participants, understand how they generate returns, identify opportunities before the broader market, independently validate trading decisions, and execute trades autonomously.
+
+2. CORE ARCHITECTURE — TEN SUBSYSTEMS
+
+Build ten interconnected subsystems.
+
+SUBSYSTEM 1: MCIE — Meme Coin Intelligence Engine
+
+Build a comprehensive token discovery and intelligence engine.
+
+Token discovery:
+
+- Monitor newly created tokens and trading pairs.
+- Detect new liquidity pools.
+- Monitor token launches.
+- Detect liquidity additions and removals.
+- Identify early trading activity.
+- Detect volume acceleration.
+- Identify unusual buying and selling.
+- Detect emerging market narratives.
+- Monitor token migration between launchpads and DEXs.
+
+Initial Solana integrations:
+
+- Pump.fun.
+- Bonk.fun.
+- Raydium.
+- Meteora.
+- Orca.
+- Jupiter.
+
+Build modular adapters for additional launchpads, liquidity venues and DEXs.
+
+Token security intelligence:
+
+- Mint authority verification.
+- Freeze authority verification.
+- LP lock and burn verification.
+- Holder concentration analysis.
+- Developer wallet history.
+- Insider allocation detection.
+- Bundled launch detection.
+- Sniper wallet detection.
+- Wash trading detection.
+- Honeypot and sellability analysis.
+- Suspicious token permissions.
+- Liquidity withdrawal risk.
+- Contract and token-extension analysis.
+- Deployer reputation.
+
+Initial screening thresholds:
+
+- Top 10 holders below 25%, excluding verified infrastructure addresses.
+- Minimum $40,000 volume over the previous 60 minutes.
+- Mint and freeze authorities revoked where applicable.
+- Liquidity lock or burn independently verified where applicable.
+- Developer wallet checked against historical malicious activity.
+- Bundled launches identified and evaluated.
+
+These thresholds must be configurable.
+
+Never assume an unverifiable security property is safe.
+
+Token intelligence output:
+
+- Token identity.
+- Contract/mint address.
+- Chain.
+- Market capitalization.
+- Fully diluted valuation.
+- Liquidity.
+- Trading volume.
+- Holder distribution.
+- Security assessment.
+- Developer reputation.
+- Wallet activity.
+- Price history.
+- Risk classification.
+- Opportunity score.
+
+SUBSYSTEM 2: HTIS — Human Trader Intelligence System
+
+Build a comprehensive system for identifying, monitoring and evaluating profitable cryptocurrency traders.
+
+The objective is to identify wallets that demonstrate repeatable trading skill rather than simply wallets with large balances or isolated profitable trades.
+
+Wallet onboarding:
+
+- Automatic wallet discovery.
+- Manual wallet registration.
+- Bulk wallet imports.
+- Public wallet address monitoring.
+- Automatic wallet classification.
+- Wallet watchlists.
+- Wallet tagging.
+
+Historical coverage:
+
+- Minimum 90 days of transaction history where data availability permits.
+- Historical transaction reconstruction.
+- Historical token holdings.
+- Entry and exit reconstruction.
+- Realized and unrealized PnL.
+- Position duration.
+- Trading frequency.
+- Capital deployment.
+- Historical drawdowns.
+
+Wallet performance metrics:
+
+- Win rate.
+- Average ROI.
+- Median ROI.
+- Total realized PnL.
+- Average winning trade.
+- Average losing trade.
+- Profit factor.
+- Maximum drawdown.
+- Risk-adjusted returns.
+- Holding duration.
+- Early-entry accuracy.
+- Exit efficiency.
+- Consistency across market conditions.
+
+Classify wallets into:
+
+- Smart money.
+- Consistently profitable traders.
+- Early buyers.
+- Momentum traders.
+- Swing traders.
+- High-frequency traders.
+- Insider-associated wallets.
+- Snipers.
+- Market makers.
+- Suspected coordinated wallets.
+- High-risk traders.
+
+Do not classify a wallet as profitable using unrealized gains alone.
+
+Account for fees, slippage, failed transactions, token liquidity and incomplete historical data.
+
+SUBSYSTEM 3: WIE — Wallet Intelligence Engine
+
+Build an advanced wallet relationship and behavioral intelligence subsystem.
+
+Capabilities:
+
+- Wallet clustering.
+- Common funding source detection.
+- Shared transaction pattern detection.
+- Wallet interaction graphs.
+- Developer-to-insider relationship detection.
+- Early-buyer cluster identification.
+- Coordinated trading detection.
+- Repeated launch participation.
+- Wallet-to-token relationship mapping.
+- Wallet reputation scoring.
+- Wallet behavioral fingerprinting.
+
+Identify relationships between:
+
+- Developers.
+- Deployers.
+- Early investors.
+- Snipers.
+- Profitable traders.
+- Insider wallets.
+- Coordinated trading groups.
+
+Implement a wallet relationship graph.
+
+Distinguish between verified relationships, probable relationships and weak correlations.
+
+Do not claim real-world identity attribution without reliable public evidence.
+
+SUBSYSTEM 4: MSE — Market & Strategy Engine
+
+Build a quantitative trading research and strategy development engine.
+
+Implement three primary strategy families.
+
+Strategy A: Smart-Money Following
+
+- Monitor qualified profitable wallets.
+- Detect their token purchases.
+- Evaluate entry timing.
+- Determine whether the opportunity remains viable.
+- Assess current liquidity and market conditions.
+- Calculate risk-adjusted copy-trading positions.
+- Avoid blindly copying wallet transactions.
+
+Strategy B: Independent Quantitative Trading
+
+- Identify momentum breakouts.
+- Detect volume expansion.
+- Analyze liquidity changes.
+- Detect unusual buying pressure.
+- Identify market structure changes.
+- Analyze volatility.
+- Detect accumulation and distribution.
+- Evaluate entry and exit conditions.
+
+Strategy C: Hybrid Intelligence
+Combine:
+
+- Profitable-wallet signals.
+- Token security.
+- Market momentum.
+- Liquidity.
+- Volume.
+- Holder behavior.
+- Historical trader performance.
+- Independent quantitative analysis.
+
+Build a strategy scoring system.
+
+Every strategy must have:
+
+- Entry conditions.
+- Exit conditions.
+- Position-sizing rules.
+- Risk parameters.
+- Performance history.
+- Confidence score.
+- Market regime classification.
+
+The system must compare strategies continuously and identify which strategies perform best under current conditions.
+
+Do not change strategies merely because of a small number of recent wins or losses. Use statistically meaningful evaluation and out-of-sample validation.
+
+SUBSYSTEM 5: MAE — Multi-Agent Autonomous Execution System
+
+Implement six specialized AI agents with strict responsibilities and machine-enforced handoffs.
+
+AGENT 1 — SCOUT
+
+Responsibilities:
+
+- Discover new tokens.
+- Monitor supported launchpads.
+- Monitor DEX liquidity pools.
+- Track market activity.
+- Detect unusual wallet behavior.
+- Identify potential opportunities.
+- Monitor smart-money activity.
+
+Output: Structured discovery events.
+
+AGENT 2 — FILTER
+
+Responsibilities:
+
+- Perform token security checks.
+- Evaluate developer reputation.
+- Detect suspicious liquidity.
+- Identify bundled launches.
+- Evaluate holder concentration.
+- Detect coordinated wallets.
+- Detect manipulation and wash trading.
+
+Decision:
+
+- PASS.
+- REJECT.
+- QUARANTINE.
+
+Every decision must contain supporting evidence.
+
+AGENT 3 — ANALYST
+
+Responsibilities:
+
+- Quantitative token analysis.
+- Wallet performance evaluation.
+- Market structure analysis.
+- Liquidity analysis.
+- Momentum assessment.
+- Risk-adjusted opportunity scoring.
+
+Scoring range: 0.00–1.00.
+
+- Below 0.60: Reject.
+- 0.60–0.74: Watchlist.
+- 0.75–0.84: Trade candidate.
+- 0.85–1.00: High-conviction candidate.
+
+AGENT 4 — EXECUTOR
+
+This agent possesses autonomous trading capabilities.
+
+Responsibilities:
+
+- Buy tokens.
+- Sell tokens.
+- Open positions.
+- Close positions.
+- Execute copy trades.
+- Manage multiple positions.
+- Execute partial exits.
+- Rebalance portfolios.
+- Optimize transaction routing.
+- Manage priority fees.
+- Estimate price impact.
+- Handle slippage.
+- Verify transaction confirmations.
+- Retry recoverable failures safely.
+- Execute emergency exits.
+
+No mandatory manual approval for individual trades.
+
+Use isolated signing infrastructure, encrypted key storage, transaction limits and restricted signing permissions.
+
+Never expose seed phrases or raw private keys to language-model agents.
+
+AGENT 5 — RISK
+
+Independent risk authority with permission to reject trades and suspend execution.
+
+Initial configuration:
+
+- Maximum 10% of trading capital per position.
+- Initial stop-loss: -8%.
+- Trailing-profit protection activates after +15%.
+- Configurable maximum daily loss.
+- Configurable portfolio exposure.
+- Configurable concurrent positions.
+- Maximum slippage.
+- Liquidity deterioration protection.
+- Maximum transaction cost.
+- Emergency circuit breaker.
+
+Account for actual execution price, fees and price impact.
+
+Protect against stop-loss failures, illiquid exits and sudden market collapses.
+
+AGENT 6 — LOGGER
+
+Record all agent activity:
+
+- Token discoveries.
+- Filter decisions.
+- Rejection reasons.
+- Analyst scores.
+- Wallet intelligence.
+- Trading signals.
+- Trade proposals.
+- Risk decisions.
+- Executed transactions.
+- Transaction signatures.
+- Entry and exit prices.
+- Fees.
+- Realized PnL.
+- Unrealized PnL.
+- Agent errors.
+- Recovery events.
+
+Maintain searchable, tamper-evident audit records.
+
+MANDATORY AGENT HANDOFF
+
+SCOUT → FILTER → ANALYST → RISK → EXECUTOR → LOGGER
+
+LOGGER also receives events from all agents.
+
+No agent can bypass mandatory security screening or risk authorization.
+
+All agent communication must use structured messages, explicit permissions, persistent state and auditable event histories.
+
+SUBSYSTEM 6: RME — Risk Management Engine
+
+Build a centralized risk-management subsystem independent of the six AI agents.
+
+Capabilities:
+
+- Portfolio exposure monitoring.
+- Position sizing.
+- Drawdown monitoring.
+- Daily loss limits.
+- Liquidity risk.
+- Correlated position exposure.
+- Slippage monitoring.
+- Stop-loss management.
+- Trailing-stop management.
+- Execution failure detection.
+- Strategy-level risk.
+- Chain-level exposure.
+- Emergency shutdown.
+
+Implement risk checks before, during and after execution.
+
+Risk must be enforced by deterministic code rather than relying exclusively on AI reasoning.
+
+An emergency shutdown must prevent new trades and initiate configured position-management procedures.
+
+SUBSYSTEM 7: HRE — Historical Replay & Backtesting Engine
+
+Build a historical research and simulation environment.
+
+Capabilities:
+
+- Historical blockchain event ingestion.
+- Historical token discovery reconstruction.
+- Historical wallet activity reconstruction.
+- Historical price and liquidity reconstruction.
+- Historical transaction replay.
+- Strategy backtesting.
+- Wallet-following simulations.
+- Historical entry and exit analysis.
+- Paper trading.
+- Walk-forward validation.
+- Out-of-sample testing.
+- Monte Carlo simulations.
+- Market regime analysis.
+
+Evaluate strategies against:
+
+- Bull markets.
+- Bear markets.
+- Sideways markets.
+- High-volatility conditions.
+- Low-liquidity conditions.
+- Sudden market crashes.
+
+Include realistic fees, slippage, failed transactions and execution delays.
+
+Prevent look-ahead bias, survivorship bias and unrealistic fills.
+
+Support a shadow portfolio that simulates following profitable wallets without risking capital.
+
+SUBSYSTEM 8: MLE — Multi-Chain Liquidity & Execution Engine
+
+Solana is the initial production priority.
+
+Design modular support for:
+
+EVM:
+
+- Ethereum.
+- BNB Chain.
+- Base.
+- Arbitrum.
+- Polygon.
+- Avalanche.
+- Optimism.
+
+Non-EVM:
+
+- Solana.
+- Sui.
+- Aptos.
+- TON.
+- Tron.
+
+Support:
+
+- Chain-specific transaction signing.
+- DEX discovery.
+- Liquidity routing.
+- Transaction simulation.
+- Token approvals where applicable.
+- Priority fees.
+- Slippage estimation.
+- Transaction monitoring.
+- Confirmation tracking.
+- Nonce management where applicable.
+- Failed transaction recovery.
+- Chain-specific risk checks.
+
+Do not assume that one trading or token-security mechanism works identically across every blockchain.
+
+Use independent adapters for each network.
+
+SUBSYSTEM 9: TAE — Trading Analytics Engine
+
+Provide comprehensive performance intelligence.
+
+Track:
+
+- Total portfolio value.
+- Available capital.
+- Invested capital.
+- Realized PnL.
+- Unrealized PnL.
+- Daily PnL.
+- Weekly PnL.
+- Monthly PnL.
+- Lifetime PnL.
+- Win rate.
+- Profit factor.
+- Maximum drawdown.
+- Average trade duration.
+- Strategy performance.
+- Wallet-following performance.
+- Chain-level performance.
+- Transaction costs.
+- Slippage.
+- Agent accuracy.
+
+Compare strategies and identify underperforming components.
+
+Never present simulated PnL as actual realized profit.
+
+SUBSYSTEM 10: AAL — Alerts, Audit & Logging Layer
+
+Implement:
+
+- Telegram notifications.
+- Real-time dashboard notifications.
+- WebSocket updates.
+- Critical security alerts.
+- Trading alerts.
+- Agent failure alerts.
+- Risk alerts.
+- Transaction alerts.
+- Daily performance reports.
+- Weekly strategy reports.
+
+Maintain a centralized event history and immutable or tamper-evident audit trail.
+
+3. DATA SOURCES & INTEGRATIONS
+
+Evaluate and integrate relevant data providers.
+
+Market and DEX intelligence:
+
+- Birdeye.
+- DEX Screener.
+- Jupiter.
+- GMGN.
+- Pump.fun APIs and blockchain events.
+
+Blockchain infrastructure:
+
+- Helius.
+- QuickNode.
+- Triton.
+- Direct RPC providers.
+- Bitquery.
+- GoldRush.
+
+Wallet and security intelligence:
+
+- Nansen.
+- Bubblemaps.
+- GoPlus.
+- Solscan.
+- RugCheck.
+
+Use provider APIs where available, supplemented by direct blockchain indexing.
+
+Do not assume all providers offer unrestricted API access. Verify API capabilities, pricing, rate limits and data coverage before implementation.
+
+Implement provider abstraction, caching, RPC failover and rate-limit management.
+
+4. TECHNOLOGY STACK
+
+Use a modular production-grade architecture.
+
+Backend:
+
+- Python.
+- FastAPI.
+- AsyncIO.
+- TypeScript/Node.js for services where appropriate.
+
+Frontend:
+
+- Next.js.
+- React.
+- TypeScript.
+- Tailwind CSS.
+
+Database:
+
+- PostgreSQL.
+- TimescaleDB for time-series market data.
+- Redis for caching and ephemeral coordination.
+
+Event infrastructure:
+
+- Redpanda/Kafka-compatible streaming.
+- Asynchronous event processing.
+- Persistent task queues.
+
+Deployment:
+
+- Docker.
+- Docker Compose.
+- Modular service deployment.
+- Environment-based configuration.
+
+Infrastructure requirements:
+
+- Health checks.
+- Metrics.
+- Structured logging.
+- Persistent storage.
+- Automated recovery.
+- Backup and restore.
+- Secret management.
+- RPC failover.
+- Database migrations.
+
+Avoid unnecessary infrastructure complexity. Begin with a reliable, cost-efficient deployment and scale components according to actual workload.
+
+5. DATABASE ARCHITECTURE
+
+Design a normalized, scalable PostgreSQL schema.
+
+Include entities for:
+
+- Chains.
+- Tokens.
+- Trading pairs.
+- Liquidity pools.
+- Token launches.
+- Wallets.
+- Wallet clusters.
+- Wallet relationships.
+- Traders.
+- Transactions.
+- Token holders.
+- Historical balances.
+- Wallet performance.
+- Token performance.
+- Trading strategies.
+- Strategy signals.
+- Agent executions.
+- Agent decisions.
+- Trade proposals.
+- Orders.
+- Positions.
+- Portfolio balances.
+- Risk assessments.
+- Stop-loss events.
+- Trailing-stop events.
+- Transaction receipts.
+- Historical backtests.
+- Paper trades.
+- Audit events.
+- Notifications.
+
+Use proper indexes, partitioning and retention policies.
+
+Maintain a canonical transaction ledger and reconcile balances against blockchain state.
+
+6. FRONTEND — PROFESSIONAL TRADING TERMINAL
+
+Build a modern, institutional-style intelligence dashboard.
+
+Main sections:
+
+1. Overview Dashboard.
+2. Live Token Scanner.
+3. New Token Launches.
+4. Token Security Intelligence.
+5. Smart-Money Tracker.
+6. Wallet Intelligence.
+7. Wallet Relationship Graph.
+8. Trader Rankings.
+9. Strategy Management.
+10. Autonomous Trading.
+11. Open Positions.
+12. Trade History.
+13. Portfolio Management.
+14. Risk Management.
+15. Historical Backtesting.
+16. Paper Trading.
+17. Multi-Chain Analytics.
+18. Agent Monitoring.
+19. Alerts Center.
+20. Audit Logs.
+21. System Configuration.
+
+Display:
+
+- Live market activity.
+- Agent status.
+- Token scores.
+- Wallet scores.
+- Current positions.
+- Portfolio performance.
+- Trading history.
+- Risk exposure.
+- Strategy profitability.
+- Execution status.
+
+Provide configurable trading settings and account-level controls.
+
+7. AUTONOMOUS TRADING CONFIGURATION
+
+Implement three operational modes.
+
+Mode 1: Paper Trading
+
+- Fully automated simulated trading.
+- Real market data.
+- Realistic execution costs.
+- Independent portfolio accounting.
+
+Mode 2: Live Autonomous Trading
+
+- Real blockchain transactions.
+- Automatic buying and selling.
+- Automatic position management.
+- Automatic copy trading.
+- Autonomous portfolio management.
+- No per-trade manual approval.
+
+Mode 3: Emergency Suspension
+
+- Stop new trade entries.
+- Cancel eligible pending orders.
+- Preserve transaction records.
+- Manage open positions according to configured emergency policy.
+- Notify the account owner.
+
+Live mode must require explicit initial activation and secure wallet authorization.
+
+The account owner must retain control of capital allocation, supported chains, strategy configuration and risk parameters.
+
+8. SECURITY REQUIREMENTS
+
+Implement:
+
+- Encrypted credential storage.
+- Isolated transaction signing.
+- Restricted agent permissions.
+- Secure API authentication.
+- Role-based access control.
+- MFA.
+- Audit logging.
+- Rate limiting.
+- Transaction simulation.
+- Withdrawal restrictions.
+- Treasury separation.
+- Secrets rotation.
+- Protection against replay attacks.
+- Protection against duplicate execution.
+- Idempotent transaction processing.
+
+AI agents must never have unrestricted access to raw private keys or unrestricted treasury withdrawal capabilities.
+
+9. RELIABILITY & OVERNIGHT OPERATION
+
+The platform must operate continuously.
+
+Implement:
+
+- Agent heartbeat monitoring.
+- Automatic recovery.
+- Persistent execution state.
+- Queue recovery.
+- RPC provider failover.
+- API rate-limit handling.
+- Database connection recovery.
+- Worker supervision.
+- Transaction reconciliation.
+- Duplicate event prevention.
+- Dead-letter queues.
+- Graceful shutdown.
+- Automatic resumption after restart.
+
+If market data becomes unreliable, stop opening new positions until required data integrity checks pass.
+
+Do not allow system outages to silently leave the portfolio unmanaged.
+
+10. IMPLEMENTATION PHASES
+
+Build in the following sequence.
+
+Phase 1: Core architecture, database and infrastructure.
+
+Phase 2: Blockchain ingestion and multi-chain adapters.
+
+Phase 3: MCIE token discovery and security intelligence.
+
+Phase 4: HTIS trader intelligence and historical wallet reconstruction.
+
+Phase 5: WIE wallet clustering and relationship graphs.
+
+Phase 6: MSE quantitative strategies and opportunity scoring.
+
+Phase 7: Six-agent autonomous orchestration.
+
+Phase 8: RME risk management and transaction signing.
+
+Phase 9: HRE historical replay, backtesting and shadow trading.
+
+Phase 10: MLE multi-chain execution.
+
+Phase 11: TAE trading analytics.
+
+Phase 12: AAL alerts, audit and monitoring.
+
+Phase 13: Complete dashboard integration.
+
+Phase 14: End-to-end testing and paper-trading validation.
+
+Phase 15: Live autonomous trading deployment.
+
+Do not skip phases or substitute mock functionality for production integrations.
+
+11. ACCEPTANCE CRITERIA
+
+The platform is not complete until it demonstrates:
+
+1. Successful discovery of real tokens and trading pairs.
+2. Reliable blockchain data ingestion.
+3. Real token security verification.
+4. Historical wallet performance reconstruction.
+5. Profitable-wallet identification using defensible metrics.
+6. Wallet relationship and cluster detection.
+7. Quantitative opportunity scoring.
+8. Successful six-agent handoffs.
+9. Independent risk authorization.
+10. Realistic historical backtesting.
+11. Functional paper trading.
+12. Real transaction signing and broadcasting.
+13. Verified on-chain execution.
+14. Automated position management.
+15. Correct PnL accounting.
+16. Multi-chain adapter functionality.
+17. Persistent state across restarts.
+18. Functional emergency suspension.
+19. Complete audit history.
+20. Operational 24/7 monitoring.
+
+12. FINAL DEVELOPMENT DIRECTIVE
+
+Build the complete MTIP ecosystem.
+
+Do not reduce the project to a simple Solana trading bot.
+
+Do not omit trader intelligence, wallet discovery, wallet clustering, historical reconstruction, strategy research, multi-chain architecture or autonomous execution.
+
+Do not build six disconnected LLM agents.
+
+Build one coordinated system with specialized agents, deterministic services, shared intelligence, persistent event processing and enforceable permissions.
+
+The platform must be capable of independently discovering opportunities, evaluating traders, analyzing tokens, developing and executing strategies, buying and selling assets, managing positions and measuring actual performance.
+
+Autonomous trading is the default live operating capability after explicit account-owner activation.
+
+Do not impose artificial per-trade approval requirements.
+
+Do not remove independent risk controls or security boundaries.
+
+Deliver working code, real integrations, complete database migrations, automated tests, deployment configuration and operational documentation.
+
+No fake market data.
+No fabricated wallet performance.
+No simulated transactions represented as real.
+No placeholder agents.
+No unimplemented integrations presented as complete.
+
+The final product must be a functioning, autonomous, multi-chain Meme Trader Intelligence and Trading Platform — MTIP.

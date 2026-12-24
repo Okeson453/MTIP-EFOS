@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=75.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mtip"
+version = "0.1.0"
+description = "MTIP — Meme Trader Intelligence Platform backend"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115.6",
+  "uvicorn[standard]>=0.34.0",
+  "sqlalchemy[asyncio]>=2.0.36",
+  "asyncpg>=0.30.0",
+  "alembic>=1.14.0",
+  "pydantic>=2.10.4",
+  "pydantic-settings>=2.7.0",
+  "redis>=5.2.1",
+  "aiokafka>=0.12.0",
+  "structlog>=24.4.0",
+  "prometheus-client>=0.21.1",
+  "httpx>=0.28.1",
+  "PyJWT>=2.10.1",
+  "argon2-cffi>=23.1.0",
+  "orjson>=3.10.12",
+  "python-multipart>=0.0.20",
+  "email-validator>=2.2.0",
+  "cryptography>=44.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.4",
+  "pytest-asyncio>=0.25.0",
+  "pytest-cov>=6.0.0",
+  "ruff>=0.8.4",
+  "mypy>=1.14.0",
+  "types-redis>=4.6.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+filterwarnings = [
+  "ignore::DeprecationWarning",
+]
+markers = [
+  "integration: tests that require TimescaleDB, Redis, and Redpanda",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "N"]
+ignore = ["S101", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106"]
+"alembic/**" = ["E501", "UP007", "UP035"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["mtip"]
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+warn_unused_ignores = true
+show_error_codes = true
+
+[[tool.mypy.overrides]]
+module = ["aiokafka.*", "argon2.*"]
+ignore_missing_imports = true

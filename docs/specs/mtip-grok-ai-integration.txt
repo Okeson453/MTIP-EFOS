@@ -1,0 +1,54 @@
+GROK AI INTEGRATION — MTIP
+
+Grok is the primary AI reasoning and intelligence provider for MTIP.
+
+Integrate Grok through the official xAI API, using supported models and capabilities verified during implementation.
+
+Grok must power the six specialized agents:
+
+1. Scout — market discovery and opportunity identification.
+2. Filter — token security intelligence.
+3. Analyst — quantitative interpretation and opportunity evaluation.
+4. Executor — trade planning and execution orchestration.
+5. Risk — independent risk assessment and authorization recommendations.
+6. Logger — decision summaries and audit classification.
+
+Grok integration requirements
+
+- Use the official xAI API.
+- Support configurable model selection.
+- Use structured JSON outputs.
+- Implement tool calling where supported.
+- Validate every AI-generated response against strict schemas.
+- Implement timeout and retry handling.
+- Implement rate-limit management.
+- Track token consumption and API costs.
+- Support model fallback where configured.
+- Maintain agent-specific system instructions.
+- Store decision provenance and model metadata.
+- Prevent prompt injection from external token metadata, social posts and wallet labels.
+- Never allow AI-generated reasoning to bypass deterministic transaction validation.
+
+Agent autonomy
+
+Grok agents must be capable of coordinating independently through the event-driven architecture.
+
+However:
+
+- Blockchain facts must come from verified data providers.
+- PnL must be calculated by deterministic accounting services.
+- Token security must be checked against actual blockchain state.
+- Position sizing must be calculated by the risk engine.
+- Transactions must be validated and signed by isolated execution infrastructure.
+- Grok must not receive private keys or seed phrases.
+
+Cost optimization
+
+- Use smaller, cheaper models for routine classification.
+- Reserve stronger reasoning models for complex opportunity analysis.
+- Cache reusable intelligence.
+- Avoid repeatedly analyzing unchanged token data.
+- Use deterministic code for calculations instead of LLM calls.
+- Monitor cost per analyzed token and cost per executed trade.
+
+The platform must continue monitoring markets when Grok is unavailable, using deterministic fallback rules and safely suspending new trades whenever required intelligence or risk authorization is unavailable.

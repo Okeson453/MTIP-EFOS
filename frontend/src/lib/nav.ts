@@ -1,0 +1,183 @@
+export type NavSection = {
+  href: string;
+  id: string;
+  label: string;
+  phase: number;
+  summary: string;
+  emptyReason: string;
+};
+
+export const NAV_SECTIONS: NavSection[] = [
+  {
+    href: "/",
+    id: "overview",
+    label: "Overview Dashboard",
+    phase: 1,
+    summary: "Live platform health, dependency status, and subsystem readiness.",
+    emptyReason: "Market tiles remain empty until Phase 2 ingestion is online.",
+  },
+  {
+    href: "/scanner",
+    id: "scanner",
+    label: "Live Token Scanner",
+    phase: 3,
+    summary: "Real-time token and pair discovery across supported venues.",
+    emptyReason: "No tokens have been ingested. MCIE discovery starts in Phase 3.",
+  },
+  {
+    href: "/launches",
+    id: "launches",
+    label: "New Token Launches",
+    phase: 3,
+    summary: "Launchpad monitoring for Pump.fun, Bonk.fun, and later venues.",
+    emptyReason: "No launch events are recorded yet.",
+  },
+  {
+    href: "/security",
+    id: "security",
+    label: "Token Security Intelligence",
+    phase: 3,
+    summary: "Mint/freeze authority, LP lock, holder concentration, and sellability.",
+    emptyReason: "Security assessments appear only after on-chain verification.",
+  },
+  {
+    href: "/smart-money",
+    id: "smart-money",
+    label: "Smart-Money Tracker",
+    phase: 4,
+    summary: "Qualified profitable wallets and their reconstructed activity.",
+    emptyReason: "No wallets have been reconstructed. HTIS starts in Phase 4.",
+  },
+  {
+    href: "/wallets",
+    id: "wallets",
+    label: "Wallet Intelligence",
+    phase: 4,
+    summary: "Wallet onboarding, classification, and historical performance.",
+    emptyReason: "The wallet ledger is empty. No performance metrics are fabricated.",
+  },
+  {
+    href: "/graph",
+    id: "graph",
+    label: "Wallet Relationship Graph",
+    phase: 5,
+    summary: "Verified, probable, and weak wallet relationships.",
+    emptyReason: "Relationship graphs are built in Phase 5 from real chain data.",
+  },
+  {
+    href: "/traders",
+    id: "traders",
+    label: "Trader Rankings",
+    phase: 4,
+    summary: "Rankings based on realized, fee-aware performance.",
+    emptyReason: "Trader rankings require reconstructed realized PnL. None is available.",
+  },
+  {
+    href: "/strategies",
+    id: "strategies",
+    label: "Strategy Management",
+    phase: 6,
+    summary: "Smart-money, independent, and hybrid strategy configuration.",
+    emptyReason: "No strategies have been registered yet.",
+  },
+  {
+    href: "/trading",
+    id: "trading",
+    label: "Autonomous Trading",
+    phase: 7,
+    summary: "Operational mode, agent handoff, and execution status.",
+    emptyReason: "Autonomous agents are not started in Phase 1.",
+  },
+  {
+    href: "/positions",
+    id: "positions",
+    label: "Open Positions",
+    phase: 10,
+    summary: "Open paper and live positions from the canonical ledger.",
+    emptyReason: "No positions are recorded.",
+  },
+  {
+    href: "/history",
+    id: "history",
+    label: "Trade History",
+    phase: 10,
+    summary: "Confirmed orders, receipts, and transaction signatures.",
+    emptyReason: "No trades are recorded.",
+  },
+  {
+    href: "/portfolio",
+    id: "portfolio",
+    label: "Portfolio Management",
+    phase: 11,
+    summary: "Balances and deterministic PnL. Simulated results are never shown as live profit.",
+    emptyReason: "PnL is unavailable until deterministic accounting is implemented.",
+  },
+  {
+    href: "/risk",
+    id: "risk",
+    label: "Risk Management",
+    phase: 8,
+    summary: "Deterministic limits, circuit breakers, and emergency suspension.",
+    emptyReason: "Risk assessments appear after the RME is implemented.",
+  },
+  {
+    href: "/backtesting",
+    id: "backtesting",
+    label: "Historical Backtesting",
+    phase: 9,
+    summary: "Replay, walk-forward, and out-of-sample evaluation.",
+    emptyReason: "No backtests have been run.",
+  },
+  {
+    href: "/paper",
+    id: "paper",
+    label: "Paper Trading",
+    phase: 14,
+    summary: "Simulated execution against real market data with independent accounting.",
+    emptyReason: "Paper trading is not active. No simulated PnL is displayed.",
+  },
+  {
+    href: "/chains",
+    id: "chains",
+    label: "Multi-Chain Analytics",
+    phase: 2,
+    summary: "Supported networks and adapter readiness. Solana is the production priority.",
+    emptyReason: "Chain adapters are interfaces only until Phase 2.",
+  },
+  {
+    href: "/agents",
+    id: "agents",
+    label: "Agent Monitoring",
+    phase: 7,
+    summary: "Scout, Filter, Analyst, Risk, Executor, and Logger status.",
+    emptyReason: "Agents are not running. No placeholder agent outputs are shown.",
+  },
+  {
+    href: "/alerts",
+    id: "alerts",
+    label: "Alerts Center",
+    phase: 12,
+    summary: "Dashboard, WebSocket, and Telegram notifications.",
+    emptyReason: "No notifications have been recorded.",
+  },
+  {
+    href: "/audit",
+    id: "audit",
+    label: "Audit Logs",
+    phase: 1,
+    summary: "Tamper-evident audit trail of authentication and system events.",
+    emptyReason: "Audit events appear as the platform records real activity.",
+  },
+  {
+    href: "/settings",
+    id: "settings",
+    label: "System Configuration",
+    phase: 1,
+    summary: "Trading mode, risk defaults, screening thresholds, and integration status.",
+    emptyReason: "Configuration is loaded from validated environment settings.",
+  },
+];
+
+export function sectionByHref(href: string): NavSection | undefined {
+  return NAV_SECTIONS.find((section) => section.href === href);
+}
