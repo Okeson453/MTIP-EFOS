@@ -346,3 +346,24 @@ The platform is not accepted. 14 of 20 criteria are PASS. Criteria 8, 10, 14, an
 7. Re-run this 20-criteria audit. Accept only if every criterion is PASS, Critical and High defects are closed, and the full live lifecycle is demonstrated.
 
 Paper remains the safe default until that checklist is complete.
+
+## Git delivery verification
+
+Repository: `https://github.com/Okeson453/mtip-trading-intelligence-platform`  
+Branch pushed: `main`  
+Remote name: `github`
+
+Delivery commit:
+
+```
+6365874cb4b95705d37cf970ef8b09d40bea011d Remediate paper PnL accounting defects and record the final 20-criteria acceptance audit.
+```
+
+`git push github HEAD:main` updated `ea9cae4..6365874`.  
+`git ls-remote github main` returned:
+
+```
+6365874cb4b95705d37cf970ef8b09d40bea011d	refs/heads/main
+```
+
+Local `HEAD` matched remote `main`. A later report-only hash note, if present, must keep that same remote match after its own push.
