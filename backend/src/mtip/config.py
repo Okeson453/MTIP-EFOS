@@ -103,12 +103,24 @@ class Settings(BaseSettings):
     mse_token_limit: int = 500
     mse_heartbeat_ttl_seconds: int = 180
 
+    mae_enabled: bool = True
+    mae_interval_seconds: int = 60
+    mae_token_limit: int = 8
+    mae_reassess_seconds: int = 600
+    mae_heartbeat_ttl_seconds: int = 180
+    mae_cache_ttl_seconds: int = 1800
+
     xai_api_key: SecretStr | None = None
     xai_base_url: str = "https://api.x.ai/v1"
     xai_classifier_model: str = "grok-3-mini"
     xai_reasoning_model: str = "grok-4"
+    xai_fallback_model: str | None = "grok-3-mini"
     xai_timeout_seconds: int = 30
     xai_max_retries: int = 3
+    xai_retry_base_ms: int = 400
+    xai_min_interval_ms: int = 200
+    xai_input_cost_per_million: Decimal | None = None
+    xai_output_cost_per_million: Decimal | None = None
 
     signer_enabled: bool = False
     signer_socket_path: str = "/run/mtip/signer.sock"
@@ -182,6 +194,7 @@ class Settings(BaseSettings):
         "triton_solana_url",
         "quicknode_ethereum_url",
         "bubblemaps_base_url",
+        "xai_fallback_model",
         mode="before",
     )
     @classmethod
@@ -204,6 +217,13 @@ class Settings(BaseSettings):
     def require_async_postgres(cls, value: str) -> str:
         if not value.startswith("postgresql+asyncpg://"):
             raise ValueError("database_url must use the postgresql+asyncpg:// scheme")
+        return value
+
+    @field_validator("xai_input_cost_per_million", "xai_output_cost_per_million", mode="before")
+    @classmethod
+    def empty_cost_to_none(cls, value: object) -> object:
+        if value is None or value == "":
+            return None
         return value
 
     @field_validator("max_position_pct", "max_daily_loss_pct", "screen_top10_holder_max_pct")

@@ -194,17 +194,3 @@ async def notifications(session: AsyncSession = Depends(db_session)) -> dict[str
         "count": int(count or 0),
         "empty_reason": "Alert channels are implemented in Phase 12.",
     }
-
-
-@router.get("/agents/status")
-async def agent_status() -> dict[str, Any]:
-    return {
-        "agents": [
-            {"name": name, "status": "not_started", "phase": 7}
-            for name in ("scout", "filter", "analyst", "risk", "executor", "logger")
-        ],
-        "handoff": ["scout", "filter", "analyst", "risk", "executor", "logger"],
-        "empty_reason": (
-            "Six-agent orchestration is implemented in Phase 7. No agent outputs are fabricated."
-        ),
-    }

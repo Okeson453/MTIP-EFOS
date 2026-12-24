@@ -58,3 +58,8 @@ test("MSE strategy management refuses small-sample ranking", () => {
   assert.match(navSource, /insufficient-sample until out-of-sample evidence is large enough/);
   assert.match(navSource, /fail-closed opportunity scores/);
 });
+
+test("MAE monitoring refuses placeholder agent outputs", () => {
+  assert.match(navSource, /Placeholder outputs are never shown/);
+  assert.match(navSource, /Suspended proposals are not fabricated/);
+});

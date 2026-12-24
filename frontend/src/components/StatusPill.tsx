@@ -9,9 +9,15 @@ export function StatusPill({ label, status }: Props) {
     normalized === "up" ||
     normalized === "ok" ||
     normalized === "ready" ||
-    normalized === "reliable"
+    normalized === "reliable" ||
+    normalized === "running"
       ? "text-terminal-up border-terminal-up/40"
-      : normalized === "not_configured" || normalized === "disabled" || normalized === "not_started"
+      : normalized === "not_configured" ||
+          normalized === "disabled" ||
+          normalized === "not_started" ||
+          normalized === "idle" ||
+          normalized === "degraded_no_xai_key" ||
+          normalized === "fallback_suspended"
         ? "text-terminal-muted border-terminal-line"
         : "text-terminal-down border-terminal-down/40";
 

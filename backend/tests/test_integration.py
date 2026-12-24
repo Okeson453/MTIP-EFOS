@@ -111,7 +111,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 6
+            assert body["phase"] == 7
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -214,7 +214,32 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
 
             agents = await client.get("/api/v1/agents/status")
             assert agents.status_code == 200
-            assert all(agent["status"] == "not_started" for agent in agents.json()["agents"])
+            agent_body = agents.json()
+            assert agent_body["phase"] == 7
+            assert [agent["name"] for agent in agent_body["agents"]] == [
+                "scout",
+                "filter",
+                "analyst",
+                "risk",
+                "executor",
+                "logger",
+            ]
+            allowed = {
+                "idle",
+                "running",
+                "degraded_no_xai_key",
+                "fallback_suspended",
+                "failed",
+            }
+            assert all(agent["status"] in allowed for agent in agent_body["agents"])
+            mae = await client.get("/api/v1/mae/status")
+            assert mae.status_code == 200
+            proposals = await client.get("/api/v1/mae/proposals")
+            assert proposals.status_code == 200
+            costs = await client.get("/api/v1/mae/costs")
+            assert costs.status_code == 200
+            denied_run = await client.post("/api/v1/mae/runs")
+            assert denied_run.status_code == 401
 
             settings = get_settings()
             login = await client.post(

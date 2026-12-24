@@ -347,6 +347,56 @@ services:
     networks:
       - mtip
 
+  mae:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    entrypoint: ["python", "-m", "mtip.workers.mae"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      mse:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-development}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-mae
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_MAE_ENABLED: ${MTIP_MAE_ENABLED:-true}
+      MTIP_MAE_INTERVAL_SECONDS: ${MTIP_MAE_INTERVAL_SECONDS:-60}
+      MTIP_MAE_TOKEN_LIMIT: ${MTIP_MAE_TOKEN_LIMIT:-8}
+      MTIP_XAI_API_KEY: ${MTIP_XAI_API_KEY:-}
+      MTIP_XAI_BASE_URL: ${MTIP_XAI_BASE_URL:-https://api.x.ai/v1}
+      MTIP_XAI_CLASSIFIER_MODEL: ${MTIP_XAI_CLASSIFIER_MODEL:-grok-3-mini}
+      MTIP_XAI_REASONING_MODEL: ${MTIP_XAI_REASONING_MODEL:-grok-4}
+      MTIP_XAI_FALLBACK_MODEL: ${MTIP_XAI_FALLBACK_MODEL:-grok-3-mini}
+      MTIP_TRADING_MODE: ${MTIP_TRADING_MODE:-paper}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-mae.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    networks:
+      - mtip
+
   frontend:
     build:
       context: ./frontend

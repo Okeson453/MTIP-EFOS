@@ -1,0 +1,409 @@
+"""Persist MAE executions, decisions, heartbeats, cache, and proposals."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from datetime import timedelta
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from mtip.core.time import utcnow
+from mtip.db.models.agents import (
+    AgentDecision,
+    AgentExecution,
+    AgentHeartbeat,
+    GrokIntelligenceCache,
+)
+from mtip.db.models.infra import ProcessedEvent
+from mtip.db.models.market import Token
+from mtip.db.models.mcie import TokenIntelligenceReport
+from mtip.db.models.trading import TradeProposal
+from mtip.mae.types import AGENTS
+
+STABLE_FACT_KEYS = (
+    "token_id",
+    "address",
+    "symbol",
+    "name",
+    "mint_authority_revoked",
+    "freeze_authority_revoked",
+    "mcie_verdict",
+    "mcie_risk",
+    "liquidity_usd",
+    "volume_60m_usd",
+    "market_cap_usd",
+    "holder_distribution",
+    "security_assessment",
+    "developer_reputation",
+    "screening",
+    "opportunity_score",
+    "opportunity_status",
+    "new_trades_eligible",
+    "grok_available",
+)
+
+
+def stable_facts(facts: dict[str, Any]) -> dict[str, Any]:
+    return {key: facts.get(key) for key in STABLE_FACT_KEYS}
+
+
+def facts_hash(facts: dict[str, Any]) -> str:
+    encoded = json.dumps(stable_facts(facts), sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _decimal(value: object) -> Decimal | None:
+    if value is None or value == "":
+        return None
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+
+
+class MaeStore:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def load_candidates(self, limit: int) -> list[tuple[TokenIntelligenceReport, Token]]:
+        rows = (
+            await self.session.execute(
+                select(TokenIntelligenceReport, Token)
+                .join(Token, Token.id == TokenIntelligenceReport.token_id)
+                .order_by(TokenIntelligenceReport.assessed_at.desc())
+                .limit(limit)
+            )
+        ).all()
+        return [(report, token) for report, token in rows]
+
+    async def load_token(self, token_id: uuid.UUID) -> tuple[TokenIntelligenceReport, Token] | None:
+        row = (
+            await self.session.execute(
+                select(TokenIntelligenceReport, Token)
+                .join(Token, Token.id == TokenIntelligenceReport.token_id)
+                .where(Token.id == token_id)
+            )
+        ).first()
+        if row is None:
+            return None
+        return row[0], row[1]
+
+    async def load_token_by_address(
+        self, address: str
+    ) -> tuple[TokenIntelligenceReport, Token] | None:
+        row = (
+            await self.session.execute(
+                select(TokenIntelligenceReport, Token)
+                .join(Token, Token.id == TokenIntelligenceReport.token_id)
+                .where(Token.address == address)
+                .order_by(TokenIntelligenceReport.assessed_at.desc())
+                .limit(1)
+            )
+        ).first()
+        if row is None:
+            return None
+        return row[0], row[1]
+
+    def facts_for(
+        self,
+        report: TokenIntelligenceReport,
+        token: Token,
+        *,
+        integrity: dict[str, Any],
+        grok_available: bool,
+    ) -> dict[str, Any]:
+        return {
+            "token_id": str(token.id),
+            "address": token.address,
+            "symbol": token.symbol,
+            "name": token.name,
+            "mint_authority_revoked": token.mint_authority_revoked,
+            "freeze_authority_revoked": token.freeze_authority_revoked,
+            "mcie_verdict": report.verdict,
+            "mcie_risk": report.risk_classification,
+            "liquidity_usd": (
+                str(report.liquidity_usd) if report.liquidity_usd is not None else None
+            ),
+            "volume_60m_usd": (
+                str(report.volume_60m_usd) if report.volume_60m_usd is not None else None
+            ),
+            "market_cap_usd": (
+                str(report.market_cap_usd) if report.market_cap_usd is not None else None
+            ),
+            "holder_distribution": report.holder_distribution or {},
+            "security_assessment": report.security_assessment or {},
+            "developer_reputation": report.developer_reputation or {},
+            "screening": report.screening or {},
+            "opportunity_score": (
+                str(report.opportunity_score) if report.opportunity_score is not None else None
+            ),
+            "opportunity_status": report.opportunity_status,
+            "opportunity_detail": report.opportunity_detail or {},
+            "assessed_at": report.assessed_at.isoformat(),
+            "integrity": integrity,
+            "new_trades_eligible": bool(integrity.get("new_trades_eligible")),
+            "grok_available": grok_available,
+        }
+
+    async def recent_same_hash(
+        self, token_id: uuid.UUID, input_hash: str, *, reassess_seconds: int
+    ) -> bool:
+        cutoff = utcnow() - timedelta(seconds=reassess_seconds)
+        existing = await self.session.scalar(
+            select(AgentExecution.id)
+            .where(
+                AgentExecution.token_id == token_id,
+                AgentExecution.agent_name == "logger",
+                AgentExecution.input_hash == input_hash,
+                AgentExecution.status == "succeeded",
+                AgentExecution.finished_at.is_not(None),
+                AgentExecution.finished_at >= cutoff,
+            )
+            .limit(1)
+        )
+        return existing is not None
+
+    async def start_execution(
+        self,
+        *,
+        agent_name: str,
+        correlation_id: uuid.UUID,
+        token_id: uuid.UUID | None,
+        input_hash: str | None,
+    ) -> AgentExecution:
+        row = AgentExecution(
+            agent_name=agent_name,
+            correlation_id=correlation_id,
+            status="running",
+            started_at=utcnow(),
+            token_id=token_id,
+            input_hash=input_hash,
+            provenance={},
+        )
+        self.session.add(row)
+        await self.session.flush()
+        return row
+
+    async def finish_execution(
+        self,
+        execution: AgentExecution,
+        *,
+        status: str,
+        decision: dict[str, Any],
+        provenance: dict[str, Any],
+        model_name: str | None,
+        prompt_tokens: int | None,
+        completion_tokens: int | None,
+        cost_usd: Decimal | None,
+        cache_hit: bool,
+        used_fallback: bool,
+        error: str | None = None,
+    ) -> AgentDecision:
+        execution.status = status
+        execution.finished_at = utcnow()
+        execution.error = error
+        execution.model_name = model_name
+        execution.prompt_tokens = prompt_tokens
+        execution.completion_tokens = completion_tokens
+        execution.cost_usd = cost_usd
+        execution.cache_hit = cache_hit
+        execution.used_fallback = used_fallback
+        execution.provenance = provenance
+        score = _decimal(decision.get("score"))
+        record = AgentDecision(
+            execution_id=execution.id,
+            agent_name=execution.agent_name,
+            decision=str(decision.get("decision") or "unknown")[:32],
+            score=score,
+            evidence={
+                "payload": decision,
+                "reasons": decision.get("reasons") or [],
+            },
+            schema_version="1",
+            token_id=execution.token_id,
+            correlation_id=execution.correlation_id,
+            provenance=provenance,
+            model_name=model_name,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            cost_usd=cost_usd,
+        )
+        self.session.add(record)
+        await self.session.flush()
+        return record
+
+    async def upsert_heartbeat(
+        self, agent_name: str, status: str, detail: dict[str, Any]
+    ) -> AgentHeartbeat:
+        row = await self.session.scalar(
+            select(AgentHeartbeat).where(AgentHeartbeat.agent_name == agent_name)
+        )
+        now = utcnow()
+        if row is None:
+            row = AgentHeartbeat(
+                agent_name=agent_name,
+                status=status,
+                last_seen_at=now,
+                detail=detail,
+            )
+            self.session.add(row)
+        else:
+            row.status = status
+            row.last_seen_at = now
+            row.detail = detail
+        await self.session.flush()
+        return row
+
+    async def cache_get(self, cache_key: str) -> GrokIntelligenceCache | None:
+        row = await self.session.scalar(
+            select(GrokIntelligenceCache).where(GrokIntelligenceCache.cache_key == cache_key)
+        )
+        if row is None:
+            return None
+        if row.expires_at is not None and row.expires_at < utcnow():
+            return None
+        return row
+
+    async def cache_put(
+        self,
+        *,
+        cache_key: str,
+        agent_name: str,
+        token_id: uuid.UUID | None,
+        input_hash: str,
+        model_name: str | None,
+        response: dict[str, Any],
+        ttl_seconds: int,
+    ) -> None:
+        row = await self.session.scalar(
+            select(GrokIntelligenceCache).where(GrokIntelligenceCache.cache_key == cache_key)
+        )
+        expires = utcnow() + timedelta(seconds=ttl_seconds)
+        if row is None:
+            self.session.add(
+                GrokIntelligenceCache(
+                    cache_key=cache_key,
+                    agent_name=agent_name,
+                    token_id=token_id,
+                    input_hash=input_hash,
+                    model_name=model_name,
+                    response=response,
+                    expires_at=expires,
+                )
+            )
+        else:
+            row.agent_name = agent_name
+            row.token_id = token_id
+            row.input_hash = input_hash
+            row.model_name = model_name
+            row.response = response
+            row.expires_at = expires
+        await self.session.flush()
+
+    async def create_proposal(
+        self,
+        *,
+        correlation_id: uuid.UUID,
+        token_id: uuid.UUID,
+        analyst_score: Decimal | None,
+        mode: str,
+    ) -> TradeProposal:
+        existing = await self.session.scalar(
+            select(TradeProposal).where(
+                TradeProposal.correlation_id == correlation_id,
+                TradeProposal.token_id == token_id,
+            )
+        )
+        if existing is not None:
+            return existing
+        row = TradeProposal(
+            correlation_id=correlation_id,
+            token_id=token_id,
+            side="buy",
+            size_usd=None,
+            analyst_score=analyst_score,
+            status="pending_risk",
+            mode=mode if mode in {"paper", "live"} else "paper",
+        )
+        self.session.add(row)
+        await self.session.flush()
+        return row
+
+    async def mark_processed(self, *, idempotency_key: str, event_id: uuid.UUID) -> bool:
+        existing = await self.session.get(ProcessedEvent, idempotency_key)
+        if existing is not None:
+            return False
+        self.session.add(
+            ProcessedEvent(
+                idempotency_key=idempotency_key[:128],
+                event_id=event_id,
+                consumer="mae",
+            )
+        )
+        await self.session.flush()
+        return True
+
+    async def heartbeat_map(self) -> dict[str, AgentHeartbeat]:
+        rows = (await self.session.scalars(select(AgentHeartbeat))).all()
+        return {row.agent_name: row for row in rows}
+
+    async def counts(self) -> dict[str, int]:
+        executions = await self.session.scalar(select(func.count()).select_from(AgentExecution))
+        decisions = await self.session.scalar(select(func.count()).select_from(AgentDecision))
+        proposals = await self.session.scalar(select(func.count()).select_from(TradeProposal))
+        fallback = await self.session.scalar(
+            select(func.count())
+            .select_from(AgentExecution)
+            .where(AgentExecution.used_fallback.is_(True))
+        )
+        return {
+            "executions": int(executions or 0),
+            "decisions": int(decisions or 0),
+            "proposals": int(proposals or 0),
+            "fallback_executions": int(fallback or 0),
+        }
+
+    async def cost_summary(self) -> dict[str, Any]:
+        prompt = await self.session.scalar(select(func.sum(AgentExecution.prompt_tokens)))
+        completion = await self.session.scalar(select(func.sum(AgentExecution.completion_tokens)))
+        cost = await self.session.scalar(select(func.sum(AgentExecution.cost_usd)))
+        tokens = await self.session.scalar(
+            select(func.count(func.distinct(AgentExecution.token_id))).where(
+                AgentExecution.token_id.is_not(None)
+            )
+        )
+        proposals = await self.session.scalar(select(func.count()).select_from(TradeProposal))
+        analyzed = int(tokens or 0)
+        executed = 0
+        prompt_tokens = int(prompt or 0)
+        completion_tokens = int(completion or 0)
+        cost_usd = str(cost) if cost is not None else None
+        per_token = None
+        if cost is not None and analyzed:
+            per_token = str((Decimal(cost) / Decimal(analyzed)).quantize(Decimal("0.00000001")))
+        return {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+            "cost_usd": cost_usd,
+            "analyzed_tokens": analyzed,
+            "trade_proposals": int(proposals or 0),
+            "executed_trades": executed,
+            "cost_per_analyzed_token": per_token,
+            "cost_per_executed_trade": None,
+            "cost_available": cost is not None,
+        }
+
+
+def cache_key(agent_name: str, token_id: uuid.UUID, input_hash: str) -> str:
+    return f"{agent_name}:{token_id}:{input_hash}"[:128]
+
+
+def ensure_known_agent(name: str) -> None:
+    if name not in AGENTS:
+        raise ValueError(f"unknown agent {name}")

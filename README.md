@@ -2,29 +2,28 @@
 
 Institutional-grade, multi-chain cryptocurrency intelligence and autonomous trading platform.
 
-This repository currently contains **Phase 6: MSE quantitative strategies and opportunity scoring**. Later phases add six-agent orchestration, risk, execution, and live trading. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, or PnL.
+This repository currently contains **Phase 7: MAE six-agent autonomous orchestration**. Later phases add deterministic risk enforcement, signing, execution, and live trading. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, or PnL.
 
-## What Phase 6 delivers
+## What Phase 7 delivers
 
-- Strategy A smart-money following that uses only complete, realized-profitable qualified wallets and never blindly copies transactions
-- Strategy B independent quantitative detectors for momentum, volume, liquidity, buying pressure, structure, volatility, and accumulation/distribution
-- Strategy C hybrid intelligence that fail-closes unless MCIE security and market-data integrity pass
-- Persisted entry/exit rules, sizing, risk parameters, confidence, regime, and performance history for every strategy
-- Fail-closed opportunity scores on evaluated tokens
-- Continuous strategy comparison with sample-size and out-of-sample guardrails
-- Persistence in PostgreSQL/TimescaleDB and typed MSE events on Redpanda
-- Terminal Strategy Management plus opportunity scores on Overview and Live Token Scanner
+- Scout, Filter, Analyst, Risk, Executor, and Logger with dedicated instructions, permissions, and strict JSON schemas
+- Official xAI Grok client with model selection, fallback, structured outputs, tool calling, retries, rate limits, and cost/token telemetry
+- Prompt-injection wrapping for untrusted token metadata, social posts, and wallet labels
+- Deterministic fallback when `MTIP_XAI_API_KEY` is unset or xAI is unavailable
+- Suspended new trade proposals whenever required intelligence or risk authorization is missing
+- Persistence of executions, decisions, heartbeats, cache, proposals, and audit records
+- Terminal Agent Monitoring and Overview wired to live MAE state
 
-Incomplete wallets, unrealized-only profit, unverified security, and unreliable market data never produce a trade-ready score or a promoted strategy rank. Observed follow-through is research evidence, not realized trading PnL.
+Filter never bypasses MCIE. Executor never signs transactions or holds keys. Risk remains advisory until Phase 8 RME enforcement. Missing Grok output is never replaced with a fabricated decision.
 
-Phase 1–4 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, multi-chain adapters, MCIE fail-closed screening, HTIS reconstruction, and the 21-section terminal.
+Phase 1–6 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, multi-chain adapters, MCIE fail-closed screening, HTIS reconstruction, WIE graphs, MSE strategies, and the 21-section terminal.
 
 ## Repository layout
 
 ```
-backend/                 FastAPI service, ingestion/MCIE/HTIS/WIE workers, Alembic migrations, tests
+backend/                 FastAPI service, ingestion/MCIE/HTIS/WIE/MSE/MAE workers, Alembic migrations, tests
 frontend/                Next.js App Router trading terminal
-docs/architecture.md     System layout, env vars, Phase 6 readiness
+docs/architecture.md     System layout, env vars, Phase 7 readiness
 docs/specs/              Master build prompt and Grok integration spec
 docker-compose.yml       Local infrastructure and services
 .env.example             Validated environment template
@@ -59,8 +58,10 @@ Services:
 | MCIE       | `/api/v1/mcie/status`        |
 | HTIS       | `/api/v1/htis/status`        |
 | WIE        | `/api/v1/wie/status`         |
+| MSE        | `/api/v1/mse/status`         |
+| MAE        | `/api/v1/mae/status`         |
 
-The backend container applies Alembic migrations on startup. The ingestion worker writes live provider data. The MCIE worker assesses ingested Solana tokens. The HTIS worker reconstructs wallets. The WIE worker builds clusters and relationship graphs from stored chain evidence.
+The backend container applies Alembic migrations on startup. The ingestion worker writes live provider data. The MCIE worker assesses ingested Solana tokens. The HTIS worker reconstructs wallets. The WIE worker builds clusters and relationship graphs from stored chain evidence. The MSE worker scores strategies. The MAE worker runs the six-agent handoff.
 
 ### Backend without Docker (API only)
 
@@ -131,9 +132,9 @@ docker compose config
 
 Integration tests expect TimescaleDB, Redis, and Redpanda on localhost. Live provider tests run only when `MTIP_LIVE_PROVIDER_TESTS=1`.
 
-## Phase 7 readiness
+## Phase 8 readiness
 
-Phase 7 implements the Multi-Agent Autonomous Execution System. MSE continues to refuse fabricated scores, ranks, and PnL. Grok agents are not invoked in Phase 6.
+Phase 8 implements deterministic risk management and isolated signing. MAE continues to refuse fabricated decisions, unsigned execution, and key material in agent payloads.
 
 ## Specifications
 

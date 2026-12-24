@@ -50,7 +50,7 @@ SUBSYSTEMS: tuple[Subsystem, ...] = (
         "MAE",
         "Multi-Agent Autonomous Execution System",
         7,
-        "pending",
+        "active",
         "Six-agent orchestration: Scout, Filter, Analyst, Risk, Executor, Logger.",
     ),
     Subsystem(

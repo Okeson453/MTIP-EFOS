@@ -200,11 +200,118 @@ export async function fetchPortfolio(): Promise<{
   return getJson("/api/v1/portfolio");
 }
 
-export async function fetchAgentStatus(): Promise<{
-  agents: { name: string; status: string; phase: number }[];
-  empty_reason: string;
-}> {
+export type MaeAgent = {
+  name: string;
+  status: string;
+  phase: number;
+  permissions: string[];
+  last_seen_at: string | null;
+  detail: Record<string, unknown>;
+};
+
+export type MaeStatus = {
+  phase: number;
+  runtime_status: string;
+  heartbeat_ok: boolean;
+  grok_configured: boolean;
+  agents: MaeAgent[];
+  handoff: string[];
+  counts: Record<string, number>;
+  costs: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+    cost_usd: string | null;
+    analyzed_tokens: number;
+    trade_proposals: number;
+    executed_trades: number;
+    cost_per_analyzed_token: string | null;
+    cost_per_executed_trade: string | null;
+    cost_available: boolean;
+  };
+  empty_reason: string | null;
+  note: string;
+};
+
+export type MaeDecision = {
+  id: string;
+  agent_name: string;
+  decision: string;
+  score: string | null;
+  token_id: string | null;
+  symbol: string | null;
+  address: string | null;
+  used_fallback?: boolean;
+  provenance: Record<string, unknown>;
+  model_name: string | null;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  cost_usd: string | null;
+  created_at: string;
+  evidence: Record<string, unknown>;
+};
+
+export type MaeExecution = {
+  id: string;
+  agent_name: string;
+  status: string;
+  token_id: string | null;
+  symbol: string | null;
+  address: string | null;
+  model_name: string | null;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  cost_usd: string | null;
+  cache_hit: boolean;
+  used_fallback: boolean;
+  provenance: Record<string, unknown>;
+  finished_at: string | null;
+};
+
+export type MaeProposal = {
+  id: string;
+  token_id: string;
+  symbol: string | null;
+  address: string;
+  side: string;
+  size_usd: string | null;
+  analyst_score: string | null;
+  status: string;
+  mode: string;
+  created_at: string;
+};
+
+export async function fetchAgentStatus(): Promise<MaeStatus> {
   return getJson("/api/v1/agents/status");
+}
+
+export async function fetchMaeStatus(): Promise<MaeStatus> {
+  return getJson("/api/v1/mae/status");
+}
+
+export async function fetchMaeDecisions(): Promise<{
+  decisions: MaeDecision[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/mae/decisions");
+}
+
+export async function fetchMaeExecutions(): Promise<{
+  executions: MaeExecution[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/mae/executions");
+}
+
+export async function fetchMaeProposals(): Promise<{
+  proposals: MaeProposal[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/mae/proposals");
+}
+
+export async function fetchMaeCosts(): Promise<MaeStatus["costs"] & { by_agent?: unknown[] }> {
+  return getJson("/api/v1/mae/costs");
 }
 
 export async function fetchIngestionStatus(): Promise<IngestionStatus> {

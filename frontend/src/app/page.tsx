@@ -5,6 +5,7 @@ import {
   fetchIngestionStatus,
   fetchMcieScanner,
   fetchMcieStatus,
+  fetchMaeStatus,
   fetchMseStatus,
   fetchReady,
   fetchSubsystems,
@@ -27,9 +28,10 @@ export default async function OverviewPage() {
   let htis: Awaited<ReturnType<typeof fetchHtisStatus>> | null = null;
   let wie: Awaited<ReturnType<typeof fetchWieStatus>> | null = null;
   let mse: Awaited<ReturnType<typeof fetchMseStatus>> | null = null;
+  let mae: Awaited<ReturnType<typeof fetchMaeStatus>> | null = null;
 
   try {
-    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse] = await Promise.all([
+    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae] = await Promise.all([
       fetchSystemStatus(),
       fetchReady(),
       fetchSubsystems(),
@@ -39,6 +41,7 @@ export default async function OverviewPage() {
       fetchHtisStatus(),
       fetchWieStatus(),
       fetchMseStatus(),
+      fetchMaeStatus(),
     ]);
   } catch (error) {
     statusError = error instanceof Error ? error.message : "Unable to reach the API";
@@ -51,9 +54,9 @@ export default async function OverviewPage() {
         <h2 className="mt-1 text-2xl font-semibold">Overview Dashboard</h2>
         <p className="mt-2 max-w-3xl text-sm text-terminal-muted">
           Live backend health, adapter integrity, MCIE screening, HTIS reconstruction, WIE
-          relationship graphs, and MSE opportunity scores. Wallet profit is shown only from
-          realized reconstruction. Opportunity scores stay blocked when security or market-data
-          integrity fails. Graph edges never claim real-world identity.
+          relationship graphs, MSE opportunity scores, and MAE agent status. Wallet profit is shown
+          only from realized reconstruction. Opportunity scores stay blocked when security or
+          market-data integrity fails. Agent decisions are never fabricated.
         </p>
       </div>
 
@@ -105,6 +108,14 @@ export default async function OverviewPage() {
               <p className="mt-1 font-mono text-xs text-terminal-muted">
                 scored {mse?.opportunity_scored ?? "—"} · blocked {mse?.opportunity_blocked ?? "—"} ·
                 heartbeat {mse?.heartbeat_ok ? "fresh" : "stale"}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">MAE agents</p>
+              <p className="mt-2 text-lg">{mae?.runtime_status ?? "idle"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                decisions {mae?.counts.decisions ?? "—"} · proposals {mae?.counts.proposals ?? "—"} ·
+                heartbeat {mae?.heartbeat_ok ? "fresh" : "stale"}
               </p>
             </div>
           </section>

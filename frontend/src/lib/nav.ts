@@ -86,7 +86,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Autonomous Trading",
     phase: 7,
     summary: "Operational mode, agent handoff, and execution status.",
-    emptyReason: "Autonomous agents are not started in Phase 6.",
+    emptyReason: "Trade proposals appear only after a live MAE handoff. Suspended proposals are not fabricated.",
   },
   {
     href: "/positions",
@@ -149,8 +149,8 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "agents",
     label: "Agent Monitoring",
     phase: 7,
-    summary: "Scout, Filter, Analyst, Risk, Executor, and Logger status.",
-    emptyReason: "Agents are not running. No placeholder agent outputs are shown.",
+    summary: "Scout, Filter, Analyst, Risk, Executor, and Logger status, provenance, and costs.",
+    emptyReason: "Agent decisions appear after the MAE worker completes a live cycle. Placeholder outputs are never shown.",
   },
   {
     href: "/alerts",

@@ -1,6 +1,11 @@
-"""ORM models for all Phase 1 entities."""
+"""ORM models for MTIP entities."""
 
-from mtip.db.models.agents import AgentDecision, AgentExecution
+from mtip.db.models.agents import (
+    AgentDecision,
+    AgentExecution,
+    AgentHeartbeat,
+    GrokIntelligenceCache,
+)
 from mtip.db.models.audit import AuditEvent, Notification
 from mtip.db.models.chains import Chain
 from mtip.db.models.htis import HtisReconstructionJob, WalletWatchlist, WalletWatchlistMember
@@ -38,6 +43,8 @@ __all__ = [
     "AdapterHealthSnapshot",
     "AgentDecision",
     "AgentExecution",
+    "AgentHeartbeat",
+    "GrokIntelligenceCache",
     "ApiKey",
     "AuditEvent",
     "Chain",

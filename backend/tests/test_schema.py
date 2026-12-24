@@ -38,6 +38,14 @@ def test_solana_is_seeded_as_production_priority() -> None:
     assert "wallet_token_links" in Base.metadata.tables
     assert "market_regime_snapshots" in Base.metadata.tables
     assert "opportunity_score_history" in Base.metadata.tables
+    assert "agent_heartbeats" in Base.metadata.tables
+    assert "grok_intelligence_cache" in Base.metadata.tables
+    execution = Base.metadata.tables["agent_executions"]
+    assert "used_fallback" in execution.c
+    assert "provenance" in execution.c
+    decision = Base.metadata.tables["agent_decisions"]
+    assert "correlation_id" in decision.c
+    assert "model_name" in decision.c
     strategy = Base.metadata.tables["trading_strategies"]
     assert "confidence_score" in strategy.c
     assert "evaluation_state" in strategy.c

@@ -4,7 +4,6 @@ import { EmptyState } from "@/components/EmptyState";
 import { RelationshipGraph } from "@/components/RelationshipGraph";
 import {
   fetchAdapterHealth,
-  fetchAgentStatus,
   fetchChains,
   fetchCheckpoints,
   fetchMcieLaunches,
@@ -19,6 +18,10 @@ import {
   fetchMseRegime,
   fetchMseSignals,
   fetchMseStrategies,
+  fetchMaeDecisions,
+  fetchMaeExecutions,
+  fetchMaeProposals,
+  fetchMaeStatus,
   fetchPairs,
   fetchPortfolio,
   fetchPublicConfig,
@@ -642,19 +645,170 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
       );
     }
 
-    if (slug === "agents") {
-      const data = await fetchAgentStatus();
+    if (slug === "trading") {
+      const [status, proposals] = await Promise.all([fetchMaeStatus(), fetchMaeProposals()]);
       return (
         <div className="space-y-4">
           <div className="grid gap-3 md:grid-cols-3">
-            {data.agents.map((agent) => (
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">MAE runtime</p>
+              <p className="mt-2 text-lg">{status.runtime_status}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Grok configured</p>
+              <p className="mt-2 text-lg">{status.grok_configured ? "yes" : "no"}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Trade proposals</p>
+              <p className="mt-2 text-lg">{status.counts.proposals ?? 0}</p>
+            </div>
+          </div>
+          <p className="text-sm text-terminal-muted">{status.note}</p>
+          {proposals.proposals.length === 0 ? (
+            <EmptyState
+              title="Trade proposals"
+              detail={proposals.empty_reason || emptyReason}
+            />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Token</th>
+                    <th>Side</th>
+                    <th>Score</th>
+                    <th>Status</th>
+                    <th>Mode</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {proposals.proposals.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2">{tokenLabel(row.symbol, null, row.address)}</td>
+                      <td className="font-mono uppercase">{row.side}</td>
+                      <td className="font-mono">{row.analyst_score ?? "—"}</td>
+                      <td>{row.status}</td>
+                      <td>{row.mode}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (slug === "agents") {
+      const [status, decisions, executions] = await Promise.all([
+        fetchMaeStatus(),
+        fetchMaeDecisions(),
+        fetchMaeExecutions(),
+      ]);
+      return (
+        <div className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-4">
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Runtime</p>
+              <p className="mt-2 text-lg">{status.runtime_status}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Heartbeat</p>
+              <p className="mt-2 text-lg">{status.heartbeat_ok ? "fresh" : "stale"}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Tokens used</p>
+              <p className="mt-2 text-lg">{status.costs.total_tokens}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">API cost USD</p>
+              <p className="mt-2 text-lg">
+                {status.costs.cost_available ? status.costs.cost_usd : "unavailable"}
+              </p>
+            </div>
+          </div>
+          <p className="text-sm text-terminal-muted">{status.note}</p>
+          <div className="grid gap-3 md:grid-cols-3">
+            {status.agents.map((agent) => (
               <div key={agent.name} className="rounded border border-terminal-line bg-terminal-panel p-4">
                 <p className="font-mono text-xs uppercase text-terminal-accent">{agent.name}</p>
-                <p className="mt-2 text-sm text-terminal-muted">{agent.status}</p>
+                <p className="mt-2 text-sm">{agent.status}</p>
+                <p className="mt-1 font-mono text-xs text-terminal-muted">
+                  {agent.last_seen_at ?? "no heartbeat yet"}
+                </p>
               </div>
             ))}
           </div>
-          <EmptyState title="Agent outputs" detail={data.empty_reason} />
+          {decisions.decisions.length === 0 ? (
+            <EmptyState
+              title="Agent decisions"
+              detail={decisions.empty_reason || status.empty_reason || emptyReason}
+            />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Agent</th>
+                    <th>Token</th>
+                    <th>Decision</th>
+                    <th>Score</th>
+                    <th>Provenance</th>
+                    <th>Model</th>
+                    <th>When</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {decisions.decisions.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2 font-mono uppercase">{row.agent_name}</td>
+                      <td>{row.address ? tokenLabel(row.symbol, null, row.address) : "—"}</td>
+                      <td>{row.decision}</td>
+                      <td className="font-mono">{row.score ?? "—"}</td>
+                      <td className="font-mono text-xs">
+                        {String(row.provenance.source ?? "unknown")}
+                        {row.provenance.fallback ? " · fallback" : ""}
+                      </td>
+                      <td className="font-mono text-xs">{row.model_name ?? "none"}</td>
+                      <td className="font-mono text-xs">{row.created_at}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {executions.executions.length > 0 ? (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Execution</th>
+                    <th>Token</th>
+                    <th>Status</th>
+                    <th>Fallback</th>
+                    <th>Cache</th>
+                    <th>Tokens</th>
+                    <th>Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {executions.executions.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2 font-mono uppercase">{row.agent_name}</td>
+                      <td>{row.address ? tokenLabel(row.symbol, null, row.address) : "—"}</td>
+                      <td>{row.status}</td>
+                      <td>{row.used_fallback ? "yes" : "no"}</td>
+                      <td>{row.cache_hit ? "hit" : "miss"}</td>
+                      <td className="font-mono">
+                        {(row.prompt_tokens ?? 0) + (row.completion_tokens ?? 0)}
+                      </td>
+                      <td className="font-mono">{row.cost_usd ?? "unavailable"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
         </div>
       );
     }
