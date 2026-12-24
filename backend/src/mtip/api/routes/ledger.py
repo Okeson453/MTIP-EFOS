@@ -10,9 +10,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.api.deps import Principal, db_session, require_principal
+from mtip.api.routes.mle import mle_orders, mle_portfolio, mle_positions
 from mtip.db.models.audit import AuditEvent, Notification
 from mtip.db.models.chains import Chain
-from mtip.db.models.trading import Order, Position
 from mtip.db.models.wallets import Transaction, Wallet, WalletPerformance
 from mtip.security.rbac import Permission
 
@@ -86,22 +86,12 @@ async def list_wallets(
 
 @router.get("/positions")
 async def list_positions(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
-    count = await session.scalar(select(func.count()).select_from(Position))
-    return {
-        "positions": [],
-        "count": int(count or 0),
-        "empty_reason": "No positions are recorded. Execution begins in later phases.",
-    }
+    return await mle_positions(session)
 
 
 @router.get("/orders")
 async def list_orders(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
-    count = await session.scalar(select(func.count()).select_from(Order))
-    return {
-        "orders": [],
-        "count": int(count or 0),
-        "empty_reason": "No orders are recorded.",
-    }
+    return await mle_orders(session)
 
 
 @router.get("/transactions")
@@ -142,18 +132,7 @@ async def list_transactions(
 
 @router.get("/portfolio")
 async def portfolio(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
-    position_count = await session.scalar(select(func.count()).select_from(Position))
-    return {
-        "mode": "paper",
-        "positions": int(position_count or 0),
-        "balances": [],
-        "pnl": None,
-        "pnl_available": False,
-        "empty_reason": (
-            "Portfolio accounting is not available until deterministic PnL services "
-            "are implemented. No placeholder PnL is reported."
-        ),
-    }
+    return await mle_portfolio(session)
 
 
 @router.get("/audit/events")

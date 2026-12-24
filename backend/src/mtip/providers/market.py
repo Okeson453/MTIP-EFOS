@@ -89,6 +89,27 @@ class JupiterClient:
         payload = await self._http.get_json("jupiter", url, use_cache=False)
         return payload if isinstance(payload, dict) else None
 
+    async def swap(
+        self,
+        *,
+        quote_response: dict[str, Any],
+        user_public_key: str,
+        priority_fee_lamports: int,
+    ) -> dict[str, Any] | None:
+        payload = await self._http.post_json(
+            "jupiter",
+            f"{self._base}/swap/v1/swap",
+            {
+                "quoteResponse": quote_response,
+                "userPublicKey": user_public_key,
+                "wrapAndUnwrapSol": True,
+                "dynamicComputeUnitLimit": True,
+                "prioritizationFeeLamports": priority_fee_lamports,
+            },
+            use_cache=False,
+        )
+        return payload if isinstance(payload, dict) else None
+
     async def token_search(self, query: str) -> list[dict[str, Any]]:
         return await self.search(query)
 

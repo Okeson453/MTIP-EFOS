@@ -46,7 +46,7 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         "environment": settings.environment,
         "trading_mode": trading_mode,
         "live_trading_enabled": settings.live_trading_enabled,
-        "phase": 9,
+        "phase": 10,
         "checks": checks,
         "counts": {
             "chains": int(chain_count or 0),
@@ -62,6 +62,7 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         },
         "agent_handoff": list(AGENT_HANDOFF),
         "notes": [
+            "Phase 10 routes and simulates multi-chain execution while live broadcast stays gated.",
             "Phase 9 replays persisted history, backtests strategies, and runs paper trading.",
             "Phase 8 enforces deterministic RME checks and isolated transaction signing.",
             "Simulated, paper, and shadow PnL are never presented as live realized profit.",

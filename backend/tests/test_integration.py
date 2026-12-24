@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from mtip.config import get_settings, reset_settings_cache
-from mtip.db.schema import HYPERTABLES, PHASE_9_TABLES, SECTION_5_ENTITIES
+from mtip.db.schema import HYPERTABLES, PHASE_9_TABLES, PHASE_10_TABLES, SECTION_5_ENTITIES
 from mtip.main import create_app
 
 pytestmark = pytest.mark.integration
@@ -53,6 +53,8 @@ async def test_migrations_created_entities_and_hypertables(require_stack: None) 
         assert missing == []
         missing_phase9 = [name for name in PHASE_9_TABLES if name not in tables]
         assert missing_phase9 == []
+        missing_phase10 = [name for name in PHASE_10_TABLES if name not in tables]
+        assert missing_phase10 == []
         hypertables = {
             row[0]
             for row in (
@@ -113,7 +115,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 9
+            assert body["phase"] == 10
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -284,6 +286,25 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
                 "/api/v1/hre/runs", json={"kind": "strategy", "family": "independent"}
             )
             assert denied_hre.status_code == 401
+
+            mle = await client.get("/api/v1/mle/status")
+            assert mle.status_code == 200
+            mle_body = mle.json()
+            assert mle_body["phase"] == 10
+            assert mle_body["broadcast_allowed"] is False
+            assert mle_body["mode"] in {"paper", "live", "emergency_suspension"}
+            positions = await client.get("/api/v1/mle/positions")
+            assert positions.status_code == 200
+            assert "live" in positions.json()
+            orders = await client.get("/api/v1/mle/orders")
+            assert orders.status_code == 200
+            receipts = await client.get("/api/v1/mle/receipts")
+            assert receipts.status_code == 200
+            denied_execute = await client.post(
+                "/api/v1/mle/execute",
+                json={"proposal_id": "00000000-0000-0000-0000-000000000001"},
+            )
+            assert denied_execute.status_code == 401
 
             settings = get_settings()
             login = await client.post(

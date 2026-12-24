@@ -191,11 +191,102 @@ export async function fetchPublicConfig(): Promise<Record<string, unknown>> {
   return getJson<Record<string, unknown>>("/api/v1/system/config");
 }
 
+export type MleStatus = {
+  phase: number;
+  heartbeat_ok: boolean;
+  mode: string;
+  broadcast_allowed: boolean;
+  gate_reasons: string[];
+  live_trading_enabled: boolean;
+  signer_ready: boolean;
+  counts: Record<string, number>;
+  chains: {
+    chain: string;
+    family: string;
+    rpc_ok: boolean;
+    quote_ready: boolean;
+    simulation_ready: boolean;
+    execution_supported: boolean;
+    broadcast_allowed: boolean;
+    reason: string | null;
+  }[];
+  note: string;
+};
+
+export type MlePosition = {
+  id: string;
+  symbol: string | null;
+  address: string;
+  mode: string;
+  status: string;
+  quantity: string | null;
+  avg_entry_price_usd: string | null;
+  result_label: string;
+};
+
+export async function fetchMleStatus(): Promise<MleStatus> {
+  return getJson("/api/v1/mle/status");
+}
+
+export async function fetchMlePositions(): Promise<{
+  live: MlePosition[];
+  paper: MlePosition[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/mle/positions");
+}
+
+export async function fetchMleOrders(): Promise<{
+  orders: {
+    id: string;
+    chain: string;
+    symbol: string | null;
+    side: string;
+    status: string;
+    mode: string;
+    result_label: string;
+    tx_hash: string | null;
+    venue: string | null;
+    failure_reason: string | null;
+  }[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/mle/orders");
+}
+
+export async function fetchMleReceipts(): Promise<{
+  receipts: {
+    id: string;
+    tx_hash: string;
+    confirmation_status: string;
+    result_label: string;
+  }[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/mle/receipts");
+}
+
+export async function fetchMleQuote(): Promise<{
+  available: boolean;
+  venue?: string;
+  out_amount?: string;
+  price_impact_pct?: string;
+  reason?: string;
+  result_label: string;
+  live_fill: boolean;
+  note: string;
+}> {
+  return getJson("/api/v1/mle/quote");
+}
+
 export async function fetchPortfolio(): Promise<{
   pnl: null;
   pnl_available: boolean;
   empty_reason: string;
   positions: number;
+  live_positions?: number;
+  live_balances?: { asset_symbol: string; balance: string | null; result_label: string }[];
+  paper_balances?: { asset_symbol: string; balance: string | null; result_label: string }[];
 }> {
   return getJson("/api/v1/portfolio");
 }

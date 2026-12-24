@@ -496,6 +496,57 @@ services:
     networks:
       - mtip
 
+  mle:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    entrypoint: ["python", "-m", "mtip.workers.mle"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      hre:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-development}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-mle
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_MLE_ENABLED: ${MTIP_MLE_ENABLED:-true}
+      MTIP_MLE_INTERVAL_SECONDS: ${MTIP_MLE_INTERVAL_SECONDS:-45}
+      MTIP_TRADING_MODE: ${MTIP_TRADING_MODE:-paper}
+      MTIP_LIVE_TRADING_ENABLED: ${MTIP_LIVE_TRADING_ENABLED:-false}
+      MTIP_SIGNER_ENABLED: ${MTIP_SIGNER_ENABLED:-false}
+      MTIP_SIGNER_URL: ${MTIP_SIGNER_URL:-http://signer:8010}
+      MTIP_SIGNER_INTERNAL_TOKEN: ${MTIP_SIGNER_INTERNAL_TOKEN:-dev-only-signer-internal-token}
+      MTIP_SOLANA_RPC_URLS: ${MTIP_SOLANA_RPC_URLS:-https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com}
+      MTIP_JUPITER_BASE_URL: ${MTIP_JUPITER_BASE_URL:-https://lite-api.jup.ag}
+      MTIP_MAX_SLIPPAGE_BPS: ${MTIP_MAX_SLIPPAGE_BPS:-150}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-mle.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 300s
+    networks:
+      - mtip
+
   signer:
     build:
       context: ./backend

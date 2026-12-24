@@ -47,6 +47,12 @@ PHASE_9_TABLES: tuple[str, ...] = (
     "shadow_trades",
 )
 
+PHASE_10_TABLES: tuple[str, ...] = (
+    "execution_attempts",
+    "execution_chain_status",
+    "chain_nonces",
+)
+
 HYPERTABLES: tuple[tuple[str, str], ...] = (
     ("transactions", "block_time"),
     ("historical_balances", "as_of"),

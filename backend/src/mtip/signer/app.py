@@ -26,6 +26,7 @@ class SignRequest(BaseModel):
     purpose: str = "trading"
     withdrawal: bool = False
     treasury: bool = False
+    simulation_payload: str | None = None
 
 
 @asynccontextmanager

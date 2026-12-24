@@ -8,6 +8,7 @@ from mtip.db.models.agents import (
 )
 from mtip.db.models.audit import AuditEvent, Notification
 from mtip.db.models.chains import Chain
+from mtip.db.models.execution import ChainNonce, ExecutionAttempt, ExecutionChainStatus
 from mtip.db.models.htis import HtisReconstructionJob, WalletWatchlist, WalletWatchlistMember
 from mtip.db.models.identity import ApiKey, Role, User, UserRole
 from mtip.db.models.infra import OutboxEvent, ProcessedEvent, SigningKeyRef, TransactionLedgerKey
@@ -63,6 +64,9 @@ __all__ = [
     "ApiKey",
     "AuditEvent",
     "Chain",
+    "ChainNonce",
+    "ExecutionAttempt",
+    "ExecutionChainStatus",
     "HistoricalBacktest",
     "HistoricalBalance",
     "PaperAccount",

@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     hre_interval_seconds: int = 60
     hre_token_limit: int = 12
     hre_heartbeat_ttl_seconds: int = 180
+    mle_enabled: bool = True
+    mle_interval_seconds: int = 45
+    mle_heartbeat_ttl_seconds: int = 180
 
     screen_top10_holder_max_pct: Decimal = Decimal("0.25")
     screen_min_volume_60m_usd: Decimal = Decimal("40000")

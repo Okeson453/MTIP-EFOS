@@ -71,7 +71,7 @@ SUBSYSTEMS: tuple[Subsystem, ...] = (
         "MLE",
         "Multi-Chain Liquidity & Execution Engine",
         10,
-        "pending",
+        "active",
         "Chain adapters, routing, simulation, signing isolation, and confirmation.",
     ),
     Subsystem(

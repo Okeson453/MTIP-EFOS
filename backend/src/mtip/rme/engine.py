@@ -6,6 +6,7 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.cache.redis import RedisClient
@@ -54,7 +55,7 @@ class RmeEngine:
         integrity = await self._integrity()
         snapshot = await measure_exposure(self.store, mode=mode_row.mode, limits=limits)
         assessed = await self._assess_pending(mode_row, limits, snapshot, integrity, correlation_id)
-        monitored = await self._monitor_positions(limits, correlation_id)
+        monitored = await self._monitor_positions(mode_row, limits, correlation_id)
         orders = await self._monitor_orders(mode_row, limits, integrity, correlation_id)
         if mode_row.mode == "emergency_suspension":
             await self._apply_emergency_policy(mode_row, correlation_id)
@@ -380,7 +381,12 @@ class RmeEngine:
             "sized_usd": str(result.sized_usd) if result.sized_usd is not None else None,
         }
 
-    async def _monitor_positions(self, limits: RiskLimits, correlation_id: uuid.UUID) -> int:
+    async def _monitor_positions(
+        self,
+        mode_row: OperationalModeState,
+        limits: RiskLimits,
+        correlation_id: uuid.UUID,
+    ) -> int:
         triggered = 0
         for position in await self.store.open_positions():
             price = await self.store.latest_price(position.token_id)
@@ -419,8 +425,78 @@ class RmeEngine:
                         correlation_id=correlation_id,
                     )
                     triggered += 1
-            await self._update_trailing(position, price, entry, limits, correlation_id)
+                    await self._authorize_live_exit(position, mode_row, price, correlation_id)
+            trailing_triggered = await self._update_trailing(
+                position, price, entry, limits, correlation_id
+            )
+            latest_stop = await self.store.latest_stop(position.id)
+            latest_trail = await self.store.latest_trailing(position.id)
+            stop_ready = latest_stop is not None and latest_stop.status == "triggered"
+            trail_ready = latest_trail is not None and latest_trail.event_type == "triggered"
+            if trailing_triggered or stop_ready or trail_ready:
+                await self._authorize_live_exit(position, mode_row, price, correlation_id)
         return triggered
+
+    async def _authorize_live_exit(
+        self,
+        position: Position,
+        mode_row: OperationalModeState,
+        price: Decimal,
+        correlation_id: uuid.UUID,
+    ) -> None:
+        if position.mode != "live" or mode_row.mode != "live":
+            return
+        existing = await self.session.scalar(
+            select(TradeProposal).where(
+                TradeProposal.token_id == position.token_id,
+                TradeProposal.side == "sell",
+                TradeProposal.mode == "live",
+                TradeProposal.status.in_(("pending_risk", "approved")),
+            )
+        )
+        if existing is not None:
+            return
+        size_usd = None
+        if position.quantity is not None and price > 0:
+            size_usd = Decimal(position.quantity) * price
+        proposal = TradeProposal(
+            correlation_id=correlation_id,
+            token_id=position.token_id,
+            strategy_id=position.strategy_id,
+            side="sell",
+            size_usd=size_usd,
+            status="approved",
+            mode="live",
+        )
+        self.session.add(proposal)
+        await self.session.flush()
+        assessment = await self.store.record_assessment(
+            proposal_id=proposal.id,
+            token_id=position.token_id,
+            position_id=position.id,
+            order_id=None,
+            phase="during",
+            decision="approve",
+            reasons={"reasons": ["stop_or_trailing_exit_authorized"]},
+            limits_snapshot={},
+            sized_usd=size_usd,
+        )
+        authorization = await self.store.issue_authorization(
+            proposal_id=proposal.id,
+            assessment_id=assessment.id,
+            idempotency_key=f"rme.exit.auth:{proposal.id}",
+        )
+        position.status = "closing"
+        await self.publisher.publish(
+            "rme.exit.authorized",
+            {
+                "position_id": str(position.id),
+                "proposal_id": str(proposal.id),
+                "authorization_id": str(authorization.id),
+            },
+            idempotency_key=f"rme.exit.authorized:{position.id}",
+            correlation_id=correlation_id,
+        )
 
     async def _update_trailing(
         self,
@@ -429,7 +505,7 @@ class RmeEngine:
         entry: Decimal,
         limits: RiskLimits,
         correlation_id: uuid.UUID,
-    ) -> None:
+    ) -> bool:
         latest = await self.store.latest_trailing(position.id)
         activated = latest is not None and latest.event_type in {"activated", "updated"}
         if not activated and trailing_activated(
@@ -450,9 +526,9 @@ class RmeEngine:
                 idempotency_key=f"rme.trailing.activated:{position.id}",
                 correlation_id=correlation_id,
             )
-            return
+            return False
         if not activated or latest is None:
-            return
+            return False
         high_water = latest.high_water_mark_usd or price
         if price > high_water:
             await self.store.record_trailing(
@@ -480,6 +556,8 @@ class RmeEngine:
                 idempotency_key=f"rme.trailing.triggered:{position.id}:{price}",
                 correlation_id=correlation_id,
             )
+            return True
+        return False
 
     async def _monitor_orders(
         self,

@@ -73,3 +73,9 @@ test("HRE backtesting and paper trading refuse live PnL labeling", () => {
   assert.match(navSource, /Simulated results are never live realized profit/);
   assert.match(navSource, /Paper and shadow PnL are never shown as live realized profit/);
 });
+
+test("MLE positions and history refuse paper fills as live trades", () => {
+  assert.match(navSource, /Paper positions are labeled paper and are not live fills/);
+  assert.match(navSource, /Paper fills stay on the paper ledger/);
+  assert.match(navSource, /Paper balances are labeled paper/);
+});

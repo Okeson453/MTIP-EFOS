@@ -13,10 +13,12 @@ from mtip.core.errors import SigningIsolationError
 from mtip.core.time import utcnow
 from mtip.db.models.infra import SigningKeyRef
 from mtip.db.models.risk import SigningAttempt
+from mtip.mle.adapters.evm import is_preparatory_evm_payload
 from mtip.rme.persist import RmeStore
 from mtip.security.signing import FORBIDDEN_SECRET_MARKERS
+from mtip.signer.keccak import keccak256
 from mtip.signer.keystore import EnvKeyStore
-from mtip.signer.primitives import sign_evm_message, sign_solana
+from mtip.signer.primitives import sign_evm_raw, sign_solana
 from mtip.signer.simulation import RpcSimulator, Simulator
 from mtip.signer.validate import SignIntent, validate_pre_sign
 
@@ -40,6 +42,7 @@ class SignerEngine:
         keys = self.keystore.readiness()
         enabled = self.settings.signer_enabled
         ready = enabled and keys.ready
+        public = self.keystore.public_status() if ready else {}
         return {
             "enabled": enabled,
             "ready": ready,
@@ -50,6 +53,8 @@ class SignerEngine:
                 "isolated signer is disabled" if not enabled else "no live signer key is configured"
             ),
             "keys": keys.as_dict(),
+            "solana_public_key": public.get("solana_public_key"),
+            "evm_public_key": public.get("evm_public_key"),
             "broadcasts_mainnet": False,
         }
 
@@ -81,6 +86,7 @@ class SignerEngine:
         simulation = await self.simulator.simulate(
             chain_slug=intent.chain_slug,
             unsigned_payload=intent.unsigned_payload,
+            simulation_payload=_optional_str(payload.get("simulation_payload")),
         )
         validation = validate_pre_sign(
             intent=intent,
@@ -123,7 +129,7 @@ class SignerEngine:
             await self.session.commit()
             return _attempt_payload(attempt, duplicate=False)
 
-        if authorization is not None:
+        if authorization is not None and not is_preparatory_evm_payload(intent.unsigned_payload):
             authorization.status = "consumed"
             authorization.consumed_at = utcnow()
         attempt = await self.store.record_signing_attempt(
@@ -145,9 +151,9 @@ class SignerEngine:
         family = "solana" if intent.chain_slug == "solana" else "evm"
         if family == "solana":
             secret = self.keystore.load_solana()
-            return sign_solana(message, secret).hex()
+            return sign_solana(_solana_message(intent, message), secret).hex()
         secret = self.keystore.load_evm()
-        return sign_evm_message(message, secret).hex()
+        return sign_evm_raw(keccak256(message), secret).hex()
 
     async def _nonce_seen(self, nonce: str) -> bool:
         if not nonce:
@@ -169,6 +175,26 @@ def _optional_str(value: object) -> str | None:
         return None
     text = str(value)
     return text or None
+
+
+def _solana_message(intent: SignIntent, fallback: bytes) -> bytes:
+    payload = intent.unsigned_payload
+    if not payload:
+        return fallback
+    try:
+        import base64
+
+        from mtip.mle.solana_tx import decode_transaction, message_bytes
+
+        raw = decode_transaction(payload)
+        return message_bytes(raw)
+    except Exception:  # noqa: BLE001
+        try:
+            import base64
+
+            return base64.b64decode(payload, validate=True)
+        except Exception:  # noqa: BLE001
+            return fallback
 
 
 def _message_bytes(intent: SignIntent) -> bytes:

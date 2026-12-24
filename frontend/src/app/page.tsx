@@ -10,6 +10,7 @@ import {
   fetchMseStatus,
   fetchReady,
   fetchHreStatus,
+  fetchMleStatus,
   fetchRmeStatus,
   fetchSubsystems,
   fetchSystemStatus,
@@ -34,9 +35,10 @@ export default async function OverviewPage() {
   let mae: Awaited<ReturnType<typeof fetchMaeStatus>> | null = null;
   let rme: Awaited<ReturnType<typeof fetchRmeStatus>> | null = null;
   let hre: Awaited<ReturnType<typeof fetchHreStatus>> | null = null;
+  let mle: Awaited<ReturnType<typeof fetchMleStatus>> | null = null;
 
   try {
-    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae, rme, hre] =
+    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae, rme, hre, mle] =
       await Promise.all([
         fetchSystemStatus(),
         fetchReady(),
@@ -50,6 +52,7 @@ export default async function OverviewPage() {
         fetchMaeStatus(),
         fetchRmeStatus(),
         fetchHreStatus(),
+        fetchMleStatus(),
       ]);
   } catch (error) {
     statusError = error instanceof Error ? error.message : "Unable to reach the API";
@@ -139,6 +142,13 @@ export default async function OverviewPage() {
               <p className="mt-1 font-mono text-xs text-terminal-muted">
                 backtests {hre?.counts.backtests ?? "—"} · paper {hre?.paper.result_label ?? "paper"} ·
                 heartbeat {hre?.heartbeat_ok ? "fresh" : "stale"}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">MLE execution</p>
+              <p className="mt-2 text-lg">{mle?.broadcast_allowed ? "live allowed" : "broadcast blocked"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                mode {mle?.mode ?? "paper"} · heartbeat {mle?.heartbeat_ok ? "fresh" : "stale"}
               </p>
             </div>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">

@@ -34,6 +34,11 @@ import {
   fetchHreReplays,
   fetchHreShadow,
   fetchHreStatus,
+  fetchMleOrders,
+  fetchMlePositions,
+  fetchMleQuote,
+  fetchMleReceipts,
+  fetchMleStatus,
   fetchPairs,
   fetchPortfolio,
   fetchPublicConfig,
@@ -76,6 +81,75 @@ export default async function SectionPage({ params }: Props) {
   );
 }
 
+function PositionTable({
+  rows,
+}: {
+  rows: {
+    id: string;
+    symbol: string | null;
+    quantity: string | null;
+    avg_entry_price_usd: string | null;
+    status: string;
+    result_label: string;
+  }[];
+}) {
+  return (
+    <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+      <table className="terminal-table w-full text-left text-sm">
+        <thead className="font-mono text-xs uppercase text-terminal-muted">
+          <tr>
+            <th className="px-4 py-3">Token</th>
+            <th>Quantity</th>
+            <th>Entry</th>
+            <th>Status</th>
+            <th>Label</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id} className="border-t border-terminal-line">
+              <td className="px-4 py-2">{row.symbol ?? "—"}</td>
+              <td className="font-mono">{row.quantity ?? "unavailable"}</td>
+              <td className="font-mono">{row.avg_entry_price_usd ?? "unavailable"}</td>
+              <td>{row.status}</td>
+              <td>{row.result_label}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BalanceTable({
+  rows,
+}: {
+  rows: { asset_symbol: string; balance: string | null; result_label: string }[];
+}) {
+  return (
+    <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+      <table className="terminal-table w-full text-left text-sm">
+        <thead className="font-mono text-xs uppercase text-terminal-muted">
+          <tr>
+            <th className="px-4 py-3">Asset</th>
+            <th>Balance</th>
+            <th>Label</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.asset_symbol}-${row.result_label}`} className="border-t border-terminal-line">
+              <td className="px-4 py-2">{row.asset_symbol}</td>
+              <td className="font-mono">{row.balance ?? "unavailable"}</td>
+              <td>{row.result_label}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function backtestSample(row: {
   kind: string;
   metrics: Record<string, unknown> | null;
@@ -108,6 +182,17 @@ function formatMetric(value: string | null | undefined): string {
     return "unavailable";
   }
   return value;
+}
+
+function formatQuoteImpact(value: string | undefined): string {
+  if (value === undefined || value === "") {
+    return "unavailable";
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    return value;
+  }
+  return parsed.toFixed(6);
 }
 
 function WalletTable({ wallets, showRank = false }: { wallets: HtisWallet[]; showRank?: boolean }) {
@@ -685,10 +770,11 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "trading") {
-      const [status, proposals, rme] = await Promise.all([
+      const [status, proposals, rme, mle] = await Promise.all([
         fetchMaeStatus(),
         fetchMaeProposals(),
         fetchRmeStatus(),
+        fetchMleStatus(),
       ]);
       return (
         <div className="space-y-4">
@@ -712,6 +798,24 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
           </div>
           <p className="text-sm text-terminal-muted">{status.note}</p>
           <p className="text-sm text-terminal-muted">{rme.note}</p>
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">MLE heartbeat</p>
+              <p className="mt-2 text-lg">{mle.heartbeat_ok ? "fresh" : "stale"}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Live broadcast</p>
+              <p className="mt-2 text-lg">{mle.broadcast_allowed ? "allowed" : "blocked"}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Live orders</p>
+              <p className="mt-2 text-lg">{mle.counts.live_orders ?? 0}</p>
+            </div>
+          </div>
+          <p className="text-sm text-terminal-muted">{mle.note}</p>
+          {mle.gate_reasons.length > 0 ? (
+            <p className="font-mono text-xs text-terminal-muted">{mle.gate_reasons.join(" · ")}</p>
+          ) : null}
           <RiskControls mode={rme.mode} />
           {proposals.proposals.length === 0 ? (
             <EmptyState
@@ -1232,13 +1336,141 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
       );
     }
 
-    if (slug === "portfolio") {
-      const data = await fetchPortfolio();
+    if (slug === "positions") {
+      const data = await fetchMlePositions();
       return (
-        <EmptyState
-          title="Portfolio"
-          detail={`${data.empty_reason} Recorded positions: ${data.positions}.`}
-        />
+        <div className="space-y-4">
+          {data.live.length === 0 ? (
+            <EmptyState title="Live positions" detail={data.empty_reason || emptyReason} />
+          ) : (
+            <PositionTable rows={data.live} />
+          )}
+          <div>
+            <h3 className="text-sm font-semibold">Paper positions</h3>
+            <p className="mt-1 text-sm text-terminal-muted">
+              Paper positions are labeled paper and are never live fills.
+            </p>
+          </div>
+          {data.paper.length === 0 ? (
+            <EmptyState title="Paper positions" detail="No paper positions are open." />
+          ) : (
+            <PositionTable rows={data.paper} />
+          )}
+        </div>
+      );
+    }
+
+    if (slug === "history") {
+      const [orders, receipts] = await Promise.all([fetchMleOrders(), fetchMleReceipts()]);
+      return (
+        <div className="space-y-4">
+          {orders.orders.length === 0 ? (
+            <EmptyState title="Trade history" detail={orders.empty_reason || emptyReason} />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Token</th>
+                    <th>Chain</th>
+                    <th>Side</th>
+                    <th>Status</th>
+                    <th>Label</th>
+                    <th>Tx</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.orders.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2">{row.symbol ?? "—"}</td>
+                      <td>{row.chain}</td>
+                      <td>{row.side}</td>
+                      <td>{row.status}</td>
+                      <td>{row.result_label}</td>
+                      <td className="font-mono text-xs">{row.tx_hash ?? "unavailable"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {receipts.receipts.length === 0 ? (
+            <EmptyState
+              title="Receipts"
+              detail={receipts.empty_reason || "No transaction receipts are recorded."}
+            />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Signature</th>
+                    <th>Status</th>
+                    <th>Label</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {receipts.receipts.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2 font-mono text-xs">{row.tx_hash}</td>
+                      <td>{row.confirmation_status}</td>
+                      <td>{row.result_label}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (slug === "portfolio") {
+      const [data, quote, mle] = await Promise.all([
+        fetchPortfolio(),
+        fetchMleQuote(),
+        fetchMleStatus(),
+      ]);
+      return (
+        <div className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Live PnL</p>
+              <p className="mt-2 text-lg">{data.pnl_available ? "available" : "unavailable"}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Live positions</p>
+              <p className="mt-2 text-lg">{data.live_positions ?? 0}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Broadcast</p>
+              <p className="mt-2 text-lg">{mle.broadcast_allowed ? "allowed" : "blocked"}</p>
+            </div>
+          </div>
+          <p className="text-sm text-terminal-muted">{data.empty_reason}</p>
+          <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+            <p className="font-mono text-xs text-terminal-muted">Jupiter quote preview</p>
+            <p className="mt-2 text-sm">
+              {quote.available
+                ? `${quote.venue ?? "jupiter"} SOL to USDC out ${quote.out_amount ?? "unavailable"} · impact ${formatQuoteImpact(quote.price_impact_pct)}`
+                : quote.reason || "quote unavailable"}
+            </p>
+            <p className="mt-1 font-mono text-xs text-terminal-muted">
+              {quote.result_label} · live fill {quote.live_fill ? "yes" : "no"}
+            </p>
+          </div>
+          {(data.live_balances ?? []).length === 0 ? (
+            <EmptyState
+              title="Live balances"
+              detail="No live chain balances are recorded. Missing balances are never invented."
+            />
+          ) : (
+            <BalanceTable rows={data.live_balances ?? []} />
+          )}
+          {(data.paper_balances ?? []).length > 0 ? (
+            <BalanceTable rows={data.paper_balances ?? []} />
+          ) : null}
+        </div>
       );
     }
   } catch (error) {

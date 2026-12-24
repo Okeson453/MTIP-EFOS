@@ -2,7 +2,18 @@
 
 Institutional-grade, multi-chain cryptocurrency intelligence and autonomous trading platform.
 
-This repository currently contains **Phase 9: HRE historical replay, backtesting, paper trading, and shadow portfolios**. Later phases add execution, analytics, and live deployment. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, exposure, PnL, signed transactions, historical prices, backtest results, paper fills, or shadow PnL.
+This repository currently contains **Phase 10: MLE multi-chain liquidity and execution**. Later phases add analytics and live deployment. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, exposure, PnL, signed transactions, historical prices, backtest results, paper fills, shadow PnL, or on-chain fills.
+
+## What Phase 10 delivers
+
+- Solana execution adapter with Jupiter quotes, venue probes, simulation, priority fees, and blockhash freshness
+- Independent EVM adapters for Ethereum, BNB Chain, Base, Arbitrum, Polygon, Avalanche, and Optimism
+- Sui, Aptos, TON, and Tron adapters that report readiness without fabricating unsupported swaps
+- Live broadcasting blocked unless Mode 2, `MTIP_LIVE_TRADING_ENABLED`, owner activation, and a ready isolated signer are all present
+- Orders, receipts, execution attempts, and EVM nonces persisted with idempotent processing
+- Terminal Open Positions, Trade History, Portfolio Management, and Autonomous Trading wired to live MLE data
+
+Paper, simulated, and blocked attempts are labeled and never shown as live on-chain fills. Missing quotes, balances, and PnL stay unavailable.
 
 ## What Phase 9 delivers
 
@@ -22,9 +33,9 @@ Phase 1–8 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Red
 ## Repository layout
 
 ```
-backend/                 FastAPI service, ingestion/MCIE/HTIS/WIE/MSE/MAE/RME/HRE/signer workers, Alembic migrations, tests
+backend/                 FastAPI service, ingestion/MCIE/HTIS/WIE/MSE/MAE/RME/HRE/MLE/signer workers, Alembic migrations, tests
 frontend/                Next.js App Router trading terminal
-docs/architecture.md     System layout, env vars, Phase 9 readiness
+docs/architecture.md     System layout, env vars, Phase 10 readiness
 docs/specs/              Master build prompt and Grok integration spec
 docker-compose.yml       Local infrastructure and services
 .env.example             Validated environment template
@@ -63,6 +74,7 @@ Services:
 | MAE        | `/api/v1/mae/status`         |
 | RME        | `/api/v1/rme/status`         |
 | HRE        | `/api/v1/hre/status`         |
+| MLE        | `/api/v1/mle/status`         |
 
 The backend container applies Alembic migrations on startup. The ingestion worker writes live provider data. The MCIE worker assesses ingested Solana tokens. The HTIS worker reconstructs wallets. The WIE worker builds clusters and relationship graphs from stored chain evidence. The MSE worker scores strategies. The MAE worker runs the six-agent handoff. The RME worker enforces deterministic risk checks. The HRE worker replays persisted history, runs paper trading, and updates the shadow portfolio. The signer worker holds keys only when configured and never broadcasts mainnet transactions in this phase.
 
@@ -143,7 +155,7 @@ Integration tests expect TimescaleDB, Redis, and Redpanda on localhost. Live pro
 
 ## Phase 10 readiness
 
-Phase 10 implements multi-chain liquidity and execution. HRE continues to refuse fabricated historical prices, synthetic candles, and unlabeled simulated PnL.
+Phase 10 implements multi-chain liquidity and execution. Live broadcast stays blocked in paper mode. Phase 11 should add deterministic trading analytics. MLE continues to refuse fabricated fills, unlabeled paper executions, and live PnL that has not been reconciled.
 
 ## Specifications
 

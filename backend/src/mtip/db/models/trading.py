@@ -128,6 +128,7 @@ class Order(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             name="status",
         ),
         CheckConstraint("mode IN ('paper', 'live')", name="mode"),
+        CheckConstraint("result_label IN ('paper', 'live')", name="result_label"),
     )
 
     proposal_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -149,6 +150,14 @@ class Order(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     requested_qty: Mapped[Decimal] = mapped_column(Numeric(78, 18), nullable=False)
     filled_qty: Mapped[Decimal] = mapped_column(Numeric(78, 18), nullable=False, default=0)
     tx_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    venue: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    slippage_bps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    priority_fee_native: Mapped[Decimal | None] = mapped_column(Numeric(38, 18), nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    result_label: Mapped[str] = mapped_column(String(16), nullable=False, default="live")
+    route: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Position(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -210,6 +219,7 @@ class TransactionReceipt(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "confirmation_status IN ('pending', 'confirmed', 'failed', 'dropped')",
             name="confirmation_status",
         ),
+        CheckConstraint("result_label IN ('paper', 'live')", name="result_label"),
     )
 
     order_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -224,3 +234,4 @@ class TransactionReceipt(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     fee_native: Mapped[Decimal | None] = mapped_column(Numeric(38, 18), nullable=True)
     slot_or_block: Mapped[int | None] = mapped_column(Integer, nullable=True)
     raw: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    result_label: Mapped[str] = mapped_column(String(16), nullable=False, default="live")
