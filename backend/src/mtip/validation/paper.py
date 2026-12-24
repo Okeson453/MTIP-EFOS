@@ -27,6 +27,7 @@ from mtip.hre.paper import (
     cap_paper_exit_size,
     evaluate_paper_risk_exits,
     realized_paper_pnl,
+    reconcile_paper_account,
 )
 from mtip.hre.persist import HreStore
 from mtip.hre.series import parse_time, priced_bars
@@ -104,12 +105,7 @@ async def run_paper_validation(
     config.paper_capital_usd = capital_usd
     await session.flush()
     limits = await rme.load_limits(settings)
-    await store.upsert_paper_account(
-        cash_usd=capital_usd,
-        equity_usd=capital_usd,
-        realized_pnl_usd=None,
-        capital_source="owner_configured_paper_capital",
-    )
+    await reconcile_paper_account(store, capital_usd)
 
     fill_token = await _token_with_fillable_bars(store, settings)
     if fill_token is None:
@@ -162,15 +158,8 @@ async def run_paper_validation(
     if not trailing.get("triggered"):
         raise RuntimeError(str(trailing.get("reason") or "paper trailing stop did not trigger"))
 
+    await reconcile_paper_account(store, capital_usd)
     realized = await realized_paper_pnl(store)
-    account = await store.paper_account()
-    if account is not None:
-        await store.upsert_paper_account(
-            cash_usd=account.cash_usd,
-            equity_usd=account.equity_usd,
-            realized_pnl_usd=realized,
-            capital_source="owner_configured_paper_capital",
-        )
     publisher = IngestionPublisher(get_event_bus(), redis, producer="phase14-validation")
     tae = await TaeEngine(settings, session, publisher, redis).run_cycle()
     live_after = await snapshot_live_book(session)
@@ -559,7 +548,7 @@ async def _fillable_signal(
 async def _latest_filled_buy_at(store: HreStore, token_id: uuid.UUID) -> datetime | None:
     stamps = [
         trade.executed_at
-        for trade in await store.paper_trades(limit=500)
+        for trade in await store.filled_paper_trades()
         if trade.token_id == token_id and trade.side == "buy" and trade.status == "filled"
     ]
     return max(stamps) if stamps else None

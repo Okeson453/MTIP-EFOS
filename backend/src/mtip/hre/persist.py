@@ -229,6 +229,17 @@ class HreStore:
             ).all()
         )
 
+    async def filled_paper_trades(self) -> list[PaperTrade]:
+        return list(
+            (
+                await self.session.scalars(
+                    select(PaperTrade)
+                    .where(PaperTrade.status == "filled")
+                    .order_by(PaperTrade.executed_at.asc(), PaperTrade.id.asc())
+                )
+            ).all()
+        )
+
     async def pending_paper_trades(self) -> list[PaperTrade]:
         return list(
             (

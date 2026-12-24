@@ -556,6 +556,7 @@ class TaeEngine:
         tokens = await self.store.tokens_by_id([row.token_id for row in trades])
         fills = [
             {
+                "id": row.id,
                 "token_id": row.token_id,
                 "side": row.side,
                 "quantity": row.quantity,

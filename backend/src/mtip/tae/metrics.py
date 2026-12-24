@@ -159,7 +159,14 @@ def match_fifo(fills: list[dict[str, Any]]) -> tuple[list[ClosedLot], int]:
     inventory: dict[UUID, list[dict[str, Any]]] = {}
     closed: list[ClosedLot] = []
     skipped = 0
-    ordered = sorted(fills, key=lambda item: item["executed_at"])
+    ordered = sorted(
+        fills,
+        key=lambda item: (
+            item["executed_at"],
+            0 if item.get("side") == "buy" else 1,
+            str(item.get("id") or ""),
+        ),
+    )
     for fill in ordered:
         token_id = fill["token_id"]
         quantity = fill.get("quantity")
@@ -196,11 +203,11 @@ def match_fifo(fills: list[dict[str, Any]]) -> tuple[list[ClosedLot], int]:
         while remaining > 0 and lots:
             lot = lots[0]
             take = min(remaining, lot["quantity"])
-            fee_share = Decimal("0")
+            buy_fee_share = Decimal("0")
             if lot["quantity"] > 0:
-                fee_share = (lot["fees_usd"] * take / lot["quantity"]) + (
-                    sell_fees * take / qty if qty > 0 else Decimal("0")
-                )
+                buy_fee_share = lot["fees_usd"] * take / lot["quantity"]
+            sell_fee_share = sell_fees * take / qty if qty > 0 else Decimal("0")
+            fee_share = buy_fee_share + sell_fee_share
             closed.append(
                 ClosedLot(
                     token_id=token_id,
@@ -220,6 +227,7 @@ def match_fifo(fills: list[dict[str, Any]]) -> tuple[list[ClosedLot], int]:
                 )
             )
             lot["quantity"] -= take
+            lot["fees_usd"] -= buy_fee_share
             remaining -= take
             if lot["quantity"] <= 0:
                 lots.pop(0)

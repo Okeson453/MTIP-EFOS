@@ -66,6 +66,46 @@ def test_fifo_realized_pnl_subtracts_verified_fees() -> None:
     assert realized["value"] == "0.80000000"
 
 
+def test_fifo_partial_sell_keeps_remaining_buy_fees() -> None:
+    token_id = uuid4()
+    start = datetime(2026, 12, 24, 12, 0, tzinfo=UTC)
+    lots, skipped = match_fifo(
+        [
+            {
+                "id": "buy-1",
+                "token_id": token_id,
+                "side": "buy",
+                "quantity": Decimal("10"),
+                "price_usd": Decimal("1.00"),
+                "fees_usd": Decimal("0.10"),
+                "executed_at": start,
+            },
+            {
+                "id": "sell-1",
+                "token_id": token_id,
+                "side": "sell",
+                "quantity": Decimal("4"),
+                "price_usd": Decimal("1.00"),
+                "fees_usd": Decimal("0.04"),
+                "executed_at": start,
+            },
+            {
+                "id": "sell-2",
+                "token_id": token_id,
+                "side": "sell",
+                "quantity": Decimal("6"),
+                "price_usd": Decimal("1.00"),
+                "fees_usd": Decimal("0.06"),
+                "executed_at": start + timedelta(minutes=1),
+            },
+        ]
+    )
+    assert skipped == 0
+    assert len(lots) == 2
+    assert sum((lot.fees_usd for lot in lots), Decimal("0")) == Decimal("0.20000000")
+    assert sum((lot.pnl_usd for lot in lots), Decimal("0")) == Decimal("-0.20000000")
+
+
 def test_empty_sample_stays_insufficient() -> None:
     realized = window_pnl([], since=None)
     assert realized["available"] is False

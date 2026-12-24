@@ -117,7 +117,7 @@ class TaeStore:
             await self.session.scalars(
                 select(PaperTrade)
                 .where(PaperTrade.result_label == "paper")
-                .order_by(PaperTrade.executed_at.asc())
+                .order_by(PaperTrade.executed_at.asc(), PaperTrade.id.asc())
             )
         ).all()
         return list(rows)

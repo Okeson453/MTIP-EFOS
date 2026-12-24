@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -40,6 +40,7 @@ from mtip.rme.checks import (
 from mtip.rme.exposure import measure_exposure
 from mtip.rme.persist import RmeStore
 from mtip.rme.types import MODES, Mode, PreTradeContext, RiskLimits
+from mtip.tae.metrics import match_fifo
 
 
 async def run_paper_cycle(
@@ -77,6 +78,12 @@ async def run_paper_cycle(
     account = await store.paper_account()
     if account is not None and account.cash_usd is not None:
         cash = account.cash_usd
+    if capital is not None:
+        reconstructed = await reconstruct_paper_cash(store, capital)
+        if reconstructed is not None:
+            cash = reconstructed
+            if account is not None:
+                account.cash_usd = cash
     opened = 0
     closed = 0
     blocked_reason = None
@@ -108,10 +115,15 @@ async def run_paper_cycle(
             token_limit=token_limit,
         )
         closed += strategy_closed
+    await sync_paper_positions_from_ledger(store)
+    if capital is not None:
+        reconstructed = await reconstruct_paper_cash(store, capital)
+        if reconstructed is not None:
+            cash = reconstructed
     positions = await store.open_paper_positions()
     equity, equity_ok = await _mark_equity(store, cash, positions)
     realized = await realized_paper_pnl(store)
-    filled_trades = [row for row in await store.paper_trades(limit=500) if row.status == "filled"]
+    filled_trades = await store.filled_paper_trades()
     if capital is None and not filled_trades:
         realized = None
     await store.upsert_paper_account(
@@ -519,8 +531,7 @@ async def apply_paper_fill(store: HreStore, trade: PaperTrade) -> None:
             trade.quantity = sold
             notional = sold * fill_price
         remaining = held - sold
-        remaining_value = remaining * fill_price
-        if remaining <= Decimal("0.000000000000000001") or remaining_value < Decimal("0.01"):
+        if remaining <= Decimal("0.000000000000000001"):
             existing.quantity = Decimal("0")
             existing.status = "closed"
             existing.closed_at = trade.executed_at
@@ -555,31 +566,144 @@ def _fmt(value: Decimal | None) -> str | None:
     return format(value, "f")
 
 
-async def realized_paper_pnl(store: HreStore) -> Decimal | None:
-    trades = [row for row in await store.paper_trades(limit=500) if row.status == "filled"]
+def paper_fill_payload(trade: PaperTrade) -> dict[str, Any] | None:
+    if trade.simulated_fill_price_usd is None or trade.fees_usd is None:
+        return None
+    return {
+        "id": getattr(trade, "id", None),
+        "token_id": trade.token_id,
+        "side": trade.side,
+        "quantity": trade.quantity,
+        "price_usd": trade.simulated_fill_price_usd,
+        "fees_usd": trade.fees_usd,
+        "executed_at": trade.executed_at,
+        "strategy_id": trade.strategy_id,
+    }
+
+
+def reconstruct_paper_cash_from_trades(
+    capital: Decimal, trades: list[PaperTrade]
+) -> Decimal | None:
+    cash = Decimal(capital)
+    for trade in trades:
+        if trade.status != "filled":
+            continue
+        if trade.simulated_fill_price_usd is None or trade.fees_usd is None:
+            return None
+        notional = Decimal(trade.quantity) * Decimal(trade.simulated_fill_price_usd)
+        fees = Decimal(trade.fees_usd)
+        if trade.side == "buy":
+            cash -= notional + fees
+        else:
+            cash += notional - fees
+    return cash.quantize(Decimal("0.00000001"))
+
+
+def realized_paper_pnl_from_trades(trades: list[PaperTrade]) -> Decimal | None:
     if not trades:
         return Decimal("0")
-    inventory: dict[uuid.UUID, list[tuple[Decimal, Decimal]]] = {}
-    realized = Decimal("0")
-    for trade in sorted(trades, key=lambda item: item.executed_at):
-        if trade.simulated_fill_price_usd is None:
+    fills: list[dict[str, Any]] = []
+    for trade in trades:
+        payload = paper_fill_payload(trade)
+        if payload is None:
             return None
-        price = Decimal(trade.simulated_fill_price_usd)
+        fills.append(payload)
+    lots, skipped = match_fifo(fills)
+    if skipped:
+        return None
+    return sum((lot.pnl_usd for lot in lots), Decimal("0")).quantize(Decimal("0.00000001"))
+
+
+def leftover_paper_inventory(
+    trades: list[PaperTrade],
+) -> dict[uuid.UUID, tuple[Decimal, Decimal, datetime]] | None:
+    inventory: dict[uuid.UUID, list[tuple[Decimal, Decimal, datetime]]] = {}
+    ordered = sorted(
+        trades,
+        key=lambda item: (
+            item.executed_at,
+            0 if item.side == "buy" else 1,
+            str(getattr(item, "id", "")),
+        ),
+    )
+    for trade in ordered:
+        if trade.simulated_fill_price_usd is None or trade.fees_usd is None:
+            return None
         qty = Decimal(trade.quantity)
+        price = Decimal(trade.simulated_fill_price_usd)
         lots = inventory.setdefault(trade.token_id, [])
         if trade.side == "buy":
-            lots.append((qty, price))
+            lots.append((qty, price, trade.executed_at))
             continue
         remaining = qty
         while remaining > 0 and lots:
-            lot_qty, lot_price = lots[0]
+            lot_qty, lot_price, opened_at = lots[0]
             matched = min(remaining, lot_qty)
-            realized += matched * (price - lot_price)
             remaining -= matched
-            if matched == lot_qty:
+            remaining_lot = lot_qty - matched
+            if remaining_lot <= 0:
                 lots.pop(0)
             else:
-                lots[0] = (lot_qty - matched, lot_price)
+                lots[0] = (remaining_lot, lot_price, opened_at)
         if remaining > 0:
             return None
-    return realized.quantize(Decimal("0.00000001"))
+    leftover: dict[uuid.UUID, tuple[Decimal, Decimal, datetime]] = {}
+    for token_id, lots in inventory.items():
+        qty = sum((lot[0] for lot in lots), Decimal("0"))
+        if qty <= Decimal("0.000000000000000001"):
+            continue
+        cost = sum((lot[0] * lot[1] for lot in lots), Decimal("0"))
+        leftover[token_id] = (qty, cost / qty, lots[0][2])
+    return leftover
+
+
+async def reconstruct_paper_cash(store: HreStore, capital: Decimal) -> Decimal | None:
+    return reconstruct_paper_cash_from_trades(capital, await store.filled_paper_trades())
+
+
+async def realized_paper_pnl(store: HreStore) -> Decimal | None:
+    return realized_paper_pnl_from_trades(await store.filled_paper_trades())
+
+
+async def reconcile_paper_account(store: HreStore, capital: Decimal) -> None:
+    await sync_paper_positions_from_ledger(store)
+    cash = await reconstruct_paper_cash(store, capital)
+    realized = await realized_paper_pnl(store)
+    positions = await store.open_paper_positions()
+    equity, equity_ok = await _mark_equity(store, cash, positions)
+    await store.upsert_paper_account(
+        cash_usd=cash,
+        equity_usd=equity if equity_ok else None,
+        realized_pnl_usd=realized,
+        capital_source="owner_configured_paper_capital",
+    )
+
+
+async def sync_paper_positions_from_ledger(store: HreStore) -> None:
+    leftover = leftover_paper_inventory(await store.filled_paper_trades())
+    if leftover is None:
+        return
+    open_positions = {row.token_id: row for row in await store.open_paper_positions()}
+    for token_id, (quantity, avg_entry, opened_at) in leftover.items():
+        existing = open_positions.pop(token_id, None)
+        if existing is None:
+            store.session.add(
+                Position(
+                    token_id=token_id,
+                    mode="paper",
+                    status="open",
+                    quantity=quantity,
+                    avg_entry_price_usd=avg_entry,
+                    opened_at=opened_at,
+                )
+            )
+            continue
+        existing.quantity = quantity
+        existing.avg_entry_price_usd = avg_entry
+        existing.status = "open"
+        existing.closed_at = None
+    for stale in open_positions.values():
+        stale.quantity = Decimal("0")
+        stale.status = "closed"
+        stale.closed_at = utcnow()
+    await store.session.flush()

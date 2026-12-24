@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from uuid import UUID
+from typing import Any
 
+from mtip.core.time import utcnow
 from mtip.db.models.research import PaperTrade
 from mtip.db.models.trading import PortfolioBalance, Position
 from mtip.rme.persist import RmeStore
 from mtip.rme.types import RiskLimits
+from mtip.tae.metrics import match_fifo
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,8 +159,9 @@ async def _daily_loss(
     store: RmeStore, *, capital: Decimal | None, mode: str
 ) -> tuple[Decimal | None, str]:
     closed = await store.closed_positions_today()
-    trades = await store.paper_trades_today() if mode == "paper" else []
-    if not closed and not trades:
+    trades = await store.filled_paper_trades() if mode == "paper" else []
+    today_trades = await store.paper_trades_today() if mode == "paper" else []
+    if not closed and not today_trades:
         return Decimal("0"), "empty_ledger"
     if capital is None or capital <= 0:
         return None, "capital_unavailable"
@@ -174,33 +177,30 @@ async def _daily_loss(
 def _realized_from_paper_trades(trades: list[PaperTrade]) -> Decimal | None:
     if not trades:
         return Decimal("0")
-    inventory: dict[UUID, list[tuple[Decimal, Decimal]]] = {}
-    realized = Decimal("0")
-    for trade in sorted(trades, key=lambda item: item.executed_at):
-        if trade.simulated_fill_price_usd is None:
+    fills: list[dict[str, Any]] = []
+    for trade in trades:
+        if trade.simulated_fill_price_usd is None or trade.fees_usd is None:
             return None
-        price = Decimal(trade.simulated_fill_price_usd)
-        qty = Decimal(trade.quantity)
-        lots = inventory.setdefault(trade.token_id, [])
-        if trade.side == "buy":
-            lots.append((qty, price))
-            continue
-        remaining = qty
-        while remaining > 0 and lots:
-            lot_qty, lot_price = lots[0]
-            matched = min(remaining, lot_qty)
-            realized += matched * (price - lot_price)
-            remaining -= matched
-            leftover = lot_qty - matched
-            if leftover <= 0:
-                lots.pop(0)
-            else:
-                lots[0] = (leftover, lot_price)
-        if remaining > 0:
-            return None
-        if trade.fees_usd is not None:
-            realized -= Decimal(trade.fees_usd)
-    return realized
+        fills.append(
+            {
+                "id": trade.id,
+                "token_id": trade.token_id,
+                "side": trade.side,
+                "quantity": trade.quantity,
+                "price_usd": trade.simulated_fill_price_usd,
+                "fees_usd": trade.fees_usd,
+                "executed_at": trade.executed_at,
+                "strategy_id": trade.strategy_id,
+            }
+        )
+    lots, skipped = match_fifo(fills)
+    if skipped:
+        return None
+    start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    closed_today = [lot for lot in lots if lot.closed_at >= start]
+    if not closed_today:
+        return Decimal("0")
+    return sum((lot.pnl_usd for lot in closed_today), Decimal("0"))
 
 
 async def _drawdown(

@@ -192,6 +192,16 @@ class RmeStore:
         ).all()
         return list(rows)
 
+    async def filled_paper_trades(self) -> list[PaperTrade]:
+        rows = (
+            await self.session.scalars(
+                select(PaperTrade)
+                .where(PaperTrade.status == "filled")
+                .order_by(PaperTrade.executed_at.asc(), PaperTrade.id.asc())
+            )
+        ).all()
+        return list(rows)
+
     async def closed_positions_today(self) -> list[Position]:
         start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
         rows = (
