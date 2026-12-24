@@ -2,7 +2,18 @@
 
 Institutional-grade, multi-chain cryptocurrency intelligence and autonomous trading platform.
 
-This repository currently contains **Phase 11: TAE trading analytics**. Later phases add alerts and live deployment. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, exposure, PnL, signed transactions, historical prices, backtest results, paper fills, shadow PnL, or on-chain fills.
+This repository currently contains **Phase 12: AAL alerts, audit, and monitoring**. Later phases complete dashboard integration and live deployment. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, exposure, PnL, signed transactions, historical prices, backtest results, paper fills, shadow PnL, on-chain fills, or Telegram delivery receipts.
+
+## What Phase 12 delivers
+
+- Critical security, trading, agent, risk, and transaction alerts with deduplication, severity, acknowledgement, and resolution
+- Real-time dashboard notifications and WebSocket snapshots with reconnect backoff
+- Telegram delivery gated on `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; missing credentials stay `unconfigured`
+- Daily performance and weekly strategy reports from fail-closed TAE books
+- SHA-256 hash-chained audit verification and worker heartbeat aggregation
+- AAL worker, Alembic `0012`, `/api/v1/aal` APIs, and terminal Alerts, Audit, System Health, and Overview indicators
+
+Missing Telegram credentials never produce a sent receipt. Reports keep live, paper, shadow, and simulated books separate and never invent PnL.
 
 ## What Phase 11 delivers
 
@@ -39,14 +50,14 @@ Paper, simulated, and blocked attempts are labeled and never shown as live on-ch
 
 Simulated, paper, and shadow figures are labeled explicitly and are never presented as actual realized live profit. Missing historical coverage is reported; synthetic candles are never shown as real market data.
 
-Phase 1–10 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, multi-chain adapters, MCIE fail-closed screening, HTIS reconstruction, WIE graphs, MSE strategies, MAE orchestration, RME risk controls, isolated signing, MLE execution, and the trading terminal.
+Phase 1–11 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, multi-chain adapters, MCIE fail-closed screening, HTIS reconstruction, WIE graphs, MSE strategies, MAE orchestration, RME risk controls, isolated signing, MLE execution, TAE analytics, and the trading terminal.
 
 ## Repository layout
 
 ```
-backend/                 FastAPI service, ingestion/MCIE/HTIS/WIE/MSE/MAE/RME/HRE/MLE/TAE/signer workers, Alembic migrations, tests
+backend/                 FastAPI service, ingestion/MCIE/HTIS/WIE/MSE/MAE/RME/HRE/MLE/TAE/AAL/signer workers, Alembic migrations, tests
 frontend/                Next.js App Router trading terminal
-docs/architecture.md     System layout, env vars, Phase 11 readiness
+docs/architecture.md     System layout, env vars, Phase 12 readiness
 docs/specs/              Master build prompt and Grok integration spec
 docker-compose.yml       Local infrastructure and services
 .env.example             Validated environment template
@@ -167,9 +178,9 @@ docker compose config
 
 Integration tests expect TimescaleDB, Redis, and Redpanda on localhost. Live provider tests run only when `MTIP_LIVE_PROVIDER_TESTS=1`.
 
-## Phase 11 readiness
+## Phase 12 readiness
 
-Phase 11 implements fail-closed trading analytics. Live portfolio value and live realized PnL stay unavailable until live capital and verified fills exist. Paper, shadow, and simulated books stay labeled and are never blended into live profit. Phase 12 should add alerts and notifications.
+Phase 12 implements alerts, audit verification, scheduled reports, and monitoring. Telegram stays unconfigured until bot credentials are set. Daily and weekly reports reuse fail-closed TAE books and never fabricate PnL. Phase 13 should complete dashboard integration.
 
 ## Specifications
 

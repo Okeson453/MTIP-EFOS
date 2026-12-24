@@ -1,10 +1,14 @@
 import { notFound } from "next/navigation";
+import { AlertsCenter } from "@/components/AlertsCenter";
 import { AuditLog } from "@/components/AuditLog";
 import { EmptyState } from "@/components/EmptyState";
+import { SystemHealth } from "@/components/SystemHealth";
 import { RelationshipGraph } from "@/components/RelationshipGraph";
 import { HreControls } from "@/components/HreControls";
 import { RiskControls } from "@/components/RiskControls";
 import {
+  fetchAalHealth,
+  fetchAalStatus,
   fetchAdapterHealth,
   fetchChains,
   fetchCheckpoints,
@@ -914,8 +918,18 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
       );
     }
 
+    if (slug === "alerts") {
+      const status = await fetchAalStatus();
+      return <AlertsCenter initial={status} />;
+    }
+
     if (slug === "audit") {
       return <AuditLog emptyReason={emptyReason} />;
+    }
+
+    if (slug === "monitoring") {
+      const [health, status] = await Promise.all([fetchAalHealth(), fetchAalStatus()]);
+      return <SystemHealth health={health} status={status} />;
     }
 
     if (slug === "settings") {

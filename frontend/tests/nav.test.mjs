@@ -4,7 +4,7 @@ import test from "node:test";
 
 const navSource = readFileSync(new URL("../src/lib/nav.ts", import.meta.url), "utf8");
 
-test("terminal exposes all 22 navigation sections", () => {
+test("terminal exposes all 23 navigation sections", () => {
   const labels = [
     "Overview Dashboard",
     "Live Token Scanner",
@@ -27,12 +27,13 @@ test("terminal exposes all 22 navigation sections", () => {
     "Agent Monitoring",
     "Alerts Center",
     "Audit Logs",
+    "System Health",
     "System Configuration",
   ];
   for (const label of labels) {
     assert.match(navSource, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
-  assert.equal(labels.length, 22);
+  assert.equal(labels.length, 23);
 });
 
 test("navigation source contains no fabricated market figures", () => {
@@ -84,4 +85,9 @@ test("MLE positions and history refuse paper fills as live trades", () => {
 test("TAE analytics refuse blended or fabricated PnL", () => {
   assert.match(navSource, /Paper, shadow, and simulated PnL are never live profit/);
   assert.match(navSource, /unavailable, unconfigured, or insufficient_sample/);
+});
+
+test("AAL alerts refuse fabricated Telegram receipts", () => {
+  assert.match(navSource, /Telegram stays unconfigured until bot credentials are set/);
+  assert.match(navSource, /SHA-256 audit trail with chain verification/);
 });

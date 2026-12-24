@@ -170,16 +170,25 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "alerts",
     label: "Alerts Center",
     phase: 12,
-    summary: "Dashboard, WebSocket, and Telegram notifications.",
-    emptyReason: "No notifications have been recorded.",
+    summary: "Dashboard, WebSocket, and Telegram notifications with acknowledgement workflow.",
+    emptyReason:
+      "No alerts have been recorded yet. Telegram stays unconfigured until bot credentials are set.",
   },
   {
     href: "/audit",
     id: "audit",
     label: "Audit Logs",
     phase: 1,
-    summary: "Tamper-evident audit trail of authentication and system events.",
+    summary: "Tamper-evident SHA-256 audit trail with chain verification.",
     emptyReason: "Audit events appear as the platform records real activity.",
+  },
+  {
+    href: "/monitoring",
+    id: "monitoring",
+    label: "System Health",
+    phase: 12,
+    summary: "Worker heartbeat freshness, outage detection, and AAL monitoring.",
+    emptyReason: "Heartbeat status appears after workers publish Redis health keys.",
   },
   {
     href: "/settings",

@@ -14,6 +14,15 @@ type AuditEventRow = {
   prev_hash: string;
 };
 
+type ChainVerification = {
+  ok: boolean;
+  checked: number;
+  event_count: number;
+  head_hash: string;
+  break_reason: string | null;
+  break_event_id: string | null;
+};
+
 function apiBase(): string {
   return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 }
@@ -23,6 +32,7 @@ export function AuditLog({ emptyReason }: { emptyReason: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [events, setEvents] = useState<AuditEventRow[] | null>(null);
+  const [verification, setVerification] = useState<ChainVerification | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -39,20 +49,30 @@ export function AuditLog({ emptyReason }: { emptyReason: string }) {
         throw new Error("Authentication failed. Audit logs require an authorized session.");
       }
       const token = (await login.json()) as { access_token: string };
+      const headers = {
+        Accept: "application/json",
+        Authorization: `Bearer ${token.access_token}`,
+      };
       const response = await fetch(`${apiBase()}/api/v1/audit/events?limit=50`, {
         cache: "no-store",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${token.access_token}`,
-        },
+        headers,
       });
       if (!response.ok) {
         throw new Error(`Audit log request failed with ${response.status}`);
       }
       const payload = (await response.json()) as { events: AuditEventRow[] };
       setEvents(payload.events);
+      const verify = await fetch(`${apiBase()}/api/v1/aal/audit/verify`, {
+        cache: "no-store",
+        headers,
+      });
+      if (!verify.ok) {
+        throw new Error(`Audit chain verification failed with ${verify.status}`);
+      }
+      setVerification((await verify.json()) as ChainVerification);
     } catch (caught) {
       setEvents(null);
+      setVerification(null);
       setError(caught instanceof Error ? caught.message : "Unable to load the audit trail");
     } finally {
       setLoading(false);
@@ -93,6 +113,19 @@ export function AuditLog({ emptyReason }: { emptyReason: string }) {
         </button>
       </form>
       {error ? <EmptyState title="Audit log locked" detail={error} /> : null}
+      {verification ? (
+        <section className="rounded border border-terminal-line bg-terminal-panel p-4">
+          <p className="font-mono text-xs uppercase text-terminal-muted">Tamper-evident chain</p>
+          <p className="mt-2 text-lg">{verification.ok ? "intact" : "broken"}</p>
+          <p className="mt-1 font-mono text-xs text-terminal-muted">
+            checked {verification.checked} / {verification.event_count}
+            {verification.break_reason ? ` · ${verification.break_reason}` : ""}
+          </p>
+          <p className="mt-1 font-mono text-xs text-terminal-muted">
+            head {verification.head_hash.slice(0, 16)}
+          </p>
+        </section>
+      ) : null}
       {events && events.length === 0 ? <EmptyState title="Audit log" detail={emptyReason} /> : null}
       {events && events.length > 0 ? (
         <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
@@ -121,7 +154,7 @@ export function AuditLog({ emptyReason }: { emptyReason: string }) {
       {!events && !error ? (
         <EmptyState
           title="Audit log"
-          detail="Sign in with an owner, operator, or viewer account to read the tamper-evident audit trail."
+          detail="Sign in with an owner, operator, or viewer account to read the tamper-evident audit trail and verify the SHA-256 chain."
         />
       ) : null}
     </div>

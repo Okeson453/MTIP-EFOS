@@ -1084,6 +1084,103 @@ export async function fetchHrePaper(): Promise<{
   return getJson("/api/v1/hre/paper");
 }
 
+export type AalAlert = {
+  id: string;
+  channel: string;
+  category: string;
+  severity: string;
+  title: string;
+  body: string;
+  status: string;
+  source: string;
+  result_label: string | null;
+  dedupe_key: string | null;
+  delivered_at: string | null;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
+  acknowledged_by: string | null;
+  created_at: string;
+};
+
+export type AalEvent = {
+  id: string;
+  occurred_at: string;
+  category: string;
+  severity: string;
+  source: string;
+  title: string;
+  body: string;
+  alert_id: string | null;
+  result_label: string | null;
+};
+
+export type AalReport = {
+  id: string;
+  kind: string;
+  period_start: string;
+  period_end: string;
+  sample_state: string;
+  generated_at: string;
+  payload: Record<string, unknown>;
+};
+
+export type AalHealth = {
+  status: string;
+  stale_workers: string[];
+  portfolio_unmanaged_risk: boolean;
+  workers: { name: string; status: string; required: boolean }[];
+  note: string;
+  aal_heartbeat_ok?: boolean;
+};
+
+export type AalStatus = {
+  phase: number;
+  heartbeat_ok: boolean;
+  counts: {
+    total: number;
+    open: number;
+    critical: number;
+    warning: number;
+    unacknowledged: number;
+  };
+  health: AalHealth;
+  telegram: {
+    configured: boolean;
+    status: string;
+    sent: boolean;
+    reason: string | null;
+  };
+  alerts: AalAlert[];
+  events: AalEvent[];
+  reports: AalReport[];
+  telegram_attempts: {
+    id: string;
+    status: string;
+    sent: boolean;
+    error: string | null;
+    provider_message_id: string | null;
+    attempted_at: string;
+  }[];
+  note: string;
+  empty_reason: string | null;
+};
+
+export async function fetchAalStatus(): Promise<AalStatus> {
+  return getJson<AalStatus>("/api/v1/aal/status");
+}
+
+export async function fetchAalHealth(): Promise<AalHealth> {
+  return getJson<AalHealth>("/api/v1/aal/health");
+}
+
+export async function fetchAalReports(): Promise<{
+  reports: AalReport[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/aal/reports");
+}
+
 export async function fetchHreShadow(): Promise<{
   result_label: string;
   live_realized_pnl: boolean;

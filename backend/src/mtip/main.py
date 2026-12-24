@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from mtip import __version__
 from mtip.api.middleware import CorrelationIdMiddleware, MetricsMiddleware, RateLimitMiddleware
 from mtip.api.routes import (
+    aal,
     auth,
     chains,
     health,
@@ -67,7 +68,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="MTIP API",
         version=__version__,
-        description="Meme Trader Intelligence Platform — Phase 11 TAE API",
+        description="Meme Trader Intelligence Platform — Phase 12 AAL API",
         lifespan=lifespan,
     )
     app.add_middleware(
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
     app.include_router(hre.router)
     app.include_router(mle.router)
     app.include_router(tae.router)
+    app.include_router(aal.router)
     app.include_router(auth.router)
     return app
 

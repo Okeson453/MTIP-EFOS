@@ -1,8 +1,8 @@
-# MTIP architecture — Phase 11
+# MTIP architecture — Phase 12
 
 ## Purpose
 
-Phase 11 adds the Trading Analytics Engine on top of Phase 2 ingestion, Phase 3 MCIE, Phase 4 HTIS, Phase 5 WIE, Phase 6 MSE, Phase 7 MAE, Phase 8 RME, Phase 9 HRE, and Phase 10 MLE. Empty, `unavailable`, `unverified`, `incomplete`, `blocked`, `not_ready`, `degraded_no_xai_key`, or `fallback_suspended` fields mean the source did not return a verified value. Missing prices, fills, security checks, opportunity scores, strategy performance, agent decisions, exposure, PnL, signatures, historical candles, backtest results, paper fills, shadow PnL, quotes, and on-chain receipts are never fabricated.
+Phase 12 adds the Alerts, Audit & Logging Layer on top of Phase 2 ingestion, Phase 3 MCIE, Phase 4 HTIS, Phase 5 WIE, Phase 6 MSE, Phase 7 MAE, Phase 8 RME, Phase 9 HRE, Phase 10 MLE, and Phase 11 TAE. Empty, `unavailable`, `unverified`, `incomplete`, `blocked`, `not_ready`, `degraded_no_xai_key`, `fallback_suspended`, or `unconfigured` fields mean the source did not return a verified value. Missing prices, fills, security checks, opportunity scores, strategy performance, agent decisions, exposure, PnL, signatures, historical candles, backtest results, paper fills, shadow PnL, quotes, on-chain receipts, and Telegram delivery receipts are never fabricated.
 
 ## Runtime topology
 
@@ -23,11 +23,11 @@ Phase 11 adds the Trading Analytics Engine on top of Phase 2 ingestion, Phase 3 
            └──────────┘ └───▲───┘ └────▲─────┘
                             │          │
      ┌──────────────────────┼──────────┼──────────────────────────────────────────────┐
-     │ Ingestion │ MCIE │ HTIS │ WIE │ MSE │ MAE │ RME │ HRE │ MLE │ TAE worker │ Isolated signer │
+     │ Ingestion │ MCIE │ HTIS │ WIE │ MSE │ MAE │ RME │ HRE │ MLE │ TAE │ AAL worker │ Isolated signer │
      └───────────┴──────┴─────┴─────┴─────┴─────┴─────┴────────────┴──────────────────┘
 ```
 
-Docker Compose starts TimescaleDB, Redis, Redpanda, the API, the ingestion worker, the MCIE worker, the HTIS worker, the WIE worker, the MSE worker, the MAE worker, the RME worker, the HRE worker, the MLE worker, the TAE worker, the isolated signer, and the terminal.
+Docker Compose starts TimescaleDB, Redis, Redpanda, the API, the ingestion worker, the MCIE worker, the HTIS worker, the WIE worker, the MSE worker, the MAE worker, the RME worker, the HRE worker, the MLE worker, the TAE worker, the AAL worker, the isolated signer, and the terminal.
 
 ## Historical replay and anti-bias
 
@@ -45,15 +45,15 @@ Mode 1 paper trading uses real ingested market data, RME deterministic checks, a
 
 PostgreSQL 16 with TimescaleDB stores the canonical ledger and reference data.
 
-Section 5 entities remain unchanged. Phase 2 supporting tables: `ingestion_checkpoints`, `adapter_health_snapshots`. Phase 3 tables: `mcie_screening_config`, `token_intelligence_reports`, `discovery_signals`. Phase 4 extends `wallets` and `wallet_performance` and adds `wallet_watchlists`, `wallet_watchlist_members`, and `htis_reconstruction_jobs`. Phase 5 extends `wallets`, `wallet_clusters`, and `wallet_cluster_members` and adds `wallet_funding_paths` and `wallet_token_links`. Phase 6 extends `trading_strategies` and `token_intelligence_reports` and adds `market_regime_snapshots` and `opportunity_score_history`. Phase 7 extends `agent_executions` and `agent_decisions` and adds `agent_heartbeats` and `grok_intelligence_cache`. Phase 8 extends `risk_assessments` and adds `operational_mode_state`, `risk_config`, `risk_authorizations`, and `signing_attempts`. Phase 9 extends `historical_backtests` and `paper_trades` and adds `replay_runs`, `paper_accounts`, `shadow_portfolios`, and `shadow_trades`. Phase 10 extends `orders` and `transaction_receipts` and adds `execution_attempts`, `execution_chain_status`, and `chain_nonces`. Phase 11 adds `tae_snapshots`, `tae_rollups`, and `tae_attribution`.
+Section 5 entities remain unchanged. Phase 2 supporting tables: `ingestion_checkpoints`, `adapter_health_snapshots`. Phase 3 tables: `mcie_screening_config`, `token_intelligence_reports`, `discovery_signals`. Phase 4 extends `wallets` and `wallet_performance` and adds `wallet_watchlists`, `wallet_watchlist_members`, and `htis_reconstruction_jobs`. Phase 5 extends `wallets`, `wallet_clusters`, and `wallet_cluster_members` and adds `wallet_funding_paths` and `wallet_token_links`. Phase 6 extends `trading_strategies` and `token_intelligence_reports` and adds `market_regime_snapshots` and `opportunity_score_history`. Phase 7 extends `agent_executions` and `agent_decisions` and adds `agent_heartbeats` and `grok_intelligence_cache`. Phase 8 extends `risk_assessments` and adds `operational_mode_state`, `risk_config`, `risk_authorizations`, and `signing_attempts`. Phase 9 extends `historical_backtests` and `paper_trades` and adds `replay_runs`, `paper_accounts`, `shadow_portfolios`, and `shadow_trades`. Phase 10 extends `orders` and `transaction_receipts` and adds `execution_attempts`, `execution_chain_status`, and `chain_nonces`. Phase 11 adds `tae_snapshots`, `tae_rollups`, and `tae_attribution`. Phase 12 extends `notifications` and adds `aal_events`, `aal_delivery_attempts`, and `aal_reports`.
 
 ## Event contract
 
-Every message is an `EventEnvelope`. HRE publishes `hre.replay.completed`, `hre.backtest.completed`, `hre.walkforward.completed`, `hre.montecarlo.completed`, `hre.regime.reported`, `hre.paper.trade`, `hre.shadow.updated`, and `hre.cycle.completed` to `mtip.hre`. MLE publishes `mle.readiness.updated`, `mle.order.submitted`, `mle.order.confirmed`, `mle.position.exit_evaluated`, and `mle.cycle.completed` to `mtip.mle`. TAE publishes `tae.snapshot.updated` to `mtip.tae`.
+Every message is an `EventEnvelope`. HRE publishes `hre.replay.completed`, `hre.backtest.completed`, `hre.walkforward.completed`, `hre.montecarlo.completed`, `hre.regime.reported`, `hre.paper.trade`, `hre.shadow.updated`, and `hre.cycle.completed` to `mtip.hre`. MLE publishes `mle.readiness.updated`, `mle.order.submitted`, `mle.order.confirmed`, `mle.position.exit_evaluated`, and `mle.cycle.completed` to `mtip.mle`. TAE publishes `tae.snapshot.updated` to `mtip.tae`. AAL publishes `aal.cycle.completed` to `mtip.aal`.
 
 ## Frontend
 
-Overview, MCIE sections, HTIS sections, Wallet Intelligence, Wallet Relationship Graph, Live Token Scanner, Strategy Management, Autonomous Trading, Open Positions, Trade History, Portfolio Management, Performance Analytics, Agent Monitoring, Risk Management, Historical Backtesting, and Paper Trading read live APIs. Backtest launches and execution requests require operator authentication. Placeholder exposure, PnL, signatures, simulated profit, and paper fills are never shown as live results.
+Overview, MCIE sections, HTIS sections, Wallet Intelligence, Wallet Relationship Graph, Live Token Scanner, Strategy Management, Autonomous Trading, Open Positions, Trade History, Portfolio Management, Performance Analytics, Agent Monitoring, Risk Management, Historical Backtesting, Paper Trading, Alerts Center, Audit Logs, and System Health read live APIs. Backtest launches, execution requests, alert acknowledgement, and audit reads require authentication. Placeholder exposure, PnL, signatures, simulated profit, paper fills, and Telegram receipts are never shown as live results.
 
 ## Execution gates
 
@@ -63,6 +63,10 @@ Default mode remains paper trading. Live broadcasting stays blocked unless the o
 
 TAE computes portfolio value, capital, PnL windows, win rate, profit factor, drawdown, duration, costs, slippage, and attribution from persisted orders, receipts, positions, paper trades, shadow trades, backtests, and MAE decisions. Live, paper, shadow, and simulated books stay separate. Missing capital, fills, prices, fees, or sample size stay `unavailable`, `unconfigured`, or `insufficient_sample`.
 
-## Phase 12 readiness
+## Alerts, audit, and monitoring
 
-Phase 12 should add alerts, notifications, and dashboard eventing. TAE continues to refuse blended books and fabricated PnL.
+AAL evaluates persisted MCIE, MAE, RME, MLE, signer, and heartbeat state into deduplicated alerts. Dashboard and WebSocket surfaces stream live status. Telegram sends only when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are present, and a sent receipt requires a provider message id. Daily performance and weekly strategy reports reuse TAE books. Audit reads stay RBAC-protected, and `verify_chain` walks the SHA-256 hash chain.
+
+## Phase 13 readiness
+
+Phase 13 should complete dashboard integration. AAL continues to refuse fabricated alerts, receipts, and PnL.

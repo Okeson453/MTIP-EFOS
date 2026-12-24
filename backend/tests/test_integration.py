@@ -13,6 +13,7 @@ from mtip.db.schema import (
     PHASE_9_TABLES,
     PHASE_10_TABLES,
     PHASE_11_TABLES,
+    PHASE_12_TABLES,
     SECTION_5_ENTITIES,
 )
 from mtip.main import create_app
@@ -63,6 +64,8 @@ async def test_migrations_created_entities_and_hypertables(require_stack: None) 
         assert missing_phase10 == []
         missing_phase11 = [name for name in PHASE_11_TABLES if name not in tables]
         assert missing_phase11 == []
+        missing_phase12 = [name for name in PHASE_12_TABLES if name not in tables]
+        assert missing_phase12 == []
         hypertables = {
             row[0]
             for row in (
@@ -123,7 +126,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 11
+            assert body["phase"] == 12
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -347,6 +350,21 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             assert agents.status_code == 200
             denied_tae = await client.post("/api/v1/tae/runs")
             assert denied_tae.status_code == 401
+            aal = await client.get("/api/v1/aal/status")
+            assert aal.status_code == 200
+            aal_body = aal.json()
+            assert aal_body["phase"] == 12
+            assert aal_body["telegram"]["status"] == "unconfigured"
+            assert aal_body["telegram"]["sent"] is False
+            aal_health = await client.get("/api/v1/aal/health")
+            assert aal_health.status_code == 200
+            assert "workers" in aal_health.json()
+            aal_reports = await client.get("/api/v1/aal/reports")
+            assert aal_reports.status_code == 200
+            denied_verify = await client.get("/api/v1/aal/audit/verify")
+            assert denied_verify.status_code == 401
+            denied_aal = await client.post("/api/v1/aal/runs")
+            assert denied_aal.status_code == 401
 
             settings = get_settings()
             login = await client.post(
@@ -414,6 +432,12 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             )
             assert audit.status_code == 200
             assert "events" in audit.json()
+            verify = await client.get(
+                "/api/v1/aal/audit/verify",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert verify.status_code == 200
+            assert verify.json()["ok"] is True
             for row in smart.json()["wallets"]:
                 performance = row.get("performance") or {}
                 classifications = row.get("classifications") or []

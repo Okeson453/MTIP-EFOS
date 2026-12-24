@@ -9,9 +9,12 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mtip.aal.audit import verify_audit_chain
+from mtip.aal.persist import AalStore
 from mtip.api.deps import Principal, db_session, require_principal
+from mtip.api.routes.aal import _alert_payload
 from mtip.api.routes.mle import mle_orders, mle_portfolio, mle_positions
-from mtip.db.models.audit import AuditEvent, Notification
+from mtip.db.models.audit import AuditEvent
 from mtip.db.models.chains import Chain
 from mtip.db.models.wallets import Transaction, Wallet, WalletPerformance
 from mtip.security.rbac import Permission
@@ -165,11 +168,22 @@ async def audit_events(
     }
 
 
+@router.get("/audit/verify")
+async def audit_verify(
+    session: AsyncSession = Depends(db_session),
+    principal: Principal = Depends(require_principal),
+) -> dict[str, Any]:
+    principal.require(Permission.AUDIT_READ)
+    return await verify_audit_chain(session)
+
+
 @router.get("/notifications")
 async def notifications(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
-    count = await session.scalar(select(func.count()).select_from(Notification))
+    store = AalStore(session)
+    rows = await store.list_alerts(limit=50)
+    counts = await store.alert_counts()
     return {
-        "notifications": [],
-        "count": int(count or 0),
-        "empty_reason": "Alert channels are implemented in Phase 12.",
+        "notifications": [_alert_payload(row) for row in rows],
+        "count": counts["total"],
+        "empty_reason": None if rows else "No notifications have been recorded yet.",
     }

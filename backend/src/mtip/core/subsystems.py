@@ -85,8 +85,8 @@ SUBSYSTEMS: tuple[Subsystem, ...] = (
         "AAL",
         "Alerts, Audit & Logging Layer",
         12,
-        "foundation",
-        "Audit trail foundations are present; notification channels land in Phase 12.",
+        "active",
+        "Alerts, Telegram, WebSocket delivery, scheduled reports, and tamper-evident audit.",
     ),
 )
 

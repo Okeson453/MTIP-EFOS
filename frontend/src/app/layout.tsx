@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { TerminalShell } from "@/components/TerminalShell";
-import { fetchHealth } from "@/lib/api";
+import { fetchAalStatus, fetchHealth } from "@/lib/api";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -19,12 +19,23 @@ async function healthLabel(): Promise<string> {
   }
 }
 
+async function alertCount(): Promise<number> {
+  try {
+    const status = await fetchAalStatus();
+    return status.counts.unacknowledged;
+  } catch {
+    return 0;
+  }
+}
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const label = await healthLabel();
+  const [label, alerts] = await Promise.all([healthLabel(), alertCount()]);
   return (
     <html lang="en">
       <body>
-        <TerminalShell healthLabel={label}>{children}</TerminalShell>
+        <TerminalShell healthLabel={label} alertCount={alerts}>
+          {children}
+        </TerminalShell>
       </body>
     </html>
   );

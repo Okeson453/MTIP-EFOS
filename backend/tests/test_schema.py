@@ -54,6 +54,12 @@ def test_solana_is_seeded_as_production_priority() -> None:
     assert "tae_snapshots" in Base.metadata.tables
     assert "tae_rollups" in Base.metadata.tables
     assert "tae_attribution" in Base.metadata.tables
+    assert "aal_events" in Base.metadata.tables
+    assert "aal_delivery_attempts" in Base.metadata.tables
+    assert "aal_reports" in Base.metadata.tables
+    notifications = Base.metadata.tables["notifications"]
+    assert "dedupe_key" in notifications.c
+    assert "category" in notifications.c
     orders = Base.metadata.tables["orders"]
     assert "result_label" in orders.c
     assert "venue" in orders.c

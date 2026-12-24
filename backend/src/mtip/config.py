@@ -22,6 +22,7 @@ _OPTIONAL_SECRET_FIELDS = (
     "goplus_api_key",
     "solscan_api_key",
     "bubblemaps_api_key",
+    "telegram_bot_token",
 )
 
 
@@ -91,6 +92,12 @@ class Settings(BaseSettings):
     tae_enabled: bool = True
     tae_interval_seconds: int = 45
     tae_heartbeat_ttl_seconds: int = 180
+    aal_enabled: bool = True
+    aal_interval_seconds: int = 20
+    aal_heartbeat_ttl_seconds: int = 180
+    aal_telegram_max_attempts: int = 5
+    telegram_bot_token: SecretStr | None = None
+    telegram_chat_id: str | None = None
 
     screen_top10_holder_max_pct: Decimal = Decimal("0.25")
     screen_min_volume_60m_usd: Decimal = Decimal("40000")
@@ -214,6 +221,7 @@ class Settings(BaseSettings):
         "quicknode_ethereum_url",
         "bubblemaps_base_url",
         "xai_fallback_model",
+        "telegram_chat_id",
         mode="before",
     )
     @classmethod
@@ -275,6 +283,27 @@ class Settings(BaseSettings):
             raise ValueError("live trading cannot be enabled without the isolated signer")
         return self
 
+    @model_validator(mode="before")
+    @classmethod
+    def telegram_env_aliases(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        import os
+
+        if not data.get("telegram_bot_token"):
+            alias = os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get(
+                "MTIP_TELEGRAM_BOT_TOKEN"
+            )
+            if alias:
+                data["telegram_bot_token"] = alias
+        if not data.get("telegram_chat_id"):
+            alias_chat = os.environ.get("TELEGRAM_CHAT_ID") or os.environ.get(
+                "MTIP_TELEGRAM_CHAT_ID"
+            )
+            if alias_chat:
+                data["telegram_chat_id"] = alias_chat
+        return data
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
@@ -286,6 +315,11 @@ class Settings(BaseSettings):
     @property
     def grok_configured(self) -> bool:
         return bool(self.xai_api_key and self.xai_api_key.get_secret_value())
+
+    @property
+    def telegram_configured(self) -> bool:
+        token = self.telegram_bot_token.get_secret_value() if self.telegram_bot_token else ""
+        return bool(token and self.telegram_chat_id)
 
     def split_urls(self, value: str) -> list[str]:
         return [item.strip() for item in value.split(",") if item.strip()]

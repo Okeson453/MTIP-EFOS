@@ -46,7 +46,7 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         "environment": settings.environment,
         "trading_mode": trading_mode,
         "live_trading_enabled": settings.live_trading_enabled,
-        "phase": 11,
+        "phase": 12,
         "checks": checks,
         "counts": {
             "chains": int(chain_count or 0),
@@ -62,6 +62,7 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         },
         "agent_handoff": list(AGENT_HANDOFF),
         "notes": [
+            "Phase 12 delivers alerts, tamper-evident audit verification, and monitoring.",
             "Phase 11 computes fail-closed live, paper, shadow, and simulated analytics.",
             "Phase 10 routes and simulates multi-chain execution while live broadcast stays gated.",
             "Phase 9 replays persisted history, backtests strategies, and runs paper trading.",
@@ -126,4 +127,8 @@ async def public_config() -> dict[str, Any]:
         "paper_capital_usd": (
             str(settings.paper_capital_usd) if settings.paper_capital_usd is not None else None
         ),
+        "telegram": {
+            "configured": settings.telegram_configured,
+            "status": "configured" if settings.telegram_configured else "unconfigured",
+        },
     }

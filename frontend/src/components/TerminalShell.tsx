@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { AlertBadge } from "@/components/AlertBadge";
 import { NAV_SECTIONS } from "@/lib/nav";
 
 type Props = {
   children: React.ReactNode;
   healthLabel: string;
+  alertCount?: number;
 };
 
-export function TerminalShell({ children, healthLabel }: Props) {
+export function TerminalShell({ children, healthLabel, alertCount = 0 }: Props) {
   const pathname = usePathname();
 
   return (
@@ -46,11 +48,14 @@ export function TerminalShell({ children, healthLabel }: Props) {
         <header className="flex items-center justify-between border-b border-terminal-line px-4 py-3 md:px-6">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.24em] text-terminal-muted">
-              Phase 11 · TAE trading analytics
+              Phase 12 · AAL alerts, audit, and monitoring
             </p>
             <p className="text-sm text-terminal-text">Institutional trading terminal</p>
           </div>
-          <p className="font-mono text-xs text-terminal-muted">{healthLabel}</p>
+          <div className="text-right">
+            <p className="font-mono text-xs text-terminal-muted">{healthLabel}</p>
+            <AlertBadge initial={alertCount} />
+          </div>
         </header>
         <div className="border-b border-terminal-line px-4 py-2 md:hidden">
           <label className="sr-only" htmlFor="mobile-nav">

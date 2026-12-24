@@ -6,6 +6,7 @@ from mtip.db.models.agents import (
     AgentHeartbeat,
     GrokIntelligenceCache,
 )
+from mtip.db.models.alerts import AalDeliveryAttempt, AalEvent, AalReport
 from mtip.db.models.analytics import TaeAttribution, TaeRollup, TaeSnapshot
 from mtip.db.models.audit import AuditEvent, Notification
 from mtip.db.models.chains import Chain
@@ -124,4 +125,7 @@ __all__ = [
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",
+    "AalDeliveryAttempt",
+    "AalEvent",
+    "AalReport",
 ]

@@ -10,7 +10,9 @@ export function StatusPill({ label, status }: Props) {
     normalized === "ok" ||
     normalized === "ready" ||
     normalized === "reliable" ||
-    normalized === "running"
+    normalized === "running" ||
+    normalized === "fresh" ||
+    normalized === "intact"
       ? "text-terminal-up border-terminal-up/40"
       : normalized === "not_configured" ||
           normalized === "disabled" ||

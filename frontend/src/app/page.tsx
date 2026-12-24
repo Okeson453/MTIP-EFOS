@@ -9,6 +9,7 @@ import {
   fetchMaeStatus,
   fetchMseStatus,
   fetchReady,
+  fetchAalStatus,
   fetchHreStatus,
   fetchMleStatus,
   fetchRmeStatus,
@@ -39,9 +40,10 @@ export default async function OverviewPage() {
   let hre: Awaited<ReturnType<typeof fetchHreStatus>> | null = null;
   let mle: Awaited<ReturnType<typeof fetchMleStatus>> | null = null;
   let tae: Awaited<ReturnType<typeof fetchTaeStatus>> | null = null;
+  let aal: Awaited<ReturnType<typeof fetchAalStatus>> | null = null;
 
   try {
-    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae, rme, hre, mle, tae] =
+    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae, rme, hre, mle, tae, aal] =
       await Promise.all([
         fetchSystemStatus(),
         fetchReady(),
@@ -57,6 +59,7 @@ export default async function OverviewPage() {
         fetchHreStatus(),
         fetchMleStatus(),
         fetchTaeStatus(),
+        fetchAalStatus(),
       ]);
   } catch (error) {
     statusError = error instanceof Error ? error.message : "Unable to reach the API";
@@ -70,7 +73,7 @@ export default async function OverviewPage() {
         <p className="mt-2 max-w-3xl text-sm text-terminal-muted">
           Live backend health, adapter integrity, MCIE screening, HTIS reconstruction, WIE
           relationship graphs, MSE opportunity scores, MAE agent status, deterministic RME
-          controls, HRE replay coverage, and TAE fail-closed analytics. Wallet profit is shown only
+          controls, HRE replay coverage, TAE fail-closed analytics, and AAL alerts. Wallet profit is shown only
           from realized reconstruction. Opportunity scores stay blocked when security or market-data
           integrity fails. Agent decisions, exposure, signed transactions, and simulated PnL are
           never fabricated or presented as live profit.
@@ -164,6 +167,14 @@ export default async function OverviewPage() {
                 live PnL {tae?.live_pnl_available ? "available" : "unavailable"} · paper book{" "}
                 {tae?.books.paper.capital_state ?? "unconfigured"} · heartbeat{" "}
                 {tae?.heartbeat_ok ? "fresh" : "stale"}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">AAL notifications</p>
+              <p className="mt-2 text-lg">{aal?.counts.unacknowledged ?? "—"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                critical {aal?.counts.critical ?? "—"} · Telegram {aal?.telegram.status ?? "unconfigured"} ·
+                health {aal?.health.status ?? "unknown"}
               </p>
             </div>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">
