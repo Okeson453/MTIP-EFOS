@@ -161,7 +161,8 @@ class HtisStore:
             consistency_score=_decimal(metrics.get("consistency_score")),
             unrealized_pnl_usd=_decimal(metrics.get("unrealized_pnl_usd")),
             profitable=bool(metrics.get("profitable"))
-            and not bool(metrics.get("includes_unrealized_only")),
+            and not bool(metrics.get("includes_unrealized_only"))
+            and bool(completeness.get("complete")),
             classifications=classifications,
             completeness=completeness,
             activity=activity,

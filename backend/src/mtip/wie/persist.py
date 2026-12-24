@@ -203,21 +203,18 @@ class WieStore:
             link_count += 1
 
         scored = 0
-        for address, reputation in reputations.items():
+        for address in sorted(set(reputations) | set(fingerprints)):
             wallet = wallets.get(address)
             if wallet is None:
                 continue
-            wallet.reputation_score = _decimal(reputation.get("score"))
-            wallet.reputation = reputation
+            reputation = reputations.get(address)
+            if reputation is not None:
+                wallet.reputation_score = _decimal(reputation.get("score"))
+                wallet.reputation = reputation
+                scored += 1
             fingerprint = fingerprints.get(address)
             if fingerprint is not None:
                 wallet.fingerprint = fingerprint
-            scored += 1
-        for address, fingerprint in fingerprints.items():
-            wallet = wallets.get(address)
-            if wallet is None:
-                continue
-            wallet.fingerprint = fingerprint
         await self.session.flush()
         return {
             "relationships": relationship_count,

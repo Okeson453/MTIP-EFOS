@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.chains.solana.adapter import WRAPPED_SOL, SolanaAdapter
@@ -15,7 +15,7 @@ from mtip.config import Settings
 from mtip.core.time import utcnow
 from mtip.db.models.htis import HtisReconstructionJob
 from mtip.db.models.market import Token, TokenLaunch, TokenPerformance
-from mtip.db.models.wallets import TokenHolder, Transaction, Wallet
+from mtip.db.models.wallets import TokenHolder, Transaction, Wallet, WalletPerformance
 from mtip.htis.classify import classify_wallet, is_profitable_label_allowed, matched_classifications
 from mtip.htis.lots import closed_trade_payload
 from mtip.htis.metrics import compute_metrics
@@ -65,6 +65,14 @@ class HtisEngine:
     async def run_cycle(self) -> dict[str, Any]:
         correlation_id = uuid.uuid4()
         discovered = await self._discover(correlation_id)
+        await self.session.execute(
+            update(WalletPerformance)
+            .where(
+                WalletPerformance.profitable.is_(True),
+                WalletPerformance.data_complete.is_(False),
+            )
+            .values(profitable=False)
+        )
         await self.session.commit()
         reconstructed = 0
         queued = await self._wallets_for_cycle()
@@ -78,6 +86,7 @@ class HtisEngine:
                 reconstructed += 1
             except Exception as exc:  # noqa: BLE001
                 await self.session.rollback()
+                self._reset_caches()
                 logger.error("htis_reconstruct_failed", wallet_id=str(wallet_id), error=str(exc))
         await self.ingest.save_checkpoint(
             worker_name="mtip-htis",
@@ -165,14 +174,16 @@ class HtisEngine:
                 .where(
                     or_(
                         Wallet.is_monitored.is_(True),
-                        Wallet.reconstruction_status.in_(("pending", "queued", "incomplete")),
+                        Wallet.reconstruction_status.in_(
+                            ("pending", "queued", "running", "incomplete")
+                        ),
                         Wallet.last_reconstructed_at.is_(None),
                         Wallet.last_reconstructed_at < stale_before,
                     )
                 )
                 .order_by(
-                    Wallet.is_monitored.desc(),
                     Wallet.last_reconstructed_at.asc().nulls_first(),
+                    Wallet.is_monitored.desc(),
                 )
                 .limit(limit)
             )
@@ -186,18 +197,20 @@ class HtisEngine:
 
     async def reconstruct_wallet(self, wallet: Wallet, correlation_id: uuid.UUID) -> dict[str, Any]:
         wallet.reconstruction_status = "running"
-        job = await self.session.scalar(
-            select(HtisReconstructionJob)
-            .where(
-                HtisReconstructionJob.wallet_id == wallet.id,
-                HtisReconstructionJob.status.in_(("queued", "running")),
+        jobs = (
+            await self.session.scalars(
+                select(HtisReconstructionJob)
+                .where(
+                    HtisReconstructionJob.wallet_id == wallet.id,
+                    HtisReconstructionJob.status.in_(("queued", "running")),
+                )
+                .order_by(HtisReconstructionJob.requested_at.asc())
             )
-            .order_by(HtisReconstructionJob.requested_at.asc())
-            .limit(1)
-        )
-        if job is not None:
-            job.status = "running"
-            job.started_at = utcnow()
+        ).all()
+        started_at = utcnow()
+        for queued_job in jobs:
+            queued_job.status = "running"
+            queued_job.started_at = started_at
         await self.session.flush()
 
         now = utcnow()
@@ -215,10 +228,11 @@ class HtisEngine:
             wallet.reconstruction_status = "incomplete"
             wallet.data_complete = False
             wallet.last_reconstructed_at = now
-            if job is not None:
-                job.status = "failed"
-                job.finished_at = utcnow()
-                job.detail = {"error": str(exc), "complete": False}
+            finished_at = utcnow()
+            for queued_job in jobs:
+                queued_job.status = "failed"
+                queued_job.finished_at = finished_at
+                queued_job.detail = {"error": str(exc), "complete": False}
             logger.warning("htis_signature_walk_failed", address=wallet.address, error=str(exc))
             return {"complete": False, "reason": "signature walk failed"}
 
@@ -344,7 +358,7 @@ class HtisEngine:
                 unrealized_pnl_usd=unrealized,
                 window_start=windows[window],
             )
-            if not is_profitable_label_allowed(metrics):
+            if not is_profitable_label_allowed(metrics, result.completeness):
                 metrics["profitable"] = False
             labels = classify_wallet(
                 metrics, activity=result.activity, completeness=result.completeness
@@ -373,14 +387,17 @@ class HtisEngine:
         wallet.reconstruction_status = "complete" if wallet.data_complete else "incomplete"
         wallet.last_reconstructed_at = as_of
         await self.store.upsert_trader(wallet, wallet.classification)
-        if job is not None:
-            job.status = "complete" if wallet.data_complete else "incomplete"
-            job.finished_at = utcnow()
-            job.detail = {
-                "complete": wallet.data_complete,
-                "classifications": latest_labels,
-                "completeness": result.completeness,
-            }
+        finished_at = utcnow()
+        job_status = "complete" if wallet.data_complete else "incomplete"
+        job_detail = {
+            "complete": wallet.data_complete,
+            "classifications": latest_labels,
+            "completeness": result.completeness,
+        }
+        for queued_job in jobs:
+            queued_job.status = job_status
+            queued_job.finished_at = finished_at
+            queued_job.detail = job_detail
         await self.publisher.publish(
             "htis.wallet.reconstructed",
             {
@@ -411,6 +428,13 @@ class HtisEngine:
             "classifications": latest_labels,
             "metrics": latest_metrics,
         }
+
+    def _reset_caches(self) -> None:
+        self._price_cache.clear()
+        self._token_cache.clear()
+        self._live_prices.clear()
+        self._launch_times.clear()
+        self._liquidity_cache.clear()
 
     async def _prime_tokens(self, observed: list[ObservedTransaction]) -> None:
         mints: set[str] = set(QUOTE_MINTS)

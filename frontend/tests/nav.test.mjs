@@ -45,7 +45,7 @@ test("scanner and launches stay wired to live ingestion copy", () => {
 });
 
 test("HTIS sections refuse fabricated wallet performance", () => {
-  assert.match(navSource, /Unrealized gains never qualify a wallet/);
+  assert.match(navSource, /Unrealized gains and incomplete history never qualify a wallet/);
   assert.match(navSource, /Unrealized gains are excluded/);
 });
 

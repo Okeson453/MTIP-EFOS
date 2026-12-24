@@ -33,7 +33,11 @@ def classify_wallet(
     priced = int(metrics.get("priced_trade_count") or 0)
     trades = int(metrics.get("trade_count") or 0)
     unrealized_only = bool(metrics.get("includes_unrealized_only"))
-    profitable = bool(metrics.get("profitable")) and not unrealized_only
+    profitable = (
+        bool(metrics.get("profitable"))
+        and not unrealized_only
+        and bool(completeness.get("complete"))
+    )
 
     def add(name: str, matched: bool, reason: str, evidence: dict[str, Any]) -> None:
         labels.append(
@@ -155,9 +159,14 @@ def matched_classifications(rows: list[dict[str, Any]]) -> list[str]:
     return [row["classification"] for row in rows if row.get("matched") is True]
 
 
-def is_profitable_label_allowed(metrics: dict[str, Any]) -> bool:
-    """A wallet is never profitable from unrealized gains alone."""
+def is_profitable_label_allowed(
+    metrics: dict[str, Any],
+    completeness: dict[str, Any] | None = None,
+) -> bool:
+    """A wallet is never profitable from unrealized gains or incomplete history."""
     if metrics.get("includes_unrealized_only"):
+        return False
+    if completeness is not None and not bool(completeness.get("complete")):
         return False
     realized = _dec(metrics.get("realized_pnl_usd"))
     priced = int(metrics.get("priced_trade_count") or 0)

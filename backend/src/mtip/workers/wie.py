@@ -44,17 +44,30 @@ async def run_worker() -> None:
     try:
         while not stop.is_set():
             factory = get_session_factory()
-            try:
-                async with factory() as session:
-                    engine = WieEngine(
-                        settings,
-                        session,
-                        IngestionPublisher(get_event_bus(), redis, producer="wie"),
-                    )
-                    await engine.run_cycle()
-                await asyncio.to_thread(HEARTBEAT_FILE.write_text, "ok", encoding="utf-8")
-            except Exception as exc:  # noqa: BLE001
-                logger.error("wie_cycle_failed", error=str(exc))
+            last_error: Exception | None = None
+            for attempt in range(3):
+                try:
+                    async with factory() as session:
+                        engine = WieEngine(
+                            settings,
+                            session,
+                            IngestionPublisher(get_event_bus(), redis, producer="wie"),
+                        )
+                        await engine.run_cycle()
+                    await asyncio.to_thread(HEARTBEAT_FILE.write_text, "ok", encoding="utf-8")
+                    last_error = None
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_error = exc
+                    message = str(exc).lower()
+                    retryable = "deadlock" in message or "uniqueviolation" in message
+                    if retryable and attempt < 2:
+                        logger.warning("wie_cycle_retry", attempt=attempt + 1, error=str(exc))
+                        await asyncio.sleep(0.4 * (attempt + 1))
+                        continue
+                    break
+            if last_error is not None:
+                logger.error("wie_cycle_failed", error=str(last_error))
             try:
                 await asyncio.wait_for(stop.wait(), timeout=settings.wie_interval_seconds)
             except TimeoutError:

@@ -87,23 +87,30 @@ async def list_clusters(
         raise HTTPException(
             status_code=400, detail="min_strength must be verified, probable, or weak"
         )
+    allowed = [strength for strength in STRENGTHS if meets_min_strength(strength, min_strength)]
     stmt = select(WalletCluster, Chain.slug).join(Chain, Chain.id == WalletCluster.chain_id)
+    stmt = stmt.where(WalletCluster.confidence.in_(allowed))
     if cluster_type:
         stmt = stmt.where(WalletCluster.cluster_type == cluster_type)
     rows = (
         await session.execute(stmt.order_by(WalletCluster.member_count.desc()).limit(limit))
     ).all()
-    clusters = []
-    for cluster, slug in rows:
-        if not meets_min_strength(cluster.confidence, min_strength):
-            continue
-        members = (
+    members_by_cluster: dict[Any, list[tuple[WalletClusterMember, Wallet]]] = {
+        cluster.id: [] for cluster, _slug in rows
+    }
+    if rows:
+        member_rows = (
             await session.execute(
                 select(WalletClusterMember, Wallet)
                 .join(Wallet, Wallet.id == WalletClusterMember.wallet_id)
-                .where(WalletClusterMember.cluster_id == cluster.id)
+                .where(WalletClusterMember.cluster_id.in_([cluster.id for cluster, _slug in rows]))
             )
         ).all()
+        for member, wallet in member_rows:
+            members_by_cluster.setdefault(member.cluster_id, []).append((member, wallet))
+    clusters = []
+    for cluster, slug in rows:
+        members = members_by_cluster.get(cluster.id, [])
         clusters.append(
             {
                 "id": str(cluster.id),
@@ -298,6 +305,7 @@ async def wallet_intelligence(
             select(WalletClusterMember, WalletCluster)
             .join(WalletCluster, WalletCluster.id == WalletClusterMember.cluster_id)
             .where(WalletClusterMember.wallet_id == wallet.id)
+            .limit(200)
         )
     ).all()
     links = (
@@ -305,6 +313,7 @@ async def wallet_intelligence(
             select(WalletTokenLink, Token)
             .join(Token, Token.id == WalletTokenLink.token_id)
             .where(WalletTokenLink.wallet_id == wallet.id)
+            .limit(200)
         )
     ).all()
     return {
@@ -334,7 +343,9 @@ async def wallet_intelligence(
 
 @router.get("/wallets/{address}/funding")
 async def wallet_funding(
-    address: str, session: AsyncSession = Depends(db_session)
+    address: str,
+    session: AsyncSession = Depends(db_session),
+    limit: int = Query(default=100, ge=1, le=300),
 ) -> dict[str, Any]:
     normalized = normalize_solana_address(address)
     if normalized is None:
@@ -352,6 +363,7 @@ async def wallet_funding(
                 WalletRelationship.target_wallet_id == wallet.id,
                 WalletRelationship.relationship_type.in_(("funded_by", "funded_by_hop")),
             )
+            .limit(limit)
         )
     ).all()
     outbound = (
@@ -362,6 +374,7 @@ async def wallet_funding(
                 WalletRelationship.source_wallet_id == wallet.id,
                 WalletRelationship.relationship_type.in_(("funded_by", "funded_by_hop")),
             )
+            .limit(limit)
         )
     ).all()
     paths = (
@@ -375,6 +388,7 @@ async def wallet_funding(
                     WalletFundingPath.target_wallet_id == wallet.id,
                 )
             )
+            .limit(limit)
         )
     ).all()
     return {

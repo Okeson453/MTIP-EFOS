@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 from datetime import UTC, datetime
@@ -153,3 +154,24 @@ async def test_persist_token_pair_tx_and_checkpoint(session: AsyncSession) -> No
         await session.commit()
     finally:
         await _cleanup_persist_fixture(session, suffix)
+
+
+@pytest.mark.asyncio
+async def test_concurrent_token_upsert_is_idempotent(session: AsyncSession) -> None:
+    suffix = uuid.uuid4().hex[:24]
+    address = f"TestMintA{suffix}"
+    engine = create_async_engine(get_settings().database_url)
+    factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+
+    async def _upsert() -> uuid.UUID:
+        async with factory() as db:
+            token = await IngestionStore(db).upsert_token("solana", address, symbol="RACE")
+            await db.commit()
+            return token.id
+
+    try:
+        first_id, second_id = await asyncio.gather(_upsert(), _upsert())
+        assert first_id == second_id
+    finally:
+        await _cleanup_persist_fixture(session, suffix)
+        await engine.dispose()

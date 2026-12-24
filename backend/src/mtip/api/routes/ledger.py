@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mtip.api.deps import db_session
+from mtip.api.deps import Principal, db_session, require_principal
 from mtip.db.models.audit import AuditEvent, Notification
 from mtip.db.models.chains import Chain
 from mtip.db.models.trading import Order, Position
 from mtip.db.models.wallets import Transaction, Wallet, WalletPerformance
+from mtip.security.rbac import Permission
 
 router = APIRouter(prefix="/api/v1", tags=["ledger"])
 
@@ -32,14 +34,24 @@ async def list_wallets(
             .limit(limit)
         )
     ).all()
+    latest: dict[UUID, WalletPerformance] = {}
+    wallet_ids = [wallet.id for wallet, _slug in rows]
+    if wallet_ids:
+        performance_rows = (
+            await session.scalars(
+                select(WalletPerformance)
+                .where(
+                    WalletPerformance.wallet_id.in_(wallet_ids),
+                    WalletPerformance.window == "90d",
+                )
+                .order_by(WalletPerformance.as_of.desc())
+            )
+        ).all()
+        for performance_row in performance_rows:
+            latest.setdefault(performance_row.wallet_id, performance_row)
     wallets = []
     for wallet, slug in rows:
-        performance = await session.scalar(
-            select(WalletPerformance)
-            .where(WalletPerformance.wallet_id == wallet.id, WalletPerformance.window == "90d")
-            .order_by(WalletPerformance.as_of.desc())
-            .limit(1)
-        )
+        performance = latest.get(wallet.id)
         wallets.append(
             {
                 "id": str(wallet.id),
@@ -61,6 +73,7 @@ async def list_wallets(
                     performance is not None
                     and performance.profitable
                     and not performance.includes_unrealized_only
+                    and performance.data_complete
                 ),
             }
         )
@@ -146,8 +159,10 @@ async def portfolio(session: AsyncSession = Depends(db_session)) -> dict[str, An
 @router.get("/audit/events")
 async def audit_events(
     session: AsyncSession = Depends(db_session),
+    principal: Principal = Depends(require_principal),
     limit: int = 50,
 ) -> dict[str, Any]:
+    principal.require(Permission.AUDIT_READ)
     limit = max(1, min(limit, 200))
     rows = (
         await session.scalars(

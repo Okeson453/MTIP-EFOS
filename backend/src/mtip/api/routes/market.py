@@ -41,35 +41,32 @@ async def list_tokens(
         .limit(limit)
     )
     rows = (await session.execute(stmt)).all()
+    token_ids = [token.id for token, _slug in rows]
+
+    async def _latest_metric(column: Any) -> dict[Any, TokenPerformance]:
+        latest: dict[Any, TokenPerformance] = {}
+        if not token_ids:
+            return latest
+        metric_rows = (
+            await session.scalars(
+                select(TokenPerformance)
+                .where(TokenPerformance.token_id.in_(token_ids), column.is_not(None))
+                .distinct(TokenPerformance.token_id)
+                .order_by(TokenPerformance.token_id, TokenPerformance.observed_at.desc())
+            )
+        ).all()
+        for metric_row in metric_rows:
+            latest[metric_row.token_id] = metric_row
+        return latest
+
+    prices = await _latest_metric(TokenPerformance.price_usd)
+    liquidities = await _latest_metric(TokenPerformance.liquidity_usd)
+    volumes = await _latest_metric(TokenPerformance.volume_60m_usd)
     tokens = []
     for token, slug in rows:
-        price_row = await session.scalar(
-            select(TokenPerformance)
-            .where(
-                TokenPerformance.token_id == token.id,
-                TokenPerformance.price_usd.is_not(None),
-            )
-            .order_by(TokenPerformance.observed_at.desc())
-            .limit(1)
-        )
-        liquidity_row = await session.scalar(
-            select(TokenPerformance)
-            .where(
-                TokenPerformance.token_id == token.id,
-                TokenPerformance.liquidity_usd.is_not(None),
-            )
-            .order_by(TokenPerformance.observed_at.desc())
-            .limit(1)
-        )
-        volume_row = await session.scalar(
-            select(TokenPerformance)
-            .where(
-                TokenPerformance.token_id == token.id,
-                TokenPerformance.volume_60m_usd.is_not(None),
-            )
-            .order_by(TokenPerformance.observed_at.desc())
-            .limit(1)
-        )
+        price_row = prices.get(token.id)
+        liquidity_row = liquidities.get(token.id)
+        volume_row = volumes.get(token.id)
         source_row = price_row or liquidity_row or volume_row
         tokens.append(
             {

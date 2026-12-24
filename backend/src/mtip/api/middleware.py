@@ -63,7 +63,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 limit_per_minute=settings.api_rate_limit_per_minute,
             )
         except Exception:
-            allowed = True
+            allowed = False
         if not allowed:
             return JSONResponse({"detail": "rate limit exceeded"}, status_code=429)
         return await call_next(request)

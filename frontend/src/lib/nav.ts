@@ -46,7 +46,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Smart-Money Tracker",
     phase: 4,
     summary: "Qualified profitable wallets and their reconstructed activity.",
-    emptyReason: "No wallets currently qualify from realized reconstruction. Unrealized gains never qualify a wallet.",
+    emptyReason: "No wallets currently qualify from complete realized reconstruction. Unrealized gains and incomplete history never qualify a wallet.",
   },
   {
     href: "/wallets",

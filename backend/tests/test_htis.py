@@ -104,6 +104,30 @@ def test_inventory_gap_does_not_invent_lots() -> None:
     assert is_profitable_label_allowed(metrics) is False
 
 
+def test_incomplete_history_never_allows_profitable_label() -> None:
+    metrics = {
+        "includes_unrealized_only": False,
+        "realized_pnl_usd": Decimal("12.5"),
+        "priced_trade_count": 3,
+        "profitable": True,
+    }
+    assert is_profitable_label_allowed(metrics, {"complete": False}) is False
+    assert is_profitable_label_allowed(metrics, {"complete": True}) is True
+    labels = classify_wallet(
+        {
+            **metrics,
+            "win_rate": Decimal("0.80"),
+            "profit_factor": Decimal("2.0"),
+            "priced_trade_count": 8,
+        },
+        activity={},
+        completeness={"complete": False},
+    )
+    matched = matched_classifications(labels)
+    assert "smart_money" not in matched
+    assert "consistently_profitable" not in matched
+
+
 def test_unrealized_gains_alone_never_classify_profitable() -> None:
     state = LedgerState()
     open_lot(

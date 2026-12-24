@@ -12,6 +12,7 @@ import httpx
 
 from mtip.config import Settings
 from mtip.core.errors import ConfigurationError, SigningIsolationError
+from mtip.integrations.grok.sanitize import wrap_untrusted_payload
 from mtip.integrations.grok.schemas import GrokStructuredResponse
 from mtip.security.signing import FORBIDDEN_SECRET_MARKERS
 
@@ -60,7 +61,7 @@ class GrokClient:
             "model": chosen_model,
             "messages": [
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_payload},
+                {"role": "user", "content": wrap_untrusted_payload(user_payload)},
             ],
             "response_format": {"type": "json_object"},
         }

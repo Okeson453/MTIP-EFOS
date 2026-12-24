@@ -67,6 +67,26 @@ def _report_payload(
     }
 
 
+async def _latest_prices(session: AsyncSession, token_ids: list[Any]) -> dict[Any, Any]:
+    latest: dict[Any, Any] = {}
+    if not token_ids:
+        return latest
+    rows = (
+        await session.execute(
+            select(TokenPerformance.token_id, TokenPerformance.price_usd)
+            .where(
+                TokenPerformance.token_id.in_(token_ids),
+                TokenPerformance.price_usd.is_not(None),
+            )
+            .distinct(TokenPerformance.token_id)
+            .order_by(TokenPerformance.token_id, TokenPerformance.observed_at.desc())
+        )
+    ).all()
+    for token_id, price in rows:
+        latest[token_id] = price
+    return latest
+
+
 @router.get("/status")
 async def mcie_status(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
     settings = get_settings()
@@ -116,18 +136,11 @@ async def mcie_scanner(
             .limit(limit)
         )
     ).all()
+    prices = await _latest_prices(session, [token.id for _report, token, _slug in rows])
     items = []
     for report, token, slug in rows:
         payload = _report_payload(report, token, slug)
-        price = await session.scalar(
-            select(TokenPerformance.price_usd)
-            .where(
-                TokenPerformance.token_id == token.id,
-                TokenPerformance.price_usd.is_not(None),
-            )
-            .order_by(TokenPerformance.observed_at.desc())
-            .limit(1)
-        )
+        price = prices.get(token.id)
         payload["price_usd"] = str(price) if price is not None else None
         items.append(payload)
     return {

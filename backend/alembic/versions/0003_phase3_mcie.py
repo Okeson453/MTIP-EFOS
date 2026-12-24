@@ -11,6 +11,7 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy import inspect
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0003_phase3_mcie"
@@ -19,7 +20,17 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _has_table(name: str) -> bool:
+    return inspect(op.get_bind()).has_table(name)
+
+
 def upgrade() -> None:
+    if (
+        _has_table("mcie_screening_config")
+        and _has_table("token_intelligence_reports")
+        and _has_table("discovery_signals")
+    ):
+        return
     op.create_table(
         "mcie_screening_config",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
@@ -123,10 +134,17 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_discovery_signals_signal_type", table_name="discovery_signals")
-    op.drop_index("ix_discovery_signals_token_id", table_name="discovery_signals")
-    op.drop_table("discovery_signals")
-    op.drop_index("ix_token_intelligence_reports_verdict", table_name="token_intelligence_reports")
-    op.drop_index("ix_token_intelligence_reports_token_id", table_name="token_intelligence_reports")
-    op.drop_table("token_intelligence_reports")
-    op.drop_table("mcie_screening_config")
+    if _has_table("discovery_signals"):
+        op.drop_index("ix_discovery_signals_signal_type", table_name="discovery_signals")
+        op.drop_index("ix_discovery_signals_token_id", table_name="discovery_signals")
+        op.drop_table("discovery_signals")
+    if _has_table("token_intelligence_reports"):
+        op.drop_index(
+            "ix_token_intelligence_reports_verdict", table_name="token_intelligence_reports"
+        )
+        op.drop_index(
+            "ix_token_intelligence_reports_token_id", table_name="token_intelligence_reports"
+        )
+        op.drop_table("token_intelligence_reports")
+    if _has_table("mcie_screening_config"):
+        op.drop_table("mcie_screening_config")

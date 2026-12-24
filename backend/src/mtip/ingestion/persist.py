@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.core.time import utcnow
@@ -94,7 +95,17 @@ class IngestionStore:
             token = Token(
                 chain_id=chain.id, address=address, first_seen_at=first_seen_at or utcnow()
             )
-            self.session.add(token)
+            try:
+                async with self.session.begin_nested():
+                    self.session.add(token)
+                    await self.session.flush()
+            except IntegrityError:
+                token = await self.session.scalar(
+                    select(Token).where(Token.chain_id == chain.id, Token.address == address)
+                )
+                if token is None:
+                    raise
+                created = False
         if symbol:
             token.symbol = symbol[:32]
         if name:
@@ -140,7 +151,20 @@ class IngestionStore:
                 first_seen_at=now,
                 last_seen_at=now,
             )
-            self.session.add(wallet)
+            try:
+                async with self.session.begin_nested():
+                    self.session.add(wallet)
+                    await self.session.flush()
+            except IntegrityError:
+                wallet = await self.session.scalar(
+                    select(Wallet).where(Wallet.chain_id == chain.id, Wallet.address == address)
+                )
+                if wallet is None:
+                    raise
+                created = False
+                wallet.last_seen_at = now
+                if label and not wallet.label:
+                    wallet.label = label
         else:
             wallet.last_seen_at = now
             if label and not wallet.label:
@@ -321,16 +345,20 @@ class IngestionStore:
             raw=raw,
             chain_status=chain_status,
         )
-        self.session.add(tx)
-        self.session.add(
-            TransactionLedgerKey(
-                chain_id=chain.id,
-                tx_hash=tx_hash[:128],
-                transaction_id=tx_id,
-                block_time=block_time,
-            )
-        )
-        await self.session.flush()
+        try:
+            async with self.session.begin_nested():
+                self.session.add(tx)
+                self.session.add(
+                    TransactionLedgerKey(
+                        chain_id=chain.id,
+                        tx_hash=tx_hash[:128],
+                        transaction_id=tx_id,
+                        block_time=block_time,
+                    )
+                )
+                await self.session.flush()
+        except IntegrityError:
+            return None
         INGESTION_RECORDS.labels(entity="transaction").inc()
         return tx
 

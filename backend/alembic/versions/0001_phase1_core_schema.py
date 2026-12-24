@@ -89,5 +89,26 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute(
+        """
+        DO $$
+        DECLARE
+            job RECORD;
+        BEGIN
+            FOR job IN
+                SELECT job_id
+                FROM timescaledb_information.jobs
+                WHERE hypertable_schema = 'public'
+            LOOP
+                PERFORM alter_job(job.job_id, scheduled => false);
+            END LOOP;
+        END
+        $$;
+        """
+    )
+    for table, _interval in RETENTION_POLICIES:
+        op.execute(f"SELECT remove_retention_policy('{table}', if_exists => TRUE)")
+    for table, _segment_by, _after in COMPRESSION:
+        op.execute(f"SELECT remove_compression_policy('{table}', if_exists => TRUE)")
     bind = op.get_bind()
     Base.metadata.drop_all(bind)

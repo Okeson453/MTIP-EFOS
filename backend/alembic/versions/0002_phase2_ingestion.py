@@ -11,6 +11,7 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy import inspect
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0002_phase2_ingestion"
@@ -19,7 +20,13 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _has_table(name: str) -> bool:
+    return inspect(op.get_bind()).has_table(name)
+
+
 def upgrade() -> None:
+    if _has_table("ingestion_checkpoints") and _has_table("adapter_health_snapshots"):
+        return
     op.create_table(
         "ingestion_checkpoints",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
@@ -47,9 +54,7 @@ def upgrade() -> None:
     op.create_index(
         "ix_ingestion_checkpoints_worker_name", "ingestion_checkpoints", ["worker_name"]
     )
-    op.create_index(
-        "ix_ingestion_checkpoints_chain_slug", "ingestion_checkpoints", ["chain_slug"]
-    )
+    op.create_index("ix_ingestion_checkpoints_chain_slug", "ingestion_checkpoints", ["chain_slug"])
 
     op.create_table(
         "adapter_health_snapshots",
@@ -78,7 +83,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_table("adapter_health_snapshots")
-    op.drop_index("ix_ingestion_checkpoints_chain_slug", table_name="ingestion_checkpoints")
-    op.drop_index("ix_ingestion_checkpoints_worker_name", table_name="ingestion_checkpoints")
-    op.drop_table("ingestion_checkpoints")
+    if _has_table("adapter_health_snapshots"):
+        op.drop_table("adapter_health_snapshots")
+    if _has_table("ingestion_checkpoints"):
+        op.drop_index("ix_ingestion_checkpoints_chain_slug", table_name="ingestion_checkpoints")
+        op.drop_index("ix_ingestion_checkpoints_worker_name", table_name="ingestion_checkpoints")
+        op.drop_table("ingestion_checkpoints")

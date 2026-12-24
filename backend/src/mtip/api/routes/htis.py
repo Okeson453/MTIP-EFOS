@@ -91,7 +91,7 @@ def _perf_payload(row: WalletPerformance | None) -> dict[str, Any] | None:
         ),
         "trade_count": row.trade_count,
         "includes_unrealized_only": row.includes_unrealized_only,
-        "profitable": row.profitable and not row.includes_unrealized_only,
+        "profitable": row.profitable and not row.includes_unrealized_only and row.data_complete,
         "data_complete": row.data_complete,
         "classifications": row.classifications,
         "completeness": row.completeness,
@@ -165,6 +165,7 @@ async def htis_status(session: AsyncSession = Depends(db_session)) -> dict[str, 
             WalletPerformance.window == "90d",
             WalletPerformance.profitable.is_(True),
             WalletPerformance.includes_unrealized_only.is_(False),
+            WalletPerformance.data_complete.is_(True),
         )
     )
     return {
@@ -354,23 +355,28 @@ async def list_jobs(
 @router.get("/watchlists")
 async def list_watchlists(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
     lists = (await session.scalars(select(WalletWatchlist).order_by(WalletWatchlist.name))).all()
-    payload = []
-    for watchlist in lists:
-        members = (
+    members_by_list: dict[UUID, list[str]] = {watchlist.id: [] for watchlist in lists}
+    if lists:
+        member_rows = (
             await session.execute(
-                select(Wallet)
-                .join(WalletWatchlistMember, WalletWatchlistMember.wallet_id == Wallet.id)
-                .where(WalletWatchlistMember.watchlist_id == watchlist.id)
+                select(WalletWatchlistMember.watchlist_id, Wallet.address)
+                .join(Wallet, Wallet.id == WalletWatchlistMember.wallet_id)
+                .where(
+                    WalletWatchlistMember.watchlist_id.in_([watchlist.id for watchlist in lists])
+                )
             )
         ).all()
-        payload.append(
-            {
-                "id": str(watchlist.id),
-                "name": watchlist.name,
-                "description": watchlist.description,
-                "wallets": [wallet.address for (wallet,) in members],
-            }
-        )
+        for watchlist_id, address in member_rows:
+            members_by_list.setdefault(watchlist_id, []).append(address)
+    payload = [
+        {
+            "id": str(watchlist.id),
+            "name": watchlist.name,
+            "description": watchlist.description,
+            "wallets": members_by_list.get(watchlist.id, []),
+        }
+        for watchlist in lists
+    ]
     return {"watchlists": payload, "count": len(payload)}
 
 
@@ -416,30 +422,36 @@ async def trader_rankings(
 ) -> dict[str, Any]:
     if window not in {"30d", "90d", "lifetime"}:
         raise HTTPException(status_code=400, detail="window must be 30d, 90d, or lifetime")
+    latest_as_of = (
+        select(
+            WalletPerformance.wallet_id.label("wallet_id"),
+            func.max(WalletPerformance.as_of).label("as_of"),
+        )
+        .where(
+            WalletPerformance.window == window,
+            WalletPerformance.realized_pnl_usd.is_not(None),
+            WalletPerformance.includes_unrealized_only.is_(False),
+        )
+        .group_by(WalletPerformance.wallet_id)
+        .subquery()
+    )
     rows = (
         await session.execute(
             select(Wallet, Chain.slug, WalletPerformance)
             .join(Chain, Chain.id == Wallet.chain_id)
-            .join(WalletPerformance, WalletPerformance.wallet_id == Wallet.id)
-            .where(
-                WalletPerformance.window == window,
-                WalletPerformance.realized_pnl_usd.is_not(None),
-                WalletPerformance.includes_unrealized_only.is_(False),
+            .join(latest_as_of, latest_as_of.c.wallet_id == Wallet.id)
+            .join(
+                WalletPerformance,
+                (WalletPerformance.wallet_id == Wallet.id)
+                & (WalletPerformance.window == window)
+                & (WalletPerformance.as_of == latest_as_of.c.as_of),
             )
-            .order_by(WalletPerformance.as_of.desc())
-            .limit(500)
+            .order_by(WalletPerformance.realized_pnl_usd.desc())
+            .limit(limit)
         )
     ).all()
-    latest: dict[UUID, tuple[Wallet, str, WalletPerformance]] = {}
-    for wallet, slug, performance in rows:
-        latest.setdefault(wallet.id, (wallet, slug, performance))
-    ranked = sorted(
-        latest.values(),
-        key=lambda item: item[2].realized_pnl_usd or 0,
-        reverse=True,
-    )[:limit]
     rankings = []
-    for index, (wallet, slug, performance) in enumerate(ranked, start=1):
+    for index, (wallet, slug, performance) in enumerate(rows, start=1):
         rankings.append(
             {
                 "rank": index,
@@ -466,13 +478,12 @@ async def smart_money(
     for row in data["rankings"]:
         performance = row.get("performance") or {}
         classifications = row.get("classifications") or []
-        if performance.get("profitable") is True and (
-            "smart_money" in classifications
-            or "consistently_profitable" in classifications
-            or performance.get("realized_pnl_usd") is not None
+        if (
+            performance.get("profitable") is True
+            and performance.get("data_complete") is True
+            and not performance.get("includes_unrealized_only")
+            and ("smart_money" in classifications or "consistently_profitable" in classifications)
         ):
-            if performance.get("includes_unrealized_only"):
-                continue
             qualified.append(row)
         if len(qualified) >= limit:
             break
@@ -482,7 +493,7 @@ async def smart_money(
         "empty_reason": None
         if qualified
         else (
-            "No wallets currently qualify as profitable from realized, fee-aware reconstruction. "
-            "Unrealized gains alone never qualify a wallet."
+            "No wallets currently qualify as profitable from complete, realized, fee-aware "
+            "reconstruction. Unrealized gains and incomplete history never qualify a wallet."
         ),
     }

@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
+import { AuditLog } from "@/components/AuditLog";
 import { EmptyState } from "@/components/EmptyState";
 import { RelationshipGraph } from "@/components/RelationshipGraph";
 import {
   fetchAdapterHealth,
   fetchAgentStatus,
-  fetchAuditEvents,
   fetchChains,
   fetchCheckpoints,
   fetchMcieLaunches,
@@ -85,7 +85,11 @@ function WalletTable({ wallets, showRank = false }: { wallets: HtisWallet[]; sho
           {wallets.map((wallet) => {
             const perf = wallet.performance;
             const profitable =
-              perf?.profitable === true && perf.includes_unrealized_only !== true ? "yes" : "no";
+              perf?.profitable === true &&
+              perf.includes_unrealized_only !== true &&
+              wallet.data_complete
+                ? "yes"
+                : "no";
             return (
               <tr key={wallet.id} className="border-t border-terminal-line">
                 {showRank ? <td className="px-4 py-2 font-mono">{wallet.rank ?? "—"}</td> : null}
@@ -438,34 +442,7 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "audit") {
-      const data = await fetchAuditEvents();
-      if (data.events.length === 0) {
-        return <EmptyState title="Audit log" detail={emptyReason} />;
-      }
-      return (
-        <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
-          <table className="w-full text-left text-sm">
-            <thead className="font-mono text-xs uppercase text-terminal-muted">
-              <tr>
-                <th className="px-4 py-3">Time</th>
-                <th>Actor</th>
-                <th>Action</th>
-                <th>Hash</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.events.map((event) => (
-                <tr key={event.id} className="border-t border-terminal-line">
-                  <td className="px-4 py-2 font-mono text-xs">{event.occurred_at}</td>
-                  <td>{event.actor}</td>
-                  <td>{event.action}</td>
-                  <td className="font-mono text-xs text-terminal-muted">{event.event_hash.slice(0, 12)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
+      return <AuditLog emptyReason={emptyReason} />;
     }
 
     if (slug === "settings") {

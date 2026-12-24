@@ -184,6 +184,9 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             )
             assert denied.status_code == 401
 
+            denied_audit = await client.get("/api/v1/audit/events")
+            assert denied_audit.status_code == 401
+
             portfolio = await client.get("/api/v1/portfolio")
             assert portfolio.status_code == 200
             assert portfolio.json()["pnl"] is None
@@ -246,3 +249,17 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
                 json={"name": "phase4-watch", "description": "integration"},
             )
             assert watchlist.status_code == 200
+            audit = await client.get(
+                "/api/v1/audit/events",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert audit.status_code == 200
+            assert "events" in audit.json()
+            for row in smart.json()["wallets"]:
+                performance = row.get("performance") or {}
+                classifications = row.get("classifications") or []
+                assert performance.get("profitable") is True
+                assert performance.get("data_complete") is True
+                assert (
+                    "smart_money" in classifications or "consistently_profitable" in classifications
+                )

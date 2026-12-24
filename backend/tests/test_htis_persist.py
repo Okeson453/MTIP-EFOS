@@ -92,7 +92,7 @@ async def test_htis_store_registers_watchlist_and_performance(session: AsyncSess
         completeness={"complete": False, "reasons": ["truncated"]},
         activity={"buy_count": 2},
     )
-    assert row.profitable is True
+    assert row.profitable is False
     assert row.data_complete is False
     loaded = await session.scalar(select(WalletPerformance).where(WalletPerformance.id == row.id))
     assert loaded is not None
