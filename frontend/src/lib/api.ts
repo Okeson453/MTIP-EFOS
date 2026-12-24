@@ -152,10 +152,8 @@ function apiBase(): string {
 }
 
 async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${apiBase()}${path}`, {
-    cache: "no-store",
-    headers: { Accept: "application/json" },
-  });
+  const { fetchWithRetry } = await import("@/lib/server-fetch");
+  const response = await fetchWithRetry(path);
   if (!response.ok) {
     throw new Error(`${path} failed with ${response.status}`);
   }
@@ -163,10 +161,8 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 async function getJsonOrNull<T>(path: string): Promise<T | null> {
-  const response = await fetch(`${apiBase()}${path}`, {
-    cache: "no-store",
-    headers: { Accept: "application/json" },
-  });
+  const { fetchWithRetry } = await import("@/lib/server-fetch");
+  const response = await fetchWithRetry(path);
   if (response.status === 404) {
     return null;
   }

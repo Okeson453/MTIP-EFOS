@@ -3,10 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { EmptyState, StatusBadge } from "@/components/ui/states";
+import { SortableTable } from "@/components/ui/SortableTable";
 import { tokenLabel } from "@/lib/api";
+import { useChainFilter } from "@/lib/chain-filter";
+import { filterByChain } from "@/lib/ui-logic";
 
 type OpportunityRow = {
   token_id: string;
+  chain: string;
   address: string;
   symbol: string | null;
   name: string | null;
@@ -17,9 +21,12 @@ type OpportunityRow = {
 };
 
 export function OpportunityBoard({ rows }: { rows: OpportunityRow[] }) {
+  const { chain } = useChainFilter();
   const [status, setStatus] = useState("all");
   const [verdict, setVerdict] = useState("all");
-  const filtered = rows.filter((row) => (status === "all" || row.opportunity_status === status) && (verdict === "all" || row.verdict === verdict));
+  const filtered = filterByChain(rows, chain).filter(
+    (row) => (status === "all" || row.opportunity_status === status) && (verdict === "all" || row.verdict === verdict),
+  );
 
   return (
     <div className="space-y-3">
@@ -39,49 +46,50 @@ export function OpportunityBoard({ rows }: { rows: OpportunityRow[] }) {
       {filtered.length === 0 ? (
         <EmptyState title="Opportunities" detail="No opportunity rows match the current filters." />
       ) : (
-        <div className="overflow-x-auto rounded border border-border bg-card">
-          <table className="terminal-table">
-            <thead>
-              <tr>
-                <th>Token</th>
-                <th>MCIE gate</th>
-                <th>Status</th>
-                <th>Score</th>
-                <th>Reasons</th>
-                <th>Paper</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((row) => (
-                <tr key={row.token_id}>
-                  <td>
-                    <Link href={`/opportunities/${row.token_id}`} className="text-primary">
-                      {tokenLabel(row.symbol, row.name, row.address)}
-                    </Link>
-                  </td>
-                  <td>
-                    <StatusBadge label={row.verdict} />
-                  </td>
-                  <td>{row.opportunity_status}</td>
-                  <td className="num">
+        <div className="rounded border border-border bg-card">
+          <SortableTable
+            rows={filtered}
+            rowKey={(row) => row.token_id}
+            columns={[
+              {
+                key: "token",
+                label: "Token",
+                value: (row) => row.symbol || row.address,
+                render: (row) => (
+                  <Link href={`/opportunities/${row.token_id}`} className="text-primary">
+                    {tokenLabel(row.symbol, row.name, row.address)}
+                  </Link>
+                ),
+              },
+              { key: "gate", label: "MCIE gate", value: (row) => row.verdict, render: (row) => <StatusBadge label={row.verdict} /> },
+              { key: "status", label: "Status", value: (row) => row.opportunity_status },
+              {
+                key: "score",
+                label: "Score",
+                numeric: true,
+                value: (row) => row.opportunity_score,
+                render: (row) => (
+                  <div>
                     <div className="h-2 w-24 rounded bg-muted">
-                      <div
-                        className="h-2 rounded bg-primary"
-                        style={{ width: `${Math.max(0, Math.min(100, Number(row.opportunity_score || 0)))}%` }}
-                      />
+                      <div className="h-2 rounded bg-primary" style={{ width: `${Math.max(0, Math.min(100, Number(row.opportunity_score || 0)))}%` }} />
                     </div>
                     <span>{row.opportunity_score ?? "blocked"}</span>
-                  </td>
-                  <td className="text-xs text-muted-foreground">{(row.opportunity_detail?.reasons ?? []).join(", ") || "—"}</td>
-                  <td>
-                    <Link href="/paper-trading" className="text-xs text-primary">
-                      Route to paper
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </div>
+                ),
+              },
+              { key: "reasons", label: "Reasons", value: (row) => (row.opportunity_detail?.reasons ?? []).join(", ") },
+              {
+                key: "paper",
+                label: "Paper",
+                value: () => "paper",
+                render: () => (
+                  <Link href="/paper-trading" className="text-xs text-primary">
+                    Route to paper
+                  </Link>
+                ),
+              },
+            ]}
+          />
         </div>
       )}
     </div>

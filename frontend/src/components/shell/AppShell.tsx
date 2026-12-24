@@ -9,6 +9,8 @@ import { LiveActivationModal } from "@/components/shell/LiveActivationModal";
 import { clientJson, wsUrl } from "@/lib/client-api";
 import { NAV_GROUPS } from "@/lib/nav";
 import { useSession } from "@/lib/session";
+import { useChainFilter } from "@/lib/chain-filter";
+import { breadcrumbTrail } from "@/lib/ui-logic";
 
 type DashboardStatus = {
   trading_mode?: string;
@@ -41,7 +43,8 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
   const [mode, setMode] = useState(initialMode);
   const [alerts, setAlerts] = useState(initialAlerts);
   const [socket, setSocket] = useState<"CONNECTED" | "DEGRADED" | "DISCONNECTED">("DISCONNECTED");
-  const [chain, setChain] = useState(chains.find((item) => item.slug === "solana")?.slug ?? chains[0]?.slug ?? "solana");
+  const { chain, setChain } = useChainFilter();
+  const crumbs = breadcrumbTrail(pathname);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -143,6 +146,14 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
   const modeClass =
     mode === "live" ? "text-up border-up/40" : mode === "emergency_suspension" ? "text-destructive border-destructive/40" : "text-warn border-warn/40";
 
+  const chainHref = (href: string) => {
+    const filtered = new Set(["/", "/market/scanner", "/market/launches", "/market/directory", "/wallets", "/opportunities", "/infrastructure/chains"]);
+    if (chain === "all" || !filtered.has(href)) {
+      return href;
+    }
+    return `${href}?chain=${encodeURIComponent(chain)}`;
+  };
+
   const nav = (
     <nav className="flex-1 overflow-y-auto px-2 py-3">
       {NAV_GROUPS.map((group) => (
@@ -155,7 +166,7 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
             return (
               <Link
                 key={item.href}
-                href={item.href}
+                href={chainHref(item.href)}
                 onClick={() => setDrawer(false)}
                 className={`mb-0.5 block rounded px-2 py-2 text-sm ${active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary hover:text-foreground"}`}
                 title={item.label}
@@ -218,7 +229,7 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
             className="hidden min-w-0 flex-1 rounded border border-border bg-card px-3 py-1.5 text-left text-sm text-muted-foreground sm:block"
             onClick={() => setPalette(true)}
           >
-            Search routes, tokens, wallets, agents
+            Search routes, tokens, wallets, agents, clusters
             <span className="float-right font-mono text-[11px]">Ctrl K</span>
           </button>
           <button type="button" className="rounded border border-border px-2 py-1 text-xs sm:hidden" onClick={() => setPalette(true)}>
@@ -233,6 +244,7 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
             value={chain}
             onChange={(event) => setChain(event.target.value)}
           >
+            <option value="all">All chains</option>
             {chains.map((item) => (
               <option key={item.slug} value={item.slug}>
                 {item.name}
@@ -269,6 +281,21 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
             Live gate
           </button>
         </header>
+        <nav aria-label="Breadcrumb" className="flex flex-wrap gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground md:px-6">
+          {crumbs.map((crumb, index) => (
+            <span key={crumb.href}>
+              {index > 0 ? <span className="mr-2">/</span> : null}
+              {crumb.navigable ? (
+                <Link href={crumb.href} className="hover:text-foreground">
+                  {crumb.label}
+                </Link>
+              ) : (
+                <span>{crumb.label}</span>
+              )}
+            </span>
+          ))}
+          {chain !== "all" ? <span className="font-mono text-primary">chain {chain}</span> : null}
+        </nav>
         <main className="min-w-0 flex-1 px-3 py-5 md:px-6">{children}</main>
       </div>
 

@@ -3,12 +3,16 @@
 import Link from "next/link";
 import { useState } from "react";
 import { EmptyState, StatusBadge } from "@/components/ui/states";
+import { SortableTable } from "@/components/ui/SortableTable";
 import { formatUsd, shortAddress, type HtisWallet } from "@/lib/api";
+import { useChainFilter } from "@/lib/chain-filter";
+import { filterByChain } from "@/lib/ui-logic";
 
 export function WalletBoard({ rows }: { rows: HtisWallet[] }) {
+  const { chain } = useChainFilter();
   const [query, setQuery] = useState("");
   const [completeness, setCompleteness] = useState("all");
-  const filtered = rows.filter((wallet) => {
+  const filtered = filterByChain(rows, chain).filter((wallet) => {
     const haystack = `${wallet.label ?? ""} ${wallet.address} ${(wallet.classifications || []).join(" ")}`.toLowerCase();
     const complete = wallet.data_complete ? "complete" : "incomplete";
     return (completeness === "all" || complete === completeness) && (!query.trim() || haystack.includes(query.trim().toLowerCase()));
@@ -38,37 +42,39 @@ export function WalletBoard({ rows }: { rows: HtisWallet[] }) {
       {filtered.length === 0 ? (
         <EmptyState title="Trader rankings" detail="No ranked wallets match the current filters." />
       ) : (
-        <div className="overflow-x-auto rounded border border-border bg-card">
-          <table className="terminal-table">
-            <thead>
-              <tr>
-                <th>Rank</th>
-                <th>Wallet</th>
-                <th>Completeness</th>
-                <th className="num">Realized PnL</th>
-                <th className="num">Win rate</th>
-                <th>Classifications</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((wallet) => (
-                <tr key={wallet.id}>
-                  <td className="num">{wallet.rank ?? "—"}</td>
-                  <td>
-                    <Link href={`/wallets/${wallet.chain}/${wallet.address}`} className="font-mono text-xs text-primary">
-                      {shortAddress(wallet.address)}
-                    </Link>
-                  </td>
-                  <td>
-                    <StatusBadge label={wallet.data_complete ? "complete" : "incomplete"} />
-                  </td>
-                  <td className="num">{formatUsd(wallet.performance?.realized_pnl_usd)}</td>
-                  <td className="num">{wallet.performance?.win_rate ?? "unavailable"}</td>
-                  <td>{(wallet.classifications || []).join(", ") || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="rounded border border-border bg-card">
+          <SortableTable
+            rows={filtered}
+            rowKey={(wallet) => wallet.id}
+            columns={[
+              { key: "rank", label: "Rank", numeric: true, value: (wallet) => wallet.rank ?? null },
+              {
+                key: "wallet",
+                label: "Wallet",
+                value: (wallet) => wallet.address,
+                render: (wallet) => (
+                  <Link href={`/wallets/${wallet.chain}/${wallet.address}`} className="font-mono text-xs text-primary">
+                    {shortAddress(wallet.address)}
+                  </Link>
+                ),
+              },
+              {
+                key: "completeness",
+                label: "Completeness",
+                value: (wallet) => (wallet.data_complete ? "complete" : "incomplete"),
+                render: (wallet) => <StatusBadge label={wallet.data_complete ? "complete" : "incomplete"} />,
+              },
+              {
+                key: "pnl",
+                label: "Realized PnL",
+                numeric: true,
+                value: (wallet) => wallet.performance?.realized_pnl_usd,
+                render: (wallet) => formatUsd(wallet.performance?.realized_pnl_usd),
+              },
+              { key: "win", label: "Win rate", numeric: true, value: (wallet) => wallet.performance?.win_rate },
+              { key: "classifications", label: "Classifications", value: (wallet) => (wallet.classifications || []).join(", ") },
+            ]}
+          />
         </div>
       )}
     </div>

@@ -1,20 +1,42 @@
 import { Banner, EmptyState, ErrorState, Kpi, PageHeader } from "@/components/ui/states";
+import Link from "next/link";
 import { fetchHreBacktests, fetchHreReplays, fetchHreStatus } from "@/lib/api";
+import { fetchHreCoverage } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
 import { BacktestControls } from "@/components/backtesting/BacktestControls";
+import { SignalChart } from "@/components/ui/SignalChart";
+import { numericChartPoints } from "@/lib/ui-logic";
 
 export const dynamic = "force-dynamic";
 
-export default async function BacktestingPage() {
+export default async function BacktestingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ strategy?: string }>;
+}) {
+  const { strategy } = await searchParams;
   const loaded = await loadPage(async () => {
-    const [status, backtests, replays] = await Promise.all([fetchHreStatus(), fetchHreBacktests(), fetchHreReplays()]);
-    return { status, backtests, replays };
+    const [status, backtests, replays, coverage] = await Promise.all([
+      fetchHreStatus(),
+      fetchHreBacktests(),
+      fetchHreReplays(),
+      fetchHreCoverage(),
+    ]);
+    return { status, backtests, replays, coverage };
   });
   if (!loaded.data) {
     return <ErrorState title="Backtesting Lab" detail={loaded.error || "Backend unavailable"} retryHref="/backtesting" />;
   }
-  const { status, backtests, replays } = loaded.data;
+  const { status, backtests, replays, coverage } = loaded.data;
   const latest = backtests.backtests[0];
+  const metricPoints = numericChartPoints(latest?.metrics ?? {}).slice(0, 12);
+  const coveragePoints = numericChartPoints({
+    priced_tokens: coverage.priced_tokens,
+    tokens_with_min_bars: coverage.tokens_with_min_bars,
+    transactions: coverage.transactions,
+    launches: coverage.launches,
+    wallets: coverage.wallets,
+  });
   return (
     <div className="space-y-5">
       <PageHeader
@@ -23,12 +45,13 @@ export default async function BacktestingPage() {
         detail="Simulated results are never live realized profit. Look-ahead and survivorship guards stay labelled from the HRE payload."
       />
       <Banner tone="warn">SIMULATED BACKTEST — NOT LIVE</Banner>
+      {strategy ? <Banner tone="info">Strategy context {strategy} was passed from the strategy detail view.</Banner> : null}
       <section className="grid gap-3 sm:grid-cols-3">
-        <Kpi label="Coverage" value={status.coverage.sufficient ? "sufficient" : "insufficient_sample"} hint={status.coverage.note} />
-        <Kpi label="Look-ahead guard" value={latest?.look_ahead_guard ? "on" : latest ? "off" : "unavailable"} />
-        <Kpi label="Synthetic candles" value={status.coverage.synthetic_candles ? "yes" : "no"} />
+        <Kpi label="Coverage" value={coverage.sufficient ? "sufficient" : "insufficient_sample"} hint={String(coverage.note ?? status.coverage.note)} />
+        <Kpi label="Priced tokens" value={String(coverage.priced_tokens ?? status.coverage.priced_tokens)} />
+        <Kpi label="Synthetic candles" value={coverage.synthetic_candles ? "yes" : "no"} />
       </section>
-      <BacktestControls />
+      <BacktestControls strategyId={strategy} />
       {backtests.backtests.length === 0 ? (
         <EmptyState title="Backtests" detail={backtests.empty_reason || "No backtests have been launched."} />
       ) : (
@@ -46,7 +69,11 @@ export default async function BacktestingPage() {
             <tbody>
               {backtests.backtests.map((row) => (
                 <tr key={row.id}>
-                  <td>{row.kind}</td>
+                  <td>
+                    <Link href={`/backtesting/${row.id}`} className="text-primary">
+                      {row.kind}
+                    </Link>
+                  </td>
                   <td>{row.status}</td>
                   <td>{row.result_label}</td>
                   <td>{row.look_ahead_guard ? "guarded" : "unguarded"}</td>
@@ -57,6 +84,10 @@ export default async function BacktestingPage() {
           </table>
         </div>
       )}
+      <div className="grid gap-3 lg:grid-cols-2">
+        <SignalChart title="HRE coverage counts" points={coveragePoints} color="var(--chart-2)" />
+        <SignalChart title="Latest persisted backtest metrics" points={metricPoints} color="var(--chart-3)" />
+      </div>
       {latest?.metrics ? (
         <section className="rounded border border-border bg-card p-4">
           <h2 className="text-sm font-medium">Latest metrics</h2>

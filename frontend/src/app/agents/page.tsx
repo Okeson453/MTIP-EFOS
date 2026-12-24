@@ -3,6 +3,7 @@ import { Banner, ErrorState, Kpi, PageHeader, StatusBadge } from "@/components/u
 import { fetchMaeDecisions, fetchMaeExecutions, fetchMaeStatus } from "@/lib/api";
 import { fetchMaeHeartbeats } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
+import { MaeRunButton } from "@/components/agents/MaeRunButton";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,7 @@ export default async function AgentsPage() {
           ? "Grok is configured for this runtime."
           : "Deterministic fallback is active because the xAI key is unset. Runtime status degraded_no_xai_key."}
       </Banner>
+      <MaeRunButton />
       <section className="grid gap-3 sm:grid-cols-3">
         <Kpi label="Runtime" value={status.runtime_status} />
         <Kpi label="Tokens" value={String(status.costs.total_tokens)} />
@@ -81,7 +83,11 @@ export default async function AgentsPage() {
           <tbody>
             {decisions.decisions.slice(0, 20).map((row) => (
               <tr key={row.id}>
-                <td>{row.agent_name}</td>
+                <td>
+                  <Link href={`/agents/decisions/${row.id}`} className="text-primary">
+                    {row.agent_name}
+                  </Link>
+                </td>
                 <td>{row.decision}</td>
                 <td>{row.symbol || row.address || "—"}</td>
                 <td className="font-mono text-xs">{String(row.provenance.source ?? "unknown")}</td>

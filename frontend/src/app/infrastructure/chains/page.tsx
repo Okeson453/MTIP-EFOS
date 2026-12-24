@@ -6,7 +6,12 @@ import { ChainProbe } from "@/components/chains/ChainProbe";
 
 export const dynamic = "force-dynamic";
 
-export default async function ChainsPage() {
+export default async function ChainsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ chain?: string }>;
+}) {
+  const selected = (await searchParams).chain || "all";
   const loaded = await loadPage(async () => {
     const [analytics, adapters, ingestion, checkpoints, integrity, rpc, venues] = await Promise.all([
       fetchChainAnalytics(),
@@ -23,8 +28,9 @@ export default async function ChainsPage() {
     return <ErrorState title="Multi-Chain and RPC" detail={loaded.error || "Backend unavailable"} retryHref="/infrastructure/chains" />;
   }
   const { analytics, adapters, rpc } = loaded.data;
-  const execution = analytics.chains.filter((chain) => chain.execution_supported);
-  const reachability = analytics.chains.filter((chain) => !chain.execution_supported);
+  const visibleChains = selected === "all" ? analytics.chains : analytics.chains.filter((chain) => chain.slug === selected);
+  const execution = visibleChains.filter((chain) => chain.execution_supported);
+  const reachability = visibleChains.filter((chain) => !chain.execution_supported);
   return (
     <div className="space-y-5">
       <PageHeader
@@ -48,7 +54,7 @@ export default async function ChainsPage() {
             </tr>
           </thead>
           <tbody>
-            {analytics.chains.map((chain) => (
+            {visibleChains.map((chain) => (
               <tr key={chain.slug}>
                 <td>{chain.name}</td>
                 <td>

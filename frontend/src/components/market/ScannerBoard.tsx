@@ -4,15 +4,20 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ScannerActions } from "@/components/market/ScannerActions";
 import { EmptyState, StatusBadge } from "@/components/ui/states";
+import { SortableTable } from "@/components/ui/SortableTable";
 import { formatUsd, shortAddress, tokenLabel, type McieReport } from "@/lib/api";
+import { useChainFilter } from "@/lib/chain-filter";
+import { filterByChain } from "@/lib/ui-logic";
 
 export function ScannerBoard({ tokens }: { tokens: McieReport[] }) {
+  const { chain: globalChain } = useChainFilter();
   const [query, setQuery] = useState("");
   const [chain, setChain] = useState("all");
   const [verdict, setVerdict] = useState("all");
   const chains = useMemo(() => Array.from(new Set(tokens.map((token) => token.chain))).sort(), [tokens]);
   const verdicts = useMemo(() => Array.from(new Set(tokens.map((token) => token.verdict))).sort(), [tokens]);
-  const rows = tokens.filter((token) => {
+  const scoped = filterByChain(tokens, globalChain);
+  const rows = scoped.filter((token) => {
     const haystack = `${token.symbol ?? ""} ${token.name ?? ""} ${token.address}`.toLowerCase();
     return (
       (chain === "all" || token.chain === chain) &&
@@ -51,44 +56,39 @@ export function ScannerBoard({ tokens }: { tokens: McieReport[] }) {
       {rows.length === 0 ? (
         <EmptyState title="Live Token Scanner" detail="No scanner rows match the current filters." />
       ) : (
-        <div className="overflow-x-auto rounded border border-border bg-card">
-          <table className="terminal-table">
-            <thead>
-              <tr>
-                <th>Token</th>
-                <th>Chain</th>
-                <th className="num">Price</th>
-                <th className="num">Volume 60m</th>
-                <th className="num">Liquidity</th>
-                <th>Verdict</th>
-                <th>Opportunity</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((token) => (
-                <tr key={token.id}>
-                  <td>
+        <div className="rounded border border-border bg-card">
+          <SortableTable
+            rows={rows}
+            rowKey={(token) => token.id}
+            columns={[
+              {
+                key: "token",
+                label: "Token",
+                value: (token) => token.symbol || token.address,
+                render: (token) => (
+                  <div>
                     <Link href={`/market/tokens/${token.chain}/${token.address}`} className="text-primary">
                       {tokenLabel(token.symbol, token.name, token.address)}
                     </Link>
                     <p className="font-mono text-xs text-muted-foreground">{shortAddress(token.address)}</p>
-                  </td>
-                  <td>{token.chain}</td>
-                  <td className="num">{formatUsd(token.price_usd)}</td>
-                  <td className="num">{formatUsd(token.volume_60m_usd)}</td>
-                  <td className="num">{formatUsd(token.liquidity_usd)}</td>
-                  <td>
-                    <StatusBadge label={token.verdict} />
-                  </td>
-                  <td className="num">{token.opportunity_status === "scored" ? token.opportunity_score : token.opportunity_status || "unscored"}</td>
-                  <td>
-                    <ScannerActions address={token.address} chain={token.chain} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </div>
+                ),
+              },
+              { key: "chain", label: "Chain", value: (token) => token.chain },
+              { key: "price", label: "Price", numeric: true, value: (token) => token.price_usd, render: (token) => formatUsd(token.price_usd) },
+              { key: "volume", label: "Volume 60m", numeric: true, value: (token) => token.volume_60m_usd, render: (token) => formatUsd(token.volume_60m_usd) },
+              { key: "liquidity", label: "Liquidity", numeric: true, value: (token) => token.liquidity_usd, render: (token) => formatUsd(token.liquidity_usd) },
+              { key: "verdict", label: "Verdict", value: (token) => token.verdict, render: (token) => <StatusBadge label={token.verdict} /> },
+              {
+                key: "opportunity",
+                label: "Opportunity",
+                numeric: true,
+                value: (token) => token.opportunity_score,
+                render: (token) => (token.opportunity_status === "scored" ? token.opportunity_score : token.opportunity_status || "unscored"),
+              },
+              { key: "actions", label: "Actions", value: () => "", render: (token) => <ScannerActions address={token.address} chain={token.chain} /> },
+            ]}
+          />
         </div>
       )}
     </div>

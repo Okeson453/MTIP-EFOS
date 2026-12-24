@@ -4,15 +4,19 @@ import Link from "next/link";
 import { useState } from "react";
 import { clientJson } from "@/lib/client-api";
 import { useSession } from "@/lib/session";
+import { useToast } from "@/components/ui/Toast";
 import type { MseStrategy } from "@/lib/api";
+import { ForbiddenState } from "@/components/ui/states";
 
 export function StrategyBoard({ strategies }: { strategies: MseStrategy[] }) {
   const { session, signIn } = useSession();
+  const { push } = useToast();
   const [rows, setRows] = useState(strategies);
   const [selected, setSelected] = useState<MseStrategy | null>(strategies[0] ?? null);
   const [email, setEmail] = useState("owner@localhost");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [forbidden, setForbidden] = useState(false);
 
   async function toggle(strategy: MseStrategy) {
     try {
@@ -25,8 +29,14 @@ export function StrategyBoard({ strategies }: { strategies: MseStrategy[] }) {
       setRows((current) => current.map((row) => (row.id === updated.id ? { ...row, is_enabled: updated.is_enabled } : row)));
       setSelected(updated);
       setMessage(`${updated.name} is now ${updated.is_enabled ? "enabled" : "paused"}.`);
+      push(`${updated.name} is now ${updated.is_enabled ? "enabled" : "paused"}.`);
     } catch (error) {
+      const status = (error as Error & { status?: number }).status;
+      if (status === 403) {
+        setForbidden(true);
+      }
       setMessage(error instanceof Error ? error.message : "Strategy update failed");
+      push(error instanceof Error ? error.message : "Strategy update failed", "danger");
     }
   }
 
@@ -47,9 +57,9 @@ export function StrategyBoard({ strategies }: { strategies: MseStrategy[] }) {
             {rows.map((row) => (
               <tr key={row.id}>
                 <td>
-                  <button type="button" className="text-primary" onClick={() => setSelected(row)}>
+                  <Link href={`/strategies/${row.id}`} className="text-primary">
                     {row.name}
-                  </button>
+                  </Link>
                 </td>
                 <td>{row.family}</td>
                 <td>{row.evaluation_state}</td>
@@ -58,10 +68,10 @@ export function StrategyBoard({ strategies }: { strategies: MseStrategy[] }) {
                   <button type="button" className="text-xs text-primary" onClick={() => void toggle(row)}>
                     {row.is_enabled ? "Pause" : "Enable"}
                   </button>
-                  <Link href="/backtesting" className="text-xs text-primary">
+                  <Link href={`/backtesting?strategy=${row.id}`} className="text-xs text-primary">
                     Send to backtest
                   </Link>
-                  <Link href="/paper-trading" className="text-xs text-primary">
+                  <Link href={`/paper-trading?strategy=${row.id}`} className="text-xs text-primary">
                     Deploy to paper
                   </Link>
                 </td>
@@ -95,6 +105,7 @@ export function StrategyBoard({ strategies }: { strategies: MseStrategy[] }) {
             )}
           </pre>
         ) : null}
+        {forbidden ? <ForbiddenState detail="The current role cannot enable or pause strategies." /> : null}
         {message ? <p className="mt-3 text-sm text-muted-foreground">{message}</p> : null}
       </aside>
     </div>

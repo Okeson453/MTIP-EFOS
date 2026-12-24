@@ -3,15 +3,20 @@
 import { FormEvent, useState } from "react";
 import { clientJson } from "@/lib/client-api";
 import { useSession } from "@/lib/session";
+import { emergencyConfirmReady } from "@/lib/ui-logic";
+import { useToast } from "@/components/ui/Toast";
+import { ForbiddenState } from "@/components/ui/states";
 
 export function EmergencyModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { session, signIn } = useSession();
+  const { push } = useToast();
   const [email, setEmail] = useState("owner@localhost");
   const [password, setPassword] = useState("");
   const [reason, setReason] = useState("");
   const [mfa, setMfa] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [forbidden, setForbidden] = useState(false);
 
   if (!open) {
     return null;
@@ -21,6 +26,11 @@ export function EmergencyModal({ open, onClose }: { open: boolean; onClose: () =
     event.preventDefault();
     setError(null);
     setMessage(null);
+    setForbidden(false);
+    if (!emergencyConfirmReady(reason)) {
+      setError("Reason must be at least 3 characters.");
+      return;
+    }
     try {
       const active = session ?? (await signIn(email, password));
       const payload = await clientJson<{ mode: string }>("/api/v1/rme/emergency", {
@@ -29,8 +39,14 @@ export function EmergencyModal({ open, onClose }: { open: boolean; onClose: () =
         body: JSON.stringify({ reason, mfa_code: mfa || undefined }),
       });
       setMessage(`Operational mode is now ${payload.mode}.`);
+      push(`Operational mode is now ${payload.mode}.`);
     } catch (caught) {
+      const status = (caught as Error & { status?: number }).status;
+      if (status === 403) {
+        setForbidden(true);
+      }
       setError(caught instanceof Error ? caught.message : "Emergency suspension failed");
+      push(caught instanceof Error ? caught.message : "Emergency suspension failed", "danger");
     }
   }
 
@@ -75,6 +91,7 @@ export function EmergencyModal({ open, onClose }: { open: boolean; onClose: () =
             Cancel
           </button>
         </div>
+        {forbidden ? <ForbiddenState detail="The current role cannot trigger emergency suspension." /> : null}
         {message ? <p className="mt-3 text-sm text-warn">{message}</p> : null}
         {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
       </form>

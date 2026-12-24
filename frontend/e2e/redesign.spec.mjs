@@ -7,11 +7,14 @@ mkdirSync(ARTIFACTS, { recursive: true });
 const ROUTES = [
   ["/", "Executive Overview"],
   ["/market/scanner", "Live Token Scanner"],
+  ["/market/directory", "Token Directory"],
   ["/market/launches", "New Token Launches"],
   ["/market/security", "Token Security Intelligence"],
   ["/market/pairs", "Pairs"],
   ["/wallets", "Smart-Money Tracker"],
   ["/wallets/new", "Wallet Onboarding"],
+  ["/wallets/import", "Wallet import"],
+  ["/wallets/watchlists", "Watchlists"],
   ["/wallets/clusters", "Wallet Relationship Graph"],
   ["/opportunities", "Opportunity Intelligence Board"],
   ["/agents", "Six-Agent Command Center"],
@@ -43,10 +46,21 @@ test.describe("Obsidian Signal redesign", () => {
         errors.push(message.text());
       }
     });
+    await page.setViewportSize({ width: 1440, height: 900 });
     for (const [route, heading] of ROUTES) {
       await page.goto(route);
       await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
       await assertNoOverflow(page);
+    }
+    for (const viewport of [
+      { width: 1024, height: 768 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      for (const route of ["/", "/market/scanner", "/wallets", "/opportunities", "/portfolio", "/risk", "/execution"]) {
+        await page.goto(route);
+        await assertNoOverflow(page);
+      }
     }
     expect(errors.filter((item) => !/websocket|WebSocket|favicon/i.test(item))).toEqual([]);
   });
@@ -72,31 +86,58 @@ test.describe("Obsidian Signal redesign", () => {
   });
 
   test("detail routes stay reachable and overflow-free", async ({ page, request }) => {
-    const scanner = await request.get("http://localhost:8000/api/v1/mcie/scanner");
-    const pairs = await request.get("http://localhost:8000/api/v1/pairs");
-    const rankings = await request.get("http://localhost:8000/api/v1/htis/rankings");
-    const opportunities = await request.get("http://localhost:8000/api/v1/mse/opportunities");
-    const token = (await scanner.json()).tokens[0];
-    const pair = (await pairs.json()).pairs[0];
-    const wallet = (await rankings.json()).rankings[0];
-    const opportunity = (await opportunities.json()).opportunities[0];
-    const details = [
-      [`/market/tokens/${token.chain}/${token.address}`, "MCIE risk panel"],
-      [`/market/pairs/${pair.pair_address}`, "Pair and liquidity detail"],
-      [`/wallets/${wallet.chain}/${wallet.address}`, "Wallet intelligence"],
-      [`/opportunities/${opportunity.token_id}`, "MSE breakdown"],
-      ["/agents/scout", "scout agent"],
-    ];
+    async function liveDetails() {
+      const scanner = await request.get("http://localhost:8000/api/v1/mcie/scanner");
+      const pairs = await request.get("http://localhost:8000/api/v1/pairs");
+      const rankings = await request.get("http://localhost:8000/api/v1/htis/rankings");
+      const opportunities = await request.get("http://localhost:8000/api/v1/mse/opportunities");
+      const clusters = await request.get("http://localhost:8000/api/v1/wie/clusters");
+      const strategies = await request.get("http://localhost:8000/api/v1/mse/strategies");
+      const backtests = await request.get("http://localhost:8000/api/v1/hre/backtests");
+      const decisions = await request.get("http://localhost:8000/api/v1/mae/decisions");
+      const token = (await scanner.json()).tokens[0];
+      const pair = (await pairs.json()).pairs[0];
+      const wallet = (await rankings.json()).rankings[0];
+      const opportunity = (await opportunities.json()).opportunities[0];
+      const cluster = (await clusters.json()).clusters[0];
+      const strategy = (await strategies.json()).strategies[0];
+      const backtest = (await backtests.json()).backtests[0];
+      const decision = (await decisions.json()).decisions[0];
+      return [
+        [`/market/tokens/${token.chain}/${token.address}`, "MCIE risk panel"],
+        [`/market/pairs/${pair.pair_address}`, "Pair and liquidity detail"],
+        [`/wallets/${wallet.chain}/${wallet.address}`, "Wallet intelligence"],
+        [`/opportunities/${opportunity.token_id}`, "MSE breakdown"],
+        ["/agents/scout", "scout agent"],
+        [`/wallets/clusters/${cluster.id}`, "Cluster membership"],
+        [`/wallets/clusters?cluster=${cluster.id}`, "Focused cluster"],
+        [`/strategies/${strategy.id}`, "Send to backtest"],
+        [`/backtesting/${backtest.id}`, "SIMULATED BACKTEST"],
+        [`/agents/decisions/${decision.id}`, "Decision provenance"],
+      ];
+    }
+    async function openDetail(route, marker) {
+      await page.goto(route);
+      if (await page.getByText(/failed with 429/).count()) {
+        await page.waitForTimeout(5000);
+        await page.reload();
+      }
+      await expect(page.getByText(marker).first()).toBeVisible();
+      await assertNoOverflow(page);
+    }
+    const allDetails = await liveDetails();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const [route, marker] of allDetails) {
+      await openDetail(route, marker);
+    }
     for (const viewport of [
-      { width: 1440, height: 900 },
       { width: 1024, height: 768 },
       { width: 390, height: 844 },
     ]) {
       await page.setViewportSize(viewport);
-      for (const [route, marker] of details) {
-        await page.goto(route);
-        await expect(page.getByText(marker).first()).toBeVisible();
-        await assertNoOverflow(page);
+      const focused = (await liveDetails()).filter(([route]) => /clusters|strategies|backtesting|decisions/.test(route));
+      for (const [route, marker] of focused) {
+        await openDetail(route, marker);
       }
     }
   });
@@ -131,5 +172,33 @@ test.describe("Obsidian Signal redesign", () => {
     await page.getByRole("button", { name: "Menu" }).click();
     await expect(page.getByRole("link", { name: "Live Token Scanner" })).toBeVisible();
     await page.screenshot({ path: `${ARTIFACTS}/ui-mobile-overview.png` });
+  });
+
+  test("chain filter, sorting, pagination, and risk confirmation", async ({ page, request }) => {
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 1024, height: 768 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto("/market/scanner");
+      await page.getByRole("button", { name: /Price/ }).click();
+      await expect(page.getByText(/rows · page/)).toBeVisible();
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText(/page 2 of/)).toBeVisible();
+      await page.locator("#chain-selector").selectOption("solana");
+      await expect(page).toHaveURL(/chain=solana/);
+      await expect(page.getByText("chain solana")).toBeVisible();
+      await assertNoOverflow(page);
+
+      await page.goto("/risk");
+      await page.getByRole("button", { name: "Trigger emergency suspension" }).click();
+      await expect(page.getByRole("dialog", { name: "Emergency suspension confirmation" })).toBeVisible();
+      await page.getByRole("button", { name: "Cancel" }).click();
+      await expect(page.getByRole("dialog", { name: "Emergency suspension confirmation" })).toHaveCount(0);
+    }
+
+    const mode = await request.get("http://localhost:8000/api/v1/rme/status");
+    expect((await mode.json()).mode).toBe("paper");
   });
 });

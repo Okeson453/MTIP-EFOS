@@ -4,9 +4,13 @@ import { FormEvent, useEffect, useState } from "react";
 import { clientJson } from "@/lib/client-api";
 import { useSession } from "@/lib/session";
 import { OperatorAuth } from "@/components/ui/OperatorAuth";
+import { EmergencyModal } from "@/components/shell/EmergencyModal";
+import { ForbiddenState } from "@/components/ui/states";
+import { useToast } from "@/components/ui/Toast";
 
 export function RiskConsole({ mode, limits }: { mode: string; limits: Record<string, string | number | null> }) {
   const { session, signIn } = useSession();
+  const { push } = useToast();
   const [email, setEmail] = useState("owner@localhost");
   const [password, setPassword] = useState("");
   const [reason, setReason] = useState("operator risk console action");
@@ -14,6 +18,8 @@ export function RiskConsole({ mode, limits }: { mode: string; limits: Record<str
   const [draft, setDraft] = useState(limits);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [forbidden, setForbidden] = useState(false);
+  const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [authorizations, setAuthorizations] = useState<{ id: string; status: string; proposal_id: string }[]>([]);
 
   useEffect(() => {
@@ -24,7 +30,12 @@ export function RiskConsole({ mode, limits }: { mode: string; limits: Record<str
       token: session.token,
     })
       .then((payload) => setAuthorizations(payload.authorizations))
-      .catch((caught: Error) => setError(caught.message));
+      .catch((caught: Error & { status?: number }) => {
+        if (caught.status === 403) {
+          setForbidden(true);
+        }
+        setError(caught.message);
+      });
   }, [session]);
 
   async function token() {
@@ -33,6 +44,7 @@ export function RiskConsole({ mode, limits }: { mode: string; limits: Record<str
 
   async function postMode(path: string) {
     setError(null);
+    setForbidden(false);
     try {
       const active = await token();
       const payload = await clientJson<{ mode: string }>(path, {
@@ -41,7 +53,12 @@ export function RiskConsole({ mode, limits }: { mode: string; limits: Record<str
         body: JSON.stringify({ reason, mfa_code: mfa || undefined }),
       });
       setMessage(`Operational mode is now ${payload.mode}.`);
+      push(`Operational mode is now ${payload.mode}.`);
     } catch (caught) {
+      const status = (caught as Error & { status?: number }).status;
+      if (status === 403) {
+        setForbidden(true);
+      }
       setError(caught instanceof Error ? caught.message : "Mode change failed");
     }
   }
@@ -49,6 +66,7 @@ export function RiskConsole({ mode, limits }: { mode: string; limits: Record<str
   async function saveLimits(event: FormEvent) {
     event.preventDefault();
     setError(null);
+    setForbidden(false);
     try {
       const active = await token();
       const body: Record<string, unknown> = { mfa_code: mfa || undefined };
@@ -63,7 +81,12 @@ export function RiskConsole({ mode, limits }: { mode: string; limits: Record<str
         body: JSON.stringify(body),
       });
       setMessage("Hard risk limits updated.");
+      push("Hard risk limits updated.");
     } catch (caught) {
+      const status = (caught as Error & { status?: number }).status;
+      if (status === 403) {
+        setForbidden(true);
+      }
       setError(caught instanceof Error ? caught.message : "Risk config update failed");
     }
   }
@@ -81,7 +104,7 @@ export function RiskConsole({ mode, limits }: { mode: string; limits: Record<str
           <input className="mt-1 w-full rounded border border-input bg-background px-3 py-2" value={reason} onChange={(event) => setReason(event.target.value)} />
         </label>
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" className="rounded bg-destructive px-3 py-2 text-sm text-white" onClick={() => void postMode("/api/v1/rme/emergency")}>
+          <button type="button" className="rounded bg-destructive px-3 py-2 text-sm text-white" onClick={() => setEmergencyOpen(true)}>
             Trigger emergency suspension
           </button>
           <button type="button" className="rounded border border-border px-3 py-2 text-sm" onClick={() => void postMode("/api/v1/rme/emergency/reset")}>
@@ -126,8 +149,10 @@ export function RiskConsole({ mode, limits }: { mode: string; limits: Record<str
           </ul>
         )}
       </section>
+      {forbidden ? <ForbiddenState detail="The current role cannot change risk mode, limits, or authorizations." /> : null}
       {message ? <p className="text-sm text-warn">{message}</p> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      <EmergencyModal open={emergencyOpen} onClose={() => setEmergencyOpen(false)} />
     </div>
   );
 }

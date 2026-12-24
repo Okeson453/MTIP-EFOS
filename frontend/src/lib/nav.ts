@@ -23,6 +23,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Market Intelligence",
     items: [
       { href: "/market/scanner", label: "Live Token Scanner" },
+      { href: "/market/directory", label: "Token Directory" },
       { href: "/market/launches", label: "New Launches" },
       { href: "/market/security", label: "Token Security MCIE" },
       { href: "/market/pairs", label: "Pairs & Liquidity" },
@@ -34,6 +35,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/wallets", label: "Smart-Money Tracker" },
       { href: "/wallets/new", label: "Wallet Onboarding" },
+      { href: "/wallets/watchlists", label: "Watchlists" },
       { href: "/wallets/clusters", label: "Wallet Clusters" },
     ],
   },

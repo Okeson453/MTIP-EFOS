@@ -6,7 +6,7 @@ import { useSession } from "@/lib/session";
 
 const KINDS = ["strategy", "wallet_follow", "walk_forward", "monte_carlo", "regime", "replay"];
 
-export function BacktestControls() {
+export function BacktestControls({ strategyId }: { strategyId?: string }) {
   const { session, signIn } = useSession();
   const [kind, setKind] = useState("strategy");
   const [family, setFamily] = useState("independent");
@@ -31,6 +31,7 @@ export function BacktestControls() {
   return (
     <section className="rounded border border-border bg-card p-4">
       <h2 className="text-sm font-medium">Launch simulated run</h2>
+      {strategyId ? <p className="mt-2 text-sm text-muted-foreground">Strategy context {strategyId}</p> : null}
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-sm">
           Kind

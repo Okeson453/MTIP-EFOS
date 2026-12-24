@@ -3,31 +3,46 @@
 import { useState } from "react";
 import { clientJson } from "@/lib/client-api";
 import { useSession } from "@/lib/session";
+import { ForbiddenState } from "@/components/ui/states";
+import { useToast } from "@/components/ui/Toast";
 
 export function HealthOps() {
   const { session, signIn } = useSession();
+  const { push } = useToast();
   const [email, setEmail] = useState("owner@localhost");
   const [password, setPassword] = useState("");
   const [mfa, setMfa] = useState("");
   const [recordId, setRecordId] = useState("");
   const [dlq, setDlq] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [forbidden, setForbidden] = useState(false);
 
   async function token() {
     return session ?? (await signIn(email, password));
   }
 
+  function fail(error: unknown, fallback: string) {
+    const status = (error as Error & { status?: number }).status;
+    if (status === 403) {
+      setForbidden(true);
+    }
+    setMessage(error instanceof Error ? error.message : fallback);
+    push(error instanceof Error ? error.message : fallback, "danger");
+  }
+
   async function inspect() {
+    setForbidden(false);
     try {
       const active = await token();
       const payload = await clientJson<Record<string, unknown>>("/api/v1/deployment/dlq", { token: active.token });
       setDlq(JSON.stringify(payload, null, 2));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "DLQ inspect failed");
+      fail(error, "DLQ inspect failed");
     }
   }
 
   async function replay() {
+    setForbidden(false);
     try {
       const active = await token();
       const payload = await clientJson<Record<string, unknown>>("/api/v1/deployment/dlq/replay", {
@@ -36,12 +51,14 @@ export function HealthOps() {
         body: JSON.stringify({ record_id: recordId, mfa_code: mfa || undefined }),
       });
       setMessage(JSON.stringify(payload));
+      push("DLQ replay submitted.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "DLQ replay failed");
+      fail(error, "DLQ replay failed");
     }
   }
 
   async function reconcile() {
+    setForbidden(false);
     try {
       const active = await token();
       const payload = await clientJson<Record<string, unknown>>("/api/v1/deployment/reconcile", {
@@ -49,18 +66,21 @@ export function HealthOps() {
         token: active.token,
       });
       setMessage(JSON.stringify(payload));
+      push("Reconciliation submitted.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Reconcile failed");
+      fail(error, "Reconcile failed");
     }
   }
 
   async function runAal() {
+    setForbidden(false);
     try {
       const active = await token();
       const payload = await clientJson<Record<string, unknown>>("/api/v1/aal/runs", { method: "POST", token: active.token });
       setMessage(JSON.stringify(payload));
+      push("AAL cycle submitted.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "AAL cycle failed");
+      fail(error, "AAL cycle failed");
     }
   }
 
@@ -87,6 +107,7 @@ export function HealthOps() {
           Run AAL cycle
         </button>
       </div>
+      {forbidden ? <ForbiddenState detail="The current role cannot inspect or replay the dead-letter queue." /> : null}
       {dlq ? <pre className="overflow-x-auto font-mono text-[11px] text-muted-foreground">{dlq}</pre> : null}
       {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
     </section>

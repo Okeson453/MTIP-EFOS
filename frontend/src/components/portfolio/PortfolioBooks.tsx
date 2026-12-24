@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import type { TaeBook } from "@/lib/api";
+import { SortableTable } from "@/components/ui/SortableTable";
+import { SignalChart } from "@/components/ui/SignalChart";
 
 const BOOKS = ["live", "paper", "shadow", "simulated"] as const;
 
@@ -12,18 +14,29 @@ type Perf = {
   pnl: Record<string, { value: string | null; available: boolean; state: string }>;
 };
 
+type CostMetric = { value: string | null; available: boolean; state: string };
+
 export function PortfolioBooks({
   books,
   performance,
   transactions,
+  costs,
+  wallets,
+  positions,
+  orders,
 }: {
   books: { live: TaeBook; paper: TaeBook; shadow: TaeBook; simulated: TaeBook };
   performance: Record<(typeof BOOKS)[number], Perf>;
   transactions: { id: string; chain: string; tx_hash: string; block_time: string; status: string; fee_native: string | null }[];
+  costs: Record<(typeof BOOKS)[number], { costs: Record<string, CostMetric>; result_label: string }>;
+  wallets: { address: string; chain?: string; label?: string | null }[];
+  positions: { live: { id: string; symbol: string | null; quantity: string | null; result_label: string }[]; paper: { id: string; symbol: string | null; quantity: string | null; result_label: string }[] };
+  orders: { id: string; symbol: string | null; side: string; status: string; mode: string; result_label: string }[];
 }) {
   const [book, setBook] = useState<(typeof BOOKS)[number]>("live");
   const current = books[book];
   const perf = performance[book];
+  const bookCosts = costs[book];
   const csv = useMemo(() => {
     const header = "id,chain,tx_hash,block_time,status,fee_native";
     const rows = transactions.map((row) => [row.id, row.chain, row.tx_hash, row.block_time, row.status, row.fee_native ?? ""].join(","));
@@ -39,6 +52,23 @@ export function PortfolioBooks({
     link.click();
     URL.revokeObjectURL(url);
   }
+
+  const pnlPoints = (["realized", "unrealized", "daily", "weekly", "monthly", "lifetime"] as const).map((window) => {
+    const point = perf.pnl[window] ?? current.pnl[window];
+    return {
+      label: window,
+      value: point?.available && point.value !== null ? Number(point.value) : null,
+      state: point?.state || "unavailable",
+    };
+  });
+  const comparisonPoints = BOOKS.map((name) => {
+    const point = performance[name].pnl.lifetime ?? books[name].pnl.lifetime;
+    return {
+      label: name,
+      value: point?.available && point.value !== null ? Number(point.value) : null,
+      state: point?.state || "unavailable",
+    };
+  });
 
   return (
     <div className="space-y-4">
@@ -66,6 +96,10 @@ export function PortfolioBooks({
           </article>
         ))}
       </section>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <SignalChart title={`${book} PnL windows`} points={pnlPoints} />
+        <SignalChart title="Book lifetime comparison" points={comparisonPoints} color="var(--chart-2)" />
+      </div>
       <section className="rounded border border-border bg-card p-4">
         <h2 className="text-sm font-medium">Reconciliation</h2>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -90,35 +124,76 @@ export function PortfolioBooks({
           })}
         </dl>
       </section>
-      <section className="overflow-x-auto rounded border border-border bg-card">
+      <section className="rounded border border-border bg-card p-4">
+        <h2 className="text-sm font-medium">Book costs</h2>
+        <p className="mt-1 text-xs text-muted-foreground">GET /api/v1/tae/costs · {bookCosts.result_label}</p>
+        <dl className="mt-3 grid gap-2 sm:grid-cols-3">
+          {Object.entries(bookCosts.costs).map(([key, metric]) => (
+            <div key={key}>
+              <dt className="font-mono text-xs uppercase text-muted-foreground">{key}</dt>
+              <dd className="font-mono text-sm">{metric.available ? metric.value : metric.state}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <section className="rounded border border-border bg-card">
+        <h2 className="px-4 pt-4 text-sm font-medium">Ledger wallets</h2>
+        <SortableTable
+          rows={wallets}
+          rowKey={(row) => `${row.chain ?? "unknown"}-${row.address}`}
+          empty="No ledger wallets are recorded."
+          columns={[
+            { key: "chain", label: "Chain", value: (row) => row.chain ?? "unavailable" },
+            { key: "address", label: "Address", value: (row) => row.address },
+            { key: "label", label: "Label", value: (row) => row.label ?? "unlabelled" },
+          ]}
+        />
+      </section>
+      <section className="rounded border border-border bg-card p-4">
+        <h2 className="text-sm font-medium">Ledger positions</h2>
+        <p className="mt-2 text-sm text-muted-foreground">Live {positions.live.length} · paper {positions.paper.length}. Paper positions stay labelled paper.</p>
+        <ul className="mt-2 space-y-1 font-mono text-xs">
+          {[...positions.live, ...positions.paper].map((row) => (
+            <li key={row.id}>
+              {row.symbol || "unlabelled"} · {row.quantity ?? "unavailable"} · {row.result_label}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="rounded border border-border bg-card">
+        <h2 className="px-4 pt-4 text-sm font-medium">Ledger orders</h2>
+        <SortableTable
+          rows={orders}
+          rowKey={(row) => row.id}
+          empty="No ledger orders are recorded."
+          columns={[
+            { key: "symbol", label: "Symbol", value: (row) => row.symbol },
+            { key: "side", label: "Side", value: (row) => row.side },
+            { key: "status", label: "Status", value: (row) => row.status },
+            { key: "mode", label: "Mode", value: (row) => row.mode },
+            { key: "label", label: "Label", value: (row) => row.result_label },
+          ]}
+        />
+      </section>
+      <section className="rounded border border-border bg-card">
         <div className="flex items-center justify-between px-4 pt-4">
           <h2 className="text-sm font-medium">Transaction ledger</h2>
           <button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={exportCsv}>
             Export CSV
           </button>
         </div>
-        <table className="terminal-table">
-          <thead>
-            <tr>
-              <th>Chain</th>
-              <th>Hash</th>
-              <th>Status</th>
-              <th>Fee</th>
-              <th>Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            {transactions.map((row) => (
-              <tr key={row.id}>
-                <td>{row.chain}</td>
-                <td className="font-mono text-xs">{row.tx_hash}</td>
-                <td>{row.status}</td>
-                <td className="num">{row.fee_native ?? "unavailable"}</td>
-                <td className="num">{row.block_time}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <SortableTable
+          rows={transactions}
+          rowKey={(row) => row.id}
+          empty="No transactions are recorded."
+          columns={[
+            { key: "chain", label: "Chain", value: (row) => row.chain },
+            { key: "hash", label: "Hash", value: (row) => row.tx_hash },
+            { key: "status", label: "Status", value: (row) => row.status },
+            { key: "fee", label: "Fee", numeric: true, value: (row) => row.fee_native },
+            { key: "time", label: "Time", numeric: true, value: (row) => row.block_time },
+          ]}
+        />
       </section>
     </div>
   );

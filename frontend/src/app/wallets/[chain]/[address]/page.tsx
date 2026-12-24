@@ -50,7 +50,7 @@ export default async function WalletDetailPage({
         <Kpi label="Trades" value={String(profile?.performance?.trade_count ?? "unavailable")} />
         <Kpi label="Reputation" value={loaded.data?.reputation?.reputation_score ?? "unavailable"} />
       </section>
-      <WalletActions address={address} />
+      <WalletActions address={address} tags={profile?.tags ?? []} monitored={Boolean(profile?.is_monitored)} />
       <section className="rounded border border-border bg-card p-4">
         <h2 className="text-sm font-medium">Reconstruction snapshot</h2>
         <p className="mt-2 text-sm text-muted-foreground">

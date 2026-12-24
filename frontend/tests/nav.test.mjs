@@ -9,11 +9,13 @@ test("terminal exposes the six Obsidian Signal navigation groups", () => {
     "Executive Overview",
     "Alerts Center",
     "Live Token Scanner",
+    "Token Directory",
     "New Launches",
     "Token Security MCIE",
     "Pairs & Liquidity",
     "Smart-Money Tracker",
     "Wallet Onboarding",
+    "Watchlists",
     "Wallet Clusters",
     "Opportunity Board",
     "Six-Agent Command Center",
@@ -31,7 +33,7 @@ test("terminal exposes the six Obsidian Signal navigation groups", () => {
   for (const label of labels) {
     assert.match(navSource, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
-  assert.equal(labels.length, 21);
+  assert.equal(labels.length, 23);
 });
 
 test("navigation source contains no fabricated market figures", () => {

@@ -1,14 +1,15 @@
 import { Banner, ErrorState, Kpi, PageHeader } from "@/components/ui/states";
 import { fetchDeploymentReadiness, fetchRmeAssessments, fetchRmeSigner, fetchRmeStatus, fetchRmeStops, fetchRmeTrailing } from "@/lib/api";
-import { fetchRmeConfig } from "@/lib/more-api";
+import { fetchRmeConfig, fetchRmeExposure } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
 import { RiskConsole } from "@/components/risk/RiskConsole";
+import { SignalChart } from "@/components/ui/SignalChart";
 
 export const dynamic = "force-dynamic";
 
 export default async function RiskPage() {
   const loaded = await loadPage(async () => {
-    const [status, signer, assessments, stops, trailing, config, readiness] = await Promise.all([
+    const [status, signer, assessments, stops, trailing, config, readiness, exposure] = await Promise.all([
       fetchRmeStatus(),
       fetchRmeSigner(),
       fetchRmeAssessments(),
@@ -16,13 +17,20 @@ export default async function RiskPage() {
       fetchRmeTrailing(),
       fetchRmeConfig(),
       fetchDeploymentReadiness(),
+      fetchRmeExposure(),
     ]);
-    return { status, signer, assessments, stops, trailing, config, readiness };
+    return { status, signer, assessments, stops, trailing, config, readiness, exposure };
   });
   if (!loaded.data) {
     return <ErrorState title="Risk Console RME" detail={loaded.error || "Backend unavailable"} retryHref="/risk" />;
   }
-  const { status, signer, assessments, stops, trailing, config, readiness } = loaded.data;
+  const { status, signer, assessments, stops, trailing, config, readiness, exposure } = loaded.data;
+  const chainExposure = (exposure.chain_exposure_usd ?? {}) as Record<string, string>;
+  const exposurePoints = [
+    { label: "capital", value: exposure.capital_available ? Number(exposure.capital_usd) : null, state: String(exposure.capital_source ?? "unavailable") },
+    { label: "exposure", value: exposure.exposure_available ? Number(exposure.exposure_usd) : null, state: "unavailable" },
+    ...Object.entries(chainExposure).map(([label, value]) => ({ label, value: Number(value) })),
+  ];
   return (
     <div className="space-y-5">
       <PageHeader
@@ -39,6 +47,13 @@ export default async function RiskPage() {
         <Kpi label="Signer" value={signer.ready ? "ready" : signer.status} hint={signer.keys_exposed ? "keys exposed" : "keys isolated"} />
         <Kpi label="Open positions" value={String(status.exposure.open_positions)} />
       </section>
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi label="Daily loss" value={exposure.daily_loss_pct ? String(exposure.daily_loss_pct) : "unavailable"} hint={String(exposure.daily_loss_source ?? "")} />
+        <Kpi label="Drawdown" value={exposure.drawdown_pct ? String(exposure.drawdown_pct) : "unavailable"} hint={String(exposure.drawdown_source ?? "")} />
+        <Kpi label="Prices missing" value={String(exposure.prices_missing ?? "unavailable")} />
+        <Kpi label="Chain books" value={String(Object.keys(chainExposure).length)} hint="empty chain map stays empty" />
+      </section>
+      <SignalChart title="RME exposure allocation" points={exposurePoints} color="var(--chart-5)" />
       <RiskConsole mode={status.mode} limits={config.limits} />
       <section className="overflow-x-auto rounded border border-border bg-card">
         <h2 className="px-4 pt-4 text-sm font-medium">Recent risk assessments</h2>

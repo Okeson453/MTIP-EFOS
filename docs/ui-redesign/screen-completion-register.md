@@ -12,8 +12,6 @@ Status vocabulary:
 
 Honesty constraints that every screen keeps: paper is the default; live signing and broadcast are blocked; Grok may be unset; paper/shadow/simulated results are never live profit; missing values stay unavailable, unverified, unconfigured, or insufficient_sample; Sui, Aptos, TON, and Tron stay reachability-only.
 
-Honesty constraints that every later screen must keep: paper is the default; live signing and broadcast are blocked; Grok may be unset; paper/shadow/simulated results are never live profit; missing values stay unavailable, unverified, unconfigured, or insufficient_sample; Sui, Aptos, TON, and Tron stay reachability-only.
-
 ## Register summary
 
 | Group | Screens | Redesign status | Current coverage |
@@ -48,11 +46,11 @@ Honesty constraints that every later screen must keep: paper is the default; liv
 | ID | Screen | Current coverage | Current route | Primary endpoints | Redesign | Desktop | Tablet | Mobile |
 |---|---|---|---|---|---|---|---|---|
 | MI-01 | Live token scanner | partial | `/scanner` | `/api/v1/mcie/scanner`, `/api/v1/pairs`, `/api/v1/tokens` | implemented | verified | verified | verified |
-| MI-02 | Token directory | absent | none | `/api/v1/tokens` | partial | verified | verified | verified |
-| MI-03 | Token detail | partial | `/tokens/[address]` | `/api/v1/tokens/{address}`, `/api/v1/mcie/security/{mint}`, `/api/v1/wie/token-links` | partial | verified | verified | verified |
+| MI-02 | Token directory | absent | `/market/directory` | `/api/v1/tokens` | implemented | verified | verified | verified |
+| MI-03 | Token detail | partial | `/market/tokens/[chain]/[address]` | `/api/v1/tokens/{address}`, `/api/v1/mcie/security/{mint}`, `/api/v1/wie/token-links` | partial | verified | verified | verified |
 | MI-04 | Pair directory | partial | pair table on `/scanner` | `/api/v1/pairs` | implemented | verified | verified | verified |
 | MI-05 | Pair detail | partial | `/pairs/[address]` | `/api/v1/pairs/{pair_address}` | partial | verified | verified | verified |
-| MI-06 | Pool directory | absent | none | `/api/v1/pools` | implemented | verified | verified | verified |
+| MI-06 | Pool directory | absent | `/market/pairs` | `/api/v1/pools` | implemented | verified | verified | verified |
 | MI-07 | Pool detail | partial | pool block on pair detail | `/api/v1/pools`, `/api/v1/pairs/{pair_address}` | implemented | verified | verified | verified |
 | MI-08 | New token launches | partial | `/launches` | `/api/v1/mcie/launches`, `/api/v1/launches` | implemented | verified | verified | verified |
 | MI-09 | Token security intelligence | partial | `/security` | `/api/v1/mcie/security`, `/api/v1/mcie/security/{mint}`, `/api/v1/mcie/screening`, `/api/v1/mcie/signals`, `/api/v1/mcie/status` | implemented | verified | verified | verified |
@@ -62,37 +60,37 @@ Honesty constraints that every later screen must keep: paper is the default; liv
 | ID | Screen | Current coverage | Current route | Primary endpoints | Redesign | Desktop | Tablet | Mobile |
 |---|---|---|---|---|---|---|---|---|
 | WI-01 | Wallet intelligence home | partial | `/wallets` | `/api/v1/htis/wallets`, `/api/v1/htis/status`, `/api/v1/wie/clusters` | implemented | verified | verified | verified |
-| WI-02 | Wallet detail | partial | `/wallets/[address]` | `/api/v1/htis/wallets/{address}`, `/api/v1/wie/wallets/{address}`, funding, reputation, tags, monitor, reconstruct | partial | verified | verified | verified |
+| WI-02 | Wallet detail | partial | `/wallets/[chain]/[address]` | `/api/v1/htis/wallets/{address}`, `/api/v1/wie/wallets/{address}`, funding, reputation, tags, monitor, reconstruct | partial | verified | verified | verified |
 | WI-03 | Smart-money tracker | partial | `/smart-money` | `/api/v1/htis/smart-money` | implemented | verified | verified | verified |
 | WI-04 | Trader rankings | partial | `/traders` | `/api/v1/htis/rankings` | implemented | verified | verified | verified |
-| WI-05 | Wallet onboarding | absent | none | `POST /api/v1/htis/wallets` | implemented | verified | verified | verified |
-| WI-06 | Wallet import | absent | none | `POST /api/v1/htis/wallets/import` | partial | verified | verified | verified |
-| WI-07 | Reconstruction jobs | absent | none | `/api/v1/htis/jobs`, `POST /api/v1/htis/wallets/{address}/reconstruct` | implemented | verified | verified | verified |
-| WI-08 | Watchlists | absent | none | `/api/v1/htis/watchlists`, create, add member | partial | verified | verified | verified |
-| WI-09 | Relationship graph | partial | `/graph` | `/api/v1/wie/graph`, `/api/v1/wie/clusters`, `/api/v1/wie/status`, `/api/v1/wie/token-links` | implemented | verified | verified | verified |
-| WI-10 | Cluster detail | absent | none | `/api/v1/wie/clusters/{cluster_id}` | partial | verified | verified | verified |
-| WI-11 | Funding relationships | absent | none | `/api/v1/wie/wallets/{address}/funding` | implemented | verified | verified | verified |
+| WI-05 | Wallet onboarding | absent | `/wallets/new` | `POST /api/v1/htis/wallets` | implemented | verified | verified | verified |
+| WI-06 | Wallet import | absent | `/wallets/new`, `/wallets/import` | `POST /api/v1/htis/wallets/import` | implemented | verified | verified | verified |
+| WI-07 | Reconstruction jobs | absent | `/wallets/new` | `/api/v1/htis/jobs`, `POST /api/v1/htis/wallets/{address}/reconstruct` | implemented | verified | verified | verified |
+| WI-08 | Watchlists | absent | `/wallets/watchlists` | `/api/v1/htis/watchlists`, create, add member | implemented | verified | verified | verified |
+| WI-09 | Relationship graph | partial | `/wallets/clusters` | `/api/v1/wie/graph`, `/api/v1/wie/clusters`, `/api/v1/wie/token-links` | implemented | verified | verified | verified |
+| WI-10 | Cluster detail | absent | `/wallets/clusters/[clusterId]` | `/api/v1/wie/clusters/{cluster_id}` | implemented | verified | verified | verified |
+| WI-11 | Funding relationships | absent | `/wallets/[chain]/[address]` | `/api/v1/wie/wallets/{address}/funding` | implemented | verified | verified | verified |
 
 ## Opportunity Intelligence
 
 | ID | Screen | Current coverage | Current route | Primary endpoints | Redesign | Desktop | Tablet | Mobile |
 |---|---|---|---|---|---|---|---|---|
 | OI-01 | Opportunity board | partial | opportunity table on `/strategies` | `/api/v1/mse/opportunities`, `/api/v1/mse/regime`, `/api/v1/mse/status`, `/api/v1/mse/comparison` | implemented | verified | verified | verified |
-| OI-02 | Opportunity detail and score history | absent | none | `/api/v1/mse/opportunities/{token_id}/history` | implemented | verified | verified | verified |
+| OI-02 | Opportunity detail and score history | absent | `/opportunities/[opportunityId]` | `/api/v1/mse/opportunities/{token_id}/history` | implemented | verified | verified | verified |
 | OI-03 | Signal tape | partial | signals table on `/strategies` | `/api/v1/mse/signals`, `/api/v1/mcie/signals` | partial | verified | verified | verified |
 
 ## Six-Agent Command Center
 
 | ID | Screen | Current coverage | Current route | Primary endpoints | Redesign | Desktop | Tablet | Mobile |
 |---|---|---|---|---|---|---|---|---|
-| AC-01 | Agent command center | partial | `/agents` | `/api/v1/mae/status`, `/api/v1/agents/status`, `/api/v1/mae/heartbeats`, `/api/v1/mae/costs`, `/api/v1/mae/decisions`, `/api/v1/mae/executions`, `/api/v1/mae/proposals`, `POST /api/v1/mae/runs` | partial | verified | verified | verified |
+| AC-01 | Agent command center | partial | `/agents` | `/api/v1/mae/status`, `/api/v1/mae/heartbeats`, `/api/v1/mae/decisions`, `/api/v1/mae/executions`, `POST /api/v1/mae/runs` | implemented | verified | verified | verified |
 | AC-02 | Scout detail | absent | agent card only | MAE status, heartbeats, costs, decisions filtered to scout | implemented | verified | verified | verified |
 | AC-03 | Filter detail | absent | agent card only | same, filter | implemented | verified | verified | verified |
 | AC-04 | Analyst detail | absent | agent card only | same, analyst | implemented | verified | verified | verified |
 | AC-05 | Risk agent detail | absent | agent card only | same, risk | implemented | verified | verified | verified |
 | AC-06 | Executor detail | absent | agent card only | same, executor | implemented | verified | verified | verified |
 | AC-07 | Logger detail | absent | agent card only | same, logger | implemented | verified | verified | verified |
-| AC-08 | Decision detail | absent | none | `/api/v1/mae/decisions/{decision_id}` | partial | verified | verified | verified |
+| AC-08 | Decision detail | absent | `/agents/decisions/[decisionId]` | `/api/v1/mae/decisions/{decision_id}` | implemented | verified | verified | verified |
 | AC-09 | Agent execution log | partial | executions table on `/agents` | `/api/v1/mae/executions` | implemented | verified | verified | verified |
 
 ## Risk Governance
@@ -112,9 +110,9 @@ Honesty constraints that every later screen must keep: paper is the default; liv
 | ID | Screen | Current coverage | Current route | Primary endpoints | Redesign | Desktop | Tablet | Mobile |
 |---|---|---|---|---|---|---|---|---|
 | SR-01 | Strategy management | partial | `/strategies` | `/api/v1/mse/strategies`, comparison, regime, signals, `/api/v1/tae/attribution` | implemented | verified | verified | verified |
-| SR-02 | Strategy detail and edit | absent | rule JSON only | `/api/v1/mse/strategies/{strategy_id}`, `PATCH /api/v1/mse/strategies/{strategy_id}` | partial | verified | verified | verified |
+| SR-02 | Strategy detail and edit | absent | `/strategies/[strategyId]` | `/api/v1/mse/strategies/{strategy_id}`, `PATCH /api/v1/mse/strategies/{strategy_id}` | partial | verified | verified | verified |
 | SR-03 | Backtesting workspace | partial | `/backtesting` | `/api/v1/hre/status`, `/api/v1/hre/coverage`, `/api/v1/hre/backtests`, `/api/v1/hre/replays`, `POST /api/v1/hre/runs` | implemented | verified | verified | verified |
-| SR-04 | Backtest detail | absent | none | `/api/v1/hre/backtests/{backtest_id}` | partial | verified | verified | verified |
+| SR-04 | Backtest detail | absent | `/backtesting/[backtestId]` | `/api/v1/hre/backtests/{backtest_id}` | implemented | verified | verified | verified |
 | SR-05 | Replay detail | partial | replay table | `/api/v1/hre/replays` | implemented | verified | verified | verified |
 
 ## Paper Trading
@@ -123,7 +121,7 @@ Honesty constraints that every later screen must keep: paper is the default; liv
 |---|---|---|---|---|---|---|---|---|
 | PT-01 | Paper book | partial | `/paper` | `/api/v1/hre/paper`, `/api/v1/mle/positions`, `POST /api/v1/hre/paper/runs` | partial | verified | verified | verified |
 | PT-02 | Shadow book | partial | shadow tables on `/paper` | `/api/v1/hre/shadow` | implemented | verified | verified | verified |
-| PT-03 | Paper validation | absent | none | `POST /api/v1/hre/paper/validation` | implemented | verified | verified | verified |
+| PT-03 | Paper validation | absent | `/paper-trading` | `POST /api/v1/hre/paper/validation` | implemented | verified | verified | verified |
 
 ## Live Trading & Execution
 
@@ -131,21 +129,21 @@ Honesty constraints that every later screen must keep: paper is the default; liv
 |---|---|---|---|---|---|---|---|---|
 | LT-01 | Autonomous trading desk | partial | `/trading` | `/api/v1/mae/status`, `/api/v1/mae/proposals`, `/api/v1/rme/status`, `/api/v1/mle/status` | implemented | verified | verified | verified |
 | LT-02 | Live readiness and activation | partial | `LiveReadinessGate` and `RiskControls` | `/api/v1/deployment/readiness`, `/api/v1/mle/readiness`, `POST /api/v1/deployment/activate-live`, `POST /api/v1/rme/mode/live` | implemented | verified | verified | verified |
-| LT-03 | Execution console | partial | quote preview on `/portfolio`; broadcast flag | `/api/v1/mle/quote`, `/api/v1/mle/venues`, `/api/v1/mle/attempts`, `/api/v1/mle/readiness`, `/api/v1/rme/signer`, `/api/v1/rme/authorizations`, `POST /api/v1/mle/execute`, `POST /api/v1/rme/sign` | partial | verified | verified | verified |
+| LT-03 | Execution console | partial | `/execution` | `/api/v1/mle/quote`, `/api/v1/mle/venues`, `/api/v1/mle/attempts`, `/api/v1/mle/readiness`, `/api/v1/rme/signer`, `POST /api/v1/mle/execute` | implemented | verified | verified | verified |
 | LT-04 | Open positions | partial | `/positions` | `/api/v1/mle/positions`, `/api/v1/positions`, `/api/v1/mle/portfolio` | implemented | verified | verified | verified |
 | LT-05 | Trade history | partial | `/history` | `/api/v1/mle/orders`, `/api/v1/mle/receipts`, `/api/v1/mle/attempts`, `/api/v1/orders`, `/api/v1/transactions`, `/api/v1/tae/costs` | implemented | verified | verified | verified |
-| LT-06 | Trading wallets | absent | none | `/api/v1/wallets` | partial | verified | verified | verified |
-| LT-07 | Execution reconciliation | absent | none | `/api/v1/mle/reconciliation` | partial | verified | verified | verified |
+| LT-06 | Trading wallets | absent | `/portfolio` | `/api/v1/wallets` | implemented | verified | verified | verified |
+| LT-07 | Execution reconciliation | absent | `/execution` | `/api/v1/mle/reconciliation` | implemented | verified | verified | verified |
 
 ## Portfolio & Accounting
 
 | ID | Screen | Current coverage | Current route | Primary endpoints | Redesign | Desktop | Tablet | Mobile |
 |---|---|---|---|---|---|---|---|---|
 | PA-01 | Portfolio books | partial | `/portfolio` | `/api/v1/portfolio`, `/api/v1/tae/status`, `/api/v1/tae/portfolio`, `/api/v1/mle/portfolio`, `/api/v1/mle/quote` | implemented | verified | verified | verified |
-| PA-02 | Performance analytics | partial | `/analytics` | `/api/v1/tae/status`, `/api/v1/tae/performance`, `/api/v1/tae/costs`, `/api/v1/tae/attribution`, `/api/v1/tae/agents`, `POST /api/v1/tae/runs` | partial | verified | verified | verified |
+| PA-02 | Performance analytics | partial | `/portfolio` | `/api/v1/tae/status`, `/api/v1/tae/performance`, `/api/v1/tae/costs`, `POST /api/v1/tae/runs` | implemented | verified | verified | verified |
 | PA-03 | Position accounting | partial | `/positions` | `/api/v1/positions`, `/api/v1/mle/positions` | implemented | verified | verified | verified |
-| PA-04 | Balances and ledger wallets | partial | balance tables on `/portfolio` | `/api/v1/portfolio`, `/api/v1/wallets` | partial | verified | verified | verified |
-| PA-05 | Transaction ledger | absent | none | `/api/v1/transactions` | implemented | verified | verified | verified |
+| PA-04 | Balances and ledger wallets | partial | `/portfolio` | `/api/v1/portfolio`, `/api/v1/wallets` | implemented | verified | verified | verified |
+| PA-05 | Transaction ledger | absent | `/portfolio` | `/api/v1/transactions` | implemented | verified | verified | verified |
 
 ## Multi-Chain & Providers
 
@@ -153,7 +151,7 @@ Honesty constraints that every later screen must keep: paper is the default; liv
 |---|---|---|---|---|---|---|---|---|
 | MC-01 | Multi-chain analytics | partial | `/chains` | `/api/v1/chains`, `/api/v1/chains/analytics`, `/api/v1/adapters/health`, `/api/v1/ingestion/status`, `/api/v1/ingestion/checkpoints`, `/api/v1/integrity` | implemented | verified | verified | verified |
 | MC-02 | Adapter and provider health | partial | adapter column on `/chains` | `/api/v1/adapters/health` | implemented | verified | verified | verified |
-| MC-03 | RPC failover and venues | absent | none | `/api/v1/deployment/rpc`, `/api/v1/mle/venues` | implemented | verified | verified | verified |
+| MC-03 | RPC failover and venues | absent | `/infrastructure/chains` | `/api/v1/deployment/rpc`, `/api/v1/mle/venues` | implemented | verified | verified | verified |
 | MC-04 | Integration status | partial | settings integration table | `/api/v1/system/config` | implemented | verified | verified | verified |
 
 ## Monitoring & Operations
@@ -163,19 +161,19 @@ Honesty constraints that every later screen must keep: paper is the default; liv
 | MO-01 | System health | partial | `/monitoring` | `/api/v1/aal/health`, `/api/v1/aal/status`, `/health`, `/ready`, `/api/v1/mae/heartbeats`, `POST /api/v1/aal/runs` | implemented | verified | verified | verified |
 | MO-02 | Ingestion operations | partial | checkpoints on `/chains` | `/api/v1/ingestion/status`, `/api/v1/ingestion/checkpoints`, `/api/v1/integrity` | implemented | verified | verified | verified |
 | MO-03 | Deployment status | partial | settings deployment panel | `/api/v1/deployment/status`, `/api/v1/deployment/rpc` | implemented | verified | verified | verified |
-| MO-04 | Dead-letter queue | absent | none | `/api/v1/deployment/dlq`, `POST /api/v1/deployment/dlq/replay` | implemented | verified | verified | verified |
+| MO-04 | Dead-letter queue | absent | `/infrastructure/health` | `/api/v1/deployment/dlq`, `POST /api/v1/deployment/dlq/replay` | implemented | verified | verified | verified |
 | MO-05 | Reconciliation | partial | balanced/mismatched field on settings | `/api/v1/deployment/reconciliation`, `POST /api/v1/deployment/reconcile`, `/api/v1/mle/reconciliation` | implemented | verified | verified | verified |
 | MO-06 | Audit log and chain verification | partial | `/audit` | `/api/v1/audit/events`, `/api/v1/audit/verify`, `/api/v1/aal/audit/verify` | implemented | verified | verified | verified |
 | MO-07 | Subsystem catalog | partial | overview subsystem table | `/api/v1/system/subsystems` | implemented | verified | verified | verified |
-| MO-08 | Metrics | absent | none | `/metrics` | partial | verified | verified | verified |
+| MO-08 | Metrics | absent | `/infrastructure/health` | `/metrics` | implemented | verified | verified | verified |
 
 ## Admin & Settings
 
 | ID | Screen | Current coverage | Current route | Primary endpoints | Redesign | Desktop | Tablet | Mobile |
 |---|---|---|---|---|---|---|---|---|
 | AD-01 | Settings home | partial | `/settings` | `/api/v1/system/config`, `/api/v1/auth/me` | implemented | verified | verified | verified |
-| AD-02 | Deployment controls | partial | readiness and status panels | `/api/v1/deployment/status`, `/api/v1/deployment/readiness`, `PUT /api/v1/deployment/controls` | partial | verified | verified | verified |
-| AD-03 | Screening thresholds | partial | settings form | `/api/v1/mcie/screening`, `PUT /api/v1/mcie/screening` | partial | verified | verified | verified |
+| AD-02 | Deployment controls | partial | `/settings` | `/api/v1/deployment/status`, `/api/v1/deployment/readiness`, `PUT /api/v1/deployment/controls` | implemented | verified | verified | verified |
+| AD-03 | Screening thresholds | partial | `/settings` | `/api/v1/mcie/screening`, `PUT /api/v1/mcie/screening` | implemented | verified | verified | verified |
 | AD-04 | Risk configuration | partial | read-only risk defaults | `/api/v1/rme/config`, `PUT /api/v1/rme/config` | implemented | verified | verified | verified |
 | AD-05 | Telegram configuration status | partial | telegram tile | `/api/v1/aal/telegram`, `/api/v1/system/config` | implemented | verified | verified | verified |
 | AD-06 | MFA enrollment | partial | `SecurityPanel` | `/api/v1/security/status`, `POST /api/v1/security/mfa/enroll`, `POST /api/v1/security/mfa/confirm` | implemented | verified | verified | verified |
@@ -186,14 +184,14 @@ Honesty constraints that every later screen must keep: paper is the default; liv
 | ID | Screen | Current coverage | Current route | Primary endpoints | Redesign | Desktop | Tablet | Mobile |
 |---|---|---|---|---|---|---|---|---|
 | NS-01 | Alerts and notification center | partial | `/alerts` | `/api/v1/aal/status`, `/api/v1/aal/alerts`, `/api/v1/notifications`, `WS /api/v1/aal/ws`, `WS /api/v1/dashboard/ws`, ack, resolve | implemented | verified | verified | verified |
-| NS-02 | Global Cmd-K search | absent | none | client composition over existing list/detail GETs; no new search API | implemented | verified | verified | verified |
-| NS-03 | Event history | partial | events table on `/alerts` | `/api/v1/aal/events`, `WS /api/v1/aal/ws` | partial | verified | verified | verified |
-| NS-04 | Scheduled reports | partial | report list on `/alerts` | `/api/v1/aal/reports` | partial | verified | verified | verified |
-| NS-05 | Telegram delivery attempts | absent | none | `/api/v1/aal/telegram` | implemented | verified | verified | verified |
+| NS-02 | Global Cmd-K search | absent | shell overlay | client composition over existing list/detail GETs; no new search API | implemented | verified | verified | verified |
+| NS-03 | Event history | partial | `/alerts` events tab | `/api/v1/aal/events`, `WS /api/v1/aal/ws` | implemented | verified | verified | verified |
+| NS-04 | Scheduled reports | partial | `/alerts` reports tab | `/api/v1/aal/reports` | implemented | verified | verified | verified |
+| NS-05 | Telegram delivery attempts | absent | `/alerts` | `/api/v1/aal/telegram` | implemented | verified | verified | verified |
 | HW-01 | Review modal | absent | none | read endpoints for the record under review | implemented | verified | verified | verified |
 | HW-02 | Results modal | absent | none | mutation response payloads already returned by existing POST/PUT/PATCH routes | implemented | verified | verified | verified |
 | HW-03 | Confirm modal | absent | none | ack, resolve, reconstruct, paper run, reconcile, MAE/TAE/AAL runs, MFA confirm | implemented | verified | verified | verified |
-| HW-04 | Edit modal | absent | none | screening, strategy patch, risk config, deployment controls, wallet tags | partial | verified | verified | verified |
+| HW-04 | Edit modal | absent | settings, strategies, risk, wallet detail | screening, strategy patch, risk config, deployment controls, wallet tags | implemented | verified | verified | verified |
 | HW-05 | Create modal | absent | none | wallet register/import, watchlist, HRE run, MFA enroll, vault write | implemented | verified | verified | verified |
 | HW-06 | Destructive or privileged confirm | partial | confirmation phrase field only | live activation, emergency, DLQ replay, secret rotation, gated execute | implemented | verified | verified | verified |
 | HW-07 | Research and validation results | partial | one-line HRE status text | `POST /api/v1/hre/runs`, `POST /api/v1/hre/paper/validation` | implemented | verified | verified | verified |
@@ -224,4 +222,4 @@ A screen may move from `not_started` only when all of the following are true:
 4. Auth, empty, error, and permission states that the screen can hit are reachable.
 5. Hidden workflows used by the screen (review, create, edit, confirm, results) are registered and working.
 
-Phases 2–24 close with every register row marked `implemented` or `partial`. Partial rows are limited by missing backend contracts or by workflows that the replacement surfaces only in part. See the [UI redesign verification report](ui-redesign-verification-report.md).
+The frontend remediation pass keeps every register row marked `implemented` or `partial`. Partial rows remain limited by missing backend contracts: no stored price history, no strategy create, no per-token paper order, no manual close, no alert mute, and no watchlist delete. See the [UI redesign verification report](ui-redesign-verification-report.md).

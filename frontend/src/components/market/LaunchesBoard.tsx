@@ -3,13 +3,17 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { EmptyState, StatusBadge } from "@/components/ui/states";
+import { SortableTable } from "@/components/ui/SortableTable";
 import { shortAddress, tokenLabel, type McieLaunch } from "@/lib/api";
+import { useChainFilter } from "@/lib/chain-filter";
+import { filterByChain } from "@/lib/ui-logic";
 
 export function LaunchesBoard({ launches }: { launches: McieLaunch[] }) {
+  const { chain } = useChainFilter();
   const [source, setSource] = useState("all");
   const [verdict, setVerdict] = useState("all");
   const sources = useMemo(() => Array.from(new Set(launches.map((launch) => launch.launchpad))).sort(), [launches]);
-  const rows = launches.filter(
+  const rows = filterByChain(launches, chain).filter(
     (launch) => (source === "all" || launch.launchpad === source) && (verdict === "all" || (launch.verdict ?? "pending") === verdict),
   );
 
@@ -40,45 +44,40 @@ export function LaunchesBoard({ launches }: { launches: McieLaunch[] }) {
       {rows.length === 0 ? (
         <EmptyState title="New Token Launches" detail="No launch rows match the current filters." />
       ) : (
-        <div className="overflow-x-auto rounded border border-border bg-card">
-          <table className="terminal-table">
-            <thead>
-              <tr>
-                <th>Token</th>
-                <th>Source</th>
-                <th>Deployer</th>
-                <th>Migration</th>
-                <th>MCIE</th>
-                <th>Launched</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((launch) => (
-                <tr key={launch.id}>
-                  <td>
-                    <Link href={`/market/tokens/${launch.chain}/${launch.token_address}`} className="text-primary">
-                      {tokenLabel(launch.symbol, launch.name, launch.token_address)}
+        <div className="rounded border border-border bg-card">
+          <SortableTable
+            rows={rows}
+            rowKey={(launch) => launch.id}
+            columns={[
+              {
+                key: "token",
+                label: "Token",
+                value: (launch) => launch.symbol || launch.token_address,
+                render: (launch) => (
+                  <Link href={`/market/tokens/${launch.chain}/${launch.token_address}`} className="text-primary">
+                    {tokenLabel(launch.symbol, launch.name, launch.token_address)}
+                  </Link>
+                ),
+              },
+              { key: "source", label: "Source", value: (launch) => launch.launchpad, render: (launch) => <StatusBadge label={launch.launchpad} /> },
+              {
+                key: "deployer",
+                label: "Deployer",
+                value: (launch) => launch.deployer,
+                render: (launch) =>
+                  launch.deployer ? (
+                    <Link href={`/wallets/${launch.chain}/${launch.deployer}`} className="font-mono text-xs">
+                      {shortAddress(launch.deployer)}
                     </Link>
-                  </td>
-                  <td>
-                    <StatusBadge label={launch.launchpad} />
-                  </td>
-                  <td className="font-mono text-xs">
-                    {launch.deployer ? (
-                      <Link href={`/wallets/${launch.chain}/${launch.deployer}`}>{shortAddress(launch.deployer)}</Link>
-                    ) : (
-                      "unavailable"
-                    )}
-                  </td>
-                  <td>{launch.migration?.status ?? "unverified"}</td>
-                  <td>
-                    <StatusBadge label={launch.verdict ?? "pending"} />
-                  </td>
-                  <td className="num">{launch.launched_at ?? "unavailable"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  ) : (
+                    "unavailable"
+                  ),
+              },
+              { key: "migration", label: "Migration", value: (launch) => launch.migration?.status ?? "unverified" },
+              { key: "mcie", label: "MCIE", value: (launch) => launch.verdict ?? "pending", render: (launch) => <StatusBadge label={launch.verdict ?? "pending"} /> },
+              { key: "launched", label: "Launched", numeric: true, value: (launch) => launch.launched_at },
+            ]}
+          />
         </div>
       )}
     </div>

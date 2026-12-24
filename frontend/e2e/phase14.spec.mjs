@@ -54,21 +54,28 @@ test.describe("Phase 14 operator journeys", () => {
     await page.goto("/trading");
     await expect(page.getByRole("heading", { name: "Live Execution and Orders" })).toBeVisible();
     await expect(page.getByText(/broadcast/i).first()).toBeVisible();
-    await expect(page.getByText(/LIVE EXECUTION BLOCKED/)).toBeVisible();
+    await expect(page.getByText(/LIVE EXECUTION BLOCKED/).first()).toBeVisible();
   });
 
-  test("risk emergency suspension can be triggered and reset", async ({ page }) => {
+  test("risk emergency suspension can be triggered and reset", async ({ page, request }) => {
     await page.goto("/risk");
     await expect(page.getByRole("heading", { name: "Risk Console RME" })).toBeVisible();
     await page.getByLabel("Owner password").first().fill(OWNER_PASSWORD);
-    await page.getByLabel("Reason").first().fill("phase 14 browser emergency validation");
     await page.getByRole("button", { name: "Trigger emergency suspension" }).click();
-    await expect(page.getByText("Operational mode is now emergency_suspension.")).toBeVisible();
+    const emergency = page.getByRole("dialog", { name: "Emergency suspension confirmation" });
+    await expect(emergency).toBeVisible();
+    await emergency.getByLabel("Owner password").fill(OWNER_PASSWORD);
+    await emergency.getByLabel("Reason").fill("phase 14 browser emergency validation");
+    await emergency.getByRole("button", { name: "Confirm halt" }).click();
+    await expect(emergency.getByText("Operational mode is now emergency_suspension.")).toBeVisible();
     await page.screenshot({ path: `${ARTIFACTS}/phase14_risk_emergency.png`, fullPage: true });
+    await emergency.getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("button", { name: "Reset emergency suspension" }).click();
-    await expect(page.getByText(/Operational mode is now/)).toBeVisible();
+    await expect(page.getByRole("main").getByText(/Operational mode is now/)).toBeVisible();
     await page.getByRole("button", { name: "Return to paper mode" }).click();
-    await expect(page.getByText("Operational mode is now paper.")).toBeVisible();
+    await expect(page.getByRole("main").getByText("Operational mode is now paper.")).toBeVisible();
+    const mode = await request.get(`${API}/api/v1/rme/status`);
+    expect((await mode.json()).mode).toBe("paper");
   });
 
   test("portfolio and performance analytics keep books separate", async ({ page }) => {

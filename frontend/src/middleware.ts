@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const RESERVED = new Set(["new", "clusters"]);
+const RESERVED = new Set(["new", "clusters", "watchlists", "import"]);
 
 export function middleware(request: NextRequest) {
   const match = request.nextUrl.pathname.match(/^\/wallets\/([^/]+)$/);

@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { clientJson } from "@/lib/client-api";
 import { useSession } from "@/lib/session";
+import { liveActivationReady } from "@/lib/ui-logic";
 
 type Readiness = {
   ready: boolean;
@@ -83,7 +84,11 @@ export function LiveActivationModal({ open, onClose }: { open: boolean; onClose:
         <input className="mt-2 w-full rounded border border-input bg-background px-3 py-2" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} placeholder="ACTIVATE LIVE TRADING" aria-label="Live confirmation phrase" />
         <input className="mt-2 w-full rounded border border-input bg-background px-3 py-2 font-mono" value={mfa} onChange={(event) => setMfa(event.target.value)} placeholder="TOTP code" aria-label="TOTP code" />
         <div className="mt-4 flex gap-2">
-          <button type="submit" disabled={!readiness?.ready} className="rounded bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-40">
+          <button
+            type="submit"
+            disabled={!liveActivationReady({ ready: Boolean(readiness?.ready), confirmation, mfa })}
+            className="rounded bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-40"
+          >
             Request live activation
           </button>
           <button type="button" className="rounded border border-border px-3 py-2 text-sm" onClick={onClose}>

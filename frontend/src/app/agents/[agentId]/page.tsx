@@ -48,9 +48,14 @@ export default async function AgentDetailPage({ params }: { params: Promise<{ ag
               <pre className="mt-2 overflow-x-auto font-mono text-[11px] text-muted-foreground">
                 {JSON.stringify({ provenance: row.provenance, evidence: row.evidence, model: row.model_name }, null, 2)}
               </pre>
-              <Link href="/governance/audit" className="mt-2 inline-block text-xs text-primary">
-                Open SHA-256 audit trail
-              </Link>
+              <div className="mt-2 flex gap-3">
+                <Link href={`/agents/decisions/${row.id}`} className="text-xs text-primary">
+                  Open decision detail
+                </Link>
+                <Link href="/governance/audit" className="text-xs text-primary">
+                  Open SHA-256 audit trail
+                </Link>
+              </div>
             </article>
           ))}
         </div>

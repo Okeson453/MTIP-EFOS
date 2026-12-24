@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Banner, EmptyState, ErrorState, Kpi, PageHeader, StatusBadge } from "@/components/ui/states";
 import { fetchMcieSecurityMint, fetchTokenDetail, formatUsd, shortAddress, tokenLabel } from "@/lib/api";
+import { fetchTokenLinks } from "@/lib/more-api";
+import { holderSharePct } from "@/lib/ui-logic";
 import { loadPage } from "@/lib/page-load";
 import { ScannerActions } from "@/components/market/ScannerActions";
 
@@ -13,8 +15,12 @@ export default async function TokenDetailPage({
 }) {
   const { chain, address } = await params;
   const loaded = await loadPage(async () => {
-    const [token, security] = await Promise.all([fetchTokenDetail(address), fetchMcieSecurityMint(address)]);
-    return { token, security };
+    const [token, security, tokenLinks] = await Promise.all([
+      fetchTokenDetail(address),
+      fetchMcieSecurityMint(address),
+      fetchTokenLinks(`?mint=${encodeURIComponent(address)}`),
+    ]);
+    return { token, security, tokenLinks };
   });
   if (loaded.error) {
     return <ErrorState title="Token detail" detail={loaded.error} retryHref={`/market/tokens/${chain}/${address}`} />;
@@ -26,7 +32,11 @@ export default async function TokenDetailPage({
   const report = loaded.data?.security;
   const checks = token.security?.security_assessment?.checks ?? report?.security_assessment?.checks ?? {};
   const holders = report?.holder_distribution ?? {};
+  const topHolders = Array.isArray(holders.top_holders)
+    ? (holders.top_holders as { owner: string; share: string; amount: string }[])
+    : [];
   const activity = report?.wallet_activity ?? {};
+  const tokenLinks = loaded.data?.tokenLinks?.links ?? [];
   return (
     <div className="space-y-5">
       <PageHeader
@@ -68,12 +78,89 @@ export default async function TokenDetailPage({
         </div>
         <div className="rounded border border-border bg-card p-4">
           <h2 className="text-sm font-medium">Holder concentration</h2>
-          {Object.keys(holders).length === 0 ? (
+          {topHolders.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">Holder distribution is unverified for this token.</p>
           ) : (
-            <pre className="mt-2 overflow-x-auto font-mono text-xs text-muted-foreground">{JSON.stringify(holders, null, 2)}</pre>
+            <div className="mt-3 space-y-2">
+              <p className="text-xs text-muted-foreground">
+                Observed holders {String(holders.holder_count_observed ?? "unavailable")} · top 10 ex-infra {String(holders.top10_pct_ex_infra ?? "unavailable")}
+              </p>
+              <div className="overflow-x-auto">
+                <table className="terminal-table">
+                  <thead>
+                    <tr>
+                      <th>Holder</th>
+                      <th>Share</th>
+                      <th>Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {topHolders.map((holder) => {
+                      const share = holderSharePct(holder.share);
+                      return (
+                        <tr key={holder.owner}>
+                          <td>
+                            <Link href={`/wallets/${token.chain}/${holder.owner}`} className="font-mono text-xs text-primary">
+                              {shortAddress(holder.owner)}
+                            </Link>
+                          </td>
+                          <td className="num">{share === null ? "unavailable" : `${share.toFixed(2)}%`}</td>
+                          <td className="num">{holder.amount || "unavailable"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {topHolders.map((holder) => {
+                const share = holderSharePct(holder.share);
+                const width = share === null ? 0 : Math.max(0, Math.min(100, share));
+                return (
+                  <div key={`${holder.owner}-bar`}>
+                    <div className="flex justify-between gap-2 font-mono text-xs">
+                      <span>{shortAddress(holder.owner)}</span>
+                      <span>{share === null ? "unavailable" : `${share.toFixed(2)}%`}</span>
+                    </div>
+                    <div className="mt-1 h-2 rounded bg-muted">
+                      <div className="h-2 rounded bg-primary" style={{ width: `${width}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
+      </section>
+      <section className="rounded border border-border bg-card p-4">
+        <h2 className="text-sm font-medium">Wallet token links</h2>
+        {tokenLinks.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No persisted wallet-token links for this mint.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="terminal-table">
+              <thead>
+                <tr>
+                  <th>Wallet</th>
+                  <th>Role</th>
+                  <th>Strength</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tokenLinks.map((link) => (
+                  <tr key={`${link.wallet}-${link.role}`}>
+                    <td>
+                      <Link href={`/wallets/${token.chain}/${link.wallet}`} className="font-mono text-xs text-primary">
+                        {shortAddress(link.wallet)}
+                      </Link>
+                    </td>
+                    <td>{link.role}</td>
+                    <td>{link.strength}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
       <section className="rounded border border-border bg-card p-4">
         <h2 className="text-sm font-medium">Recent wallet activity</h2>

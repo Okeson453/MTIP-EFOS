@@ -168,10 +168,99 @@ export async function fetchTaePerformance(book: string): Promise<{
   return fetchJson(`/api/v1/tae/performance?book=${encodeURIComponent(book)}`);
 }
 
+export async function fetchHreCoverage(): Promise<Record<string, unknown>> {
+  return fetchJson("/api/v1/hre/coverage");
+}
+
+export async function fetchRmeExposure(): Promise<Record<string, unknown>> {
+  return fetchJson("/api/v1/rme/exposure");
+}
+
+export async function fetchMleReadiness(): Promise<Record<string, unknown>> {
+  return fetchJson("/api/v1/mle/readiness");
+}
+
+export async function fetchMleReconciliation(): Promise<Record<string, unknown>> {
+  return fetchJson("/api/v1/mle/reconciliation");
+}
+
+export async function fetchTaeCosts(book: string): Promise<Record<string, unknown>> {
+  return fetchJson(`/api/v1/tae/costs?book=${encodeURIComponent(book)}`);
+}
+
+export async function fetchNotifications(): Promise<{
+  notifications: { id: string; title: string; severity: string; status: string }[];
+  count: number;
+  empty_reason: string | null;
+}> {
+  return fetchJson("/api/v1/notifications");
+}
+
+export async function fetchAalEvents(): Promise<{
+  events: {
+    id: string;
+    occurred_at: string;
+    category: string;
+    severity: string;
+    source: string;
+    title: string;
+    body: string;
+    alert_id: string | null;
+    result_label: string | null;
+  }[];
+  empty_reason: string | null;
+}> {
+  return fetchJson("/api/v1/aal/events");
+}
+
+export async function fetchAalReports(): Promise<{
+  reports: {
+    id: string;
+    kind: string;
+    period_start: string;
+    period_end: string;
+    sample_state: string;
+    generated_at: string;
+    payload: Record<string, unknown>;
+  }[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return fetchJson("/api/v1/aal/reports");
+}
+
+export async function fetchTokenLinks(query = ""): Promise<{
+  links: { wallet: string; mint: string; symbol: string | null; role: string; strength: string }[];
+  count: number;
+  empty_reason: string | null;
+}> {
+  return fetchJson(`/api/v1/wie/token-links${query}`);
+}
+
+export async function fetchLedgerPositions(): Promise<{
+  live: { id: string; symbol: string | null; quantity: string | null; result_label: string }[];
+  paper: { id: string; symbol: string | null; quantity: string | null; result_label: string }[];
+  empty_reason: string | null;
+}> {
+  return fetchJson("/api/v1/positions");
+}
+
+export async function fetchLedgerOrders(): Promise<{
+  orders: { id: string; symbol: string | null; side: string; status: string; mode: string; result_label: string }[];
+  empty_reason: string | null;
+}> {
+  return fetchJson("/api/v1/orders");
+}
+
+export async function fetchMetricsText(): Promise<string> {
+  const { fetchText } = await import("@/lib/server-fetch");
+  return fetchText("/metrics");
+}
+
 export async function fetchLedgerWallets(): Promise<{
   wallets: { address: string; chain?: string; label?: string | null }[];
   count?: number;
   empty_reason?: string | null;
 }> {
-  return fetchJson("/api/v1/wallets");
+  return fetchJson("/api/v1/wallets?limit=50");
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { clientJson } from "@/lib/client-api";
 import { useSession } from "@/lib/session";
 import { ForbiddenState } from "@/components/ui/states";
+import { SortableTable } from "@/components/ui/SortableTable";
 
 type EventRow = {
   id: string;
@@ -93,33 +94,28 @@ export function AuditLedger() {
       {forbidden ? <ForbiddenState detail="The current role cannot read the audit ledger." /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <input className="w-full rounded border border-input bg-background px-3 py-2 text-sm" placeholder="Filter action, actor, or hash" value={filter} onChange={(event) => setFilter(event.target.value)} />
-      <div className="overflow-x-auto rounded border border-border bg-card">
-        <table className="terminal-table">
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Actor</th>
-              <th>Action</th>
-              <th>Hash</th>
-              <th>Prev hash</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((row) => (
-              <tr key={row.id}>
-                <td className="num">{row.occurred_at}</td>
-                <td>{row.actor}</td>
-                <td>
-                  <button type="button" className="text-primary" onClick={() => setSelected(row)}>
-                    {row.action}
-                  </button>
-                </td>
-                <td className="font-mono text-xs">{row.event_hash}</td>
-                <td className="font-mono text-xs">{row.prev_hash}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="rounded border border-border bg-card">
+        <SortableTable
+          rows={visible}
+          rowKey={(row) => row.id}
+          empty="Unlock the audit log to load events."
+          columns={[
+            { key: "when", label: "When", numeric: true, value: (row) => row.occurred_at },
+            { key: "actor", label: "Actor", value: (row) => row.actor },
+            {
+              key: "action",
+              label: "Action",
+              value: (row) => row.action,
+              render: (row) => (
+                <button type="button" className="text-primary" onClick={() => setSelected(row)}>
+                  {row.action}
+                </button>
+              ),
+            },
+            { key: "hash", label: "Hash", value: (row) => row.event_hash, render: (row) => <span className="font-mono text-xs">{row.event_hash}</span> },
+            { key: "prev", label: "Prev hash", value: (row) => row.prev_hash, render: (row) => <span className="font-mono text-xs">{row.prev_hash}</span> },
+          ]}
+        />
       </div>
       {selected ? (
         <aside className="rounded border border-border bg-card p-4">

@@ -1,14 +1,25 @@
 import { ErrorState, PageHeader } from "@/components/ui/states";
 import { fetchWieClusters, fetchWieGraph } from "@/lib/api";
+import { fetchCluster, fetchTokenLinks } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
 import { ClusterGraph } from "@/components/wallets/ClusterGraph";
 
 export const dynamic = "force-dynamic";
 
-export default async function ClustersPage() {
+export default async function ClustersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ cluster?: string }>;
+}) {
+  const { cluster: clusterId } = await searchParams;
   const loaded = await loadPage(async () => {
-    const [graph, clusters] = await Promise.all([fetchWieGraph("weak"), fetchWieClusters("weak")]);
-    return { graph, clusters };
+    const [graph, clusters, tokenLinks, focused] = await Promise.all([
+      fetchWieGraph("weak"),
+      fetchWieClusters("weak"),
+      fetchTokenLinks(),
+      clusterId ? fetchCluster(clusterId) : Promise.resolve(null),
+    ]);
+    return { graph, clusters, tokenLinks, focused };
   });
   if (!loaded.data) {
     return <ErrorState title="Wallet clusters" detail={loaded.error || "Backend unavailable"} retryHref="/wallets/clusters" />;
@@ -20,7 +31,12 @@ export default async function ClustersPage() {
         title="Wallet Relationship Graph"
         detail="Edges are observed chain correlations with verified, probable, and weak strength. Identity attribution stays false."
       />
-      <ClusterGraph graph={loaded.data.graph} clusters={loaded.data.clusters.clusters} />
+      <ClusterGraph
+        graph={loaded.data.graph}
+        clusters={loaded.data.clusters.clusters}
+        tokenLinks={loaded.data.tokenLinks.links}
+        focusedCluster={loaded.data.focused}
+      />
     </div>
   );
 }

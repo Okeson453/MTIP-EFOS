@@ -15,7 +15,12 @@ import { loadPage } from "@/lib/page-load";
 
 export const dynamic = "force-dynamic";
 
-export default async function OverviewPage() {
+export default async function OverviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ chain?: string }>;
+}) {
+  const chain = (await searchParams).chain || "all";
   const loaded = await loadPage(async () => {
     const [dashboard, mae, opportunities, paper, alerts, readiness] = await Promise.all([
       fetchDashboardStatus(),
@@ -33,14 +38,16 @@ export default async function OverviewPage() {
   }
 
   const { dashboard, mae, opportunities, paper, alerts, readiness } = loaded.data;
-  const scored = opportunities.opportunities.filter((row) => row.opportunity_status === "scored");
+  const scored = opportunities.opportunities.filter(
+    (row) => row.opportunity_status === "scored" && (chain === "all" || row.chain === chain),
+  );
 
   return (
     <div className="space-y-5">
       <PageHeader
         kicker="Command"
         title="Executive Overview"
-        detail="Live platform state from persisted backend snapshots. Missing prices, scores, and live PnL stay unavailable."
+        detail={`Live platform state from persisted backend snapshots. Missing prices, scores, and live PnL stay unavailable. Chain filter ${chain}.`}
       />
       <Banner tone={readiness.ready ? "up" : "warn"}>
         Live readiness {readiness.ready ? "ready" : "blocked"} · mode {readiness.mode} · broadcast{" "}

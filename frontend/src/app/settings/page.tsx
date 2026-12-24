@@ -1,5 +1,5 @@
 import { Banner, ErrorState, PageHeader } from "@/components/ui/states";
-import { fetchDeploymentReadiness, fetchDeploymentStatus, fetchPublicConfig, fetchScreening } from "@/lib/api";
+import { fetchDeploymentReadiness, fetchDeploymentStatus, fetchMseStrategies, fetchPublicConfig, fetchScreening } from "@/lib/api";
 import { fetchTelegram } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
 import { SettingsAdmin } from "@/components/settings/SettingsAdmin";
@@ -8,19 +8,20 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   const loaded = await loadPage(async () => {
-    const [config, deployment, readiness, screening, telegram] = await Promise.all([
+    const [config, deployment, readiness, screening, telegram, strategies] = await Promise.all([
       fetchPublicConfig(),
       fetchDeploymentStatus(),
       fetchDeploymentReadiness(),
       fetchScreening(),
       fetchTelegram(),
+      fetchMseStrategies(),
     ]);
-    return { config, deployment, readiness, screening, telegram };
+    return { config, deployment, readiness, screening, telegram, strategies };
   });
   if (!loaded.data) {
     return <ErrorState title="System Configuration" detail={loaded.error || "Backend unavailable"} retryHref="/settings" />;
   }
-  const { config, deployment, readiness, screening, telegram } = loaded.data;
+  const { config, deployment, readiness, screening, telegram, strategies } = loaded.data;
   return (
     <div className="space-y-5">
       <PageHeader
@@ -49,7 +50,16 @@ export default async function SettingsPage() {
           <p className="text-sm">Vault records {config.vault_records}</p>
         </article>
       </section>
-      <SettingsAdmin screening={screening.thresholds} />
+      <SettingsAdmin
+        screening={screening.thresholds}
+        deployment={{
+          live_capital_usd: deployment.live_capital_usd,
+          paper_capital_usd: deployment.paper_capital_usd,
+          emergency_policy: deployment.emergency_policy,
+          supported_chains: deployment.supported_chains,
+        }}
+        strategies={strategies.strategies.map((strategy) => ({ id: strategy.id, name: strategy.name, is_enabled: strategy.is_enabled }))}
+      />
     </div>
   );
 }

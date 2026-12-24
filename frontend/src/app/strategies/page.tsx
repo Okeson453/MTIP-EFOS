@@ -2,6 +2,8 @@ import { EmptyState, ErrorState, PageHeader } from "@/components/ui/states";
 import { fetchMseComparison, fetchMseSignals, fetchMseStrategies } from "@/lib/api";
 import { loadPage } from "@/lib/page-load";
 import { StrategyBoard } from "@/components/strategies/StrategyBoard";
+import { SignalChart } from "@/components/ui/SignalChart";
+import { numericChartPoints } from "@/lib/ui-logic";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +27,21 @@ export default async function StrategiesPage() {
       ) : (
         <StrategyBoard strategies={loaded.data.strategies.strategies} />
       )}
+      <SignalChart
+        title="MSE factor attribution"
+        points={loaded.data.comparison.strategies.flatMap((strategy) => {
+          const factors = numericChartPoints(strategy.risk_params, strategy.name);
+          if (strategy.confidence_score !== null) {
+            factors.unshift({
+              label: `${strategy.name}.confidence`,
+              value: Number(strategy.confidence_score),
+              state: strategy.evaluation_state,
+            });
+          }
+          return factors;
+        }).slice(0, 12)}
+        color="var(--chart-4)"
+      />
       <p className="text-sm text-muted-foreground">
         Comparison validated {loaded.data.comparison.validated} · insufficient sample {loaded.data.comparison.insufficient_sample}. Signals {loaded.data.signals.signals.length}.
       </p>

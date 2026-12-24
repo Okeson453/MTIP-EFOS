@@ -5,7 +5,12 @@ import { PaperControls } from "@/components/paper/PaperControls";
 
 export const dynamic = "force-dynamic";
 
-export default async function PaperTradingPage() {
+export default async function PaperTradingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ strategy?: string }>;
+}) {
+  const { strategy } = await searchParams;
   const loaded = await loadPage(async () => {
     const [paper, shadow, stops, trailing] = await Promise.all([fetchHrePaper(), fetchHreShadow(), fetchRmeStops(), fetchRmeTrailing()]);
     return { paper, shadow, stops, trailing };
@@ -22,6 +27,7 @@ export default async function PaperTradingPage() {
         detail="Paper and shadow PnL are never shown as live realized profit."
       />
       <Banner tone="warn">PAPER TRADING BOOK — SIMULATED EXECUTION ONLY</Banner>
+      {strategy ? <Banner tone="info">Strategy context {strategy} was passed for paper deployment. The paper API still runs the existing cycle, not a per-strategy order ticket.</Banner> : null}
       <section className="grid gap-3 sm:grid-cols-3">
         <Kpi label="Paper cash" value={formatUsd(paper.account.cash_usd)} hint="label paper" />
         <Kpi label="Paper equity" value={formatUsd(paper.account.equity_usd)} hint="label paper" />

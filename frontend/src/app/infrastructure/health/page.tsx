@@ -1,6 +1,6 @@
 import { Banner, ErrorState, Kpi, PageHeader, StatusBadge } from "@/components/ui/states";
 import { fetchAalHealth, fetchHealth, fetchReady, fetchSubsystems } from "@/lib/api";
-import { fetchMaeHeartbeats, fetchReconciliation } from "@/lib/more-api";
+import { fetchMaeHeartbeats, fetchMetricsText, fetchReconciliation } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
 import { HealthOps } from "@/components/health/HealthOps";
 
@@ -8,20 +8,23 @@ export const dynamic = "force-dynamic";
 
 export default async function HealthPage() {
   const loaded = await loadPage(async () => {
-    const [health, ready, aal, subsystems, heartbeats, reconciliation] = await Promise.all([
+    const [health, ready, aal, subsystems, heartbeats, reconciliation, metrics] = await Promise.all([
       fetchHealth(),
       fetchReady(),
       fetchAalHealth(),
       fetchSubsystems(),
       fetchMaeHeartbeats(),
       fetchReconciliation(),
+      fetchMetricsText(),
     ]);
-    return { health, ready, aal, subsystems, heartbeats, reconciliation };
+    return { health, ready, aal, subsystems, heartbeats, reconciliation, metrics };
   });
   if (!loaded.data) {
     return <ErrorState title="System Health" detail={loaded.error || "Backend unavailable"} retryHref="/infrastructure/health" />;
   }
-  const { health, ready, aal, subsystems, heartbeats, reconciliation } = loaded.data;
+  const { health, ready, aal, subsystems, heartbeats, reconciliation, metrics } = loaded.data;
+  const metricLines = metrics.split("\n").filter((line) => line && !line.startsWith("#"));
+  const metricSummary = metricLines.slice(0, 12);
   return (
     <div className="space-y-5">
       <PageHeader
@@ -57,6 +60,19 @@ export default async function HealthPage() {
         </ul>
       </section>
       <p className="text-sm text-muted-foreground">MAE heartbeats {heartbeats.heartbeats.length}.</p>
+      <section className="rounded border border-border bg-card p-4">
+        <h2 className="text-sm font-medium">Prometheus metrics</h2>
+        <p className="mt-2 text-sm text-muted-foreground">GET /metrics returns process telemetry. Values below are the live scrape, not fabricated history.</p>
+        <ul className="mt-3 space-y-1 font-mono text-xs">
+          {metricSummary.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm">Raw metrics</summary>
+          <pre className="mt-2 max-h-80 overflow-auto font-mono text-[11px] text-muted-foreground">{metrics}</pre>
+        </details>
+      </section>
       <HealthOps />
     </div>
   );

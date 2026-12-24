@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist_Mono, Inter } from "next/font/google";
 import { AppShell } from "@/components/shell/AppShell";
+import { ToastProvider } from "@/components/ui/Toast";
 import { fetchChainAnalytics, fetchDashboardStatus, fetchPublicConfig } from "@/lib/api";
+import { ChainFilterProvider } from "@/lib/chain-filter";
 import { SessionProvider } from "@/lib/session";
 import "./globals.css";
 
@@ -45,9 +48,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" data-appearance="dark" className={`${inter.variable} ${geistMono.variable}`}>
       <body className="font-sans">
         <SessionProvider>
-          <AppShell initialMode={mode} initialAlerts={alerts} chains={chains} mfaEnrolled={mfaEnrolled}>
-            {children}
-          </AppShell>
+          <ToastProvider>
+            <Suspense fallback={null}>
+              <ChainFilterProvider>
+                <AppShell initialMode={mode} initialAlerts={alerts} chains={chains} mfaEnrolled={mfaEnrolled}>
+                  {children}
+                </AppShell>
+              </ChainFilterProvider>
+            </Suspense>
+          </ToastProvider>
         </SessionProvider>
       </body>
     </html>
