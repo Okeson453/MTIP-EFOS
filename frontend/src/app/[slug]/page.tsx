@@ -8,6 +8,10 @@ import {
   fetchCheckpoints,
   fetchMcieLaunches,
   fetchMcieScanner,
+  fetchHtisRankings,
+  fetchHtisSmartMoney,
+  fetchHtisWallets,
+  type HtisWallet,
   fetchMcieSecurity,
   fetchPairs,
   fetchPortfolio,
@@ -45,6 +49,62 @@ export default async function SectionPage({ params }: Props) {
         <p className="mt-1 font-mono text-xs text-terminal-muted">Delivery phase {section.phase}</p>
       </div>
       <SectionBody slug={slug} emptyReason={section.emptyReason} />
+    </div>
+  );
+}
+
+function formatMetric(value: string | null | undefined): string {
+  if (value === null || value === undefined || value === "") {
+    return "unavailable";
+  }
+  return value;
+}
+
+function WalletTable({ wallets, showRank = false }: { wallets: HtisWallet[]; showRank?: boolean }) {
+  return (
+    <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+      <table className="terminal-table w-full text-left text-sm">
+        <thead className="font-mono text-xs uppercase text-terminal-muted">
+          <tr>
+            {showRank ? <th className="px-4 py-3">Rank</th> : null}
+            <th className={showRank ? undefined : "px-4 py-3"}>Wallet</th>
+            <th>Status</th>
+            <th>Complete</th>
+            <th>Realized PnL</th>
+            <th>Win rate</th>
+            <th>Trades</th>
+            <th>Classifications</th>
+            <th>Profitable</th>
+          </tr>
+        </thead>
+        <tbody>
+          {wallets.map((wallet) => {
+            const perf = wallet.performance;
+            const profitable =
+              perf?.profitable === true && perf.includes_unrealized_only !== true ? "yes" : "no";
+            return (
+              <tr key={wallet.id} className="border-t border-terminal-line">
+                {showRank ? <td className="px-4 py-2 font-mono">{wallet.rank ?? "—"}</td> : null}
+                <td className={`font-mono text-xs ${showRank ? "" : "px-4 py-2"}`} title={wallet.address}>
+                  {shortAddress(wallet.address)}
+                  {wallet.label ? (
+                    <span className="ml-2 text-terminal-muted">{wallet.label}</span>
+                  ) : null}
+                </td>
+                <td>{wallet.reconstruction_status}</td>
+                <td>{wallet.data_complete ? "yes" : "incomplete"}</td>
+                <td className="font-mono">{formatUsd(perf?.realized_pnl_usd)}</td>
+                <td className="font-mono">{formatMetric(perf?.win_rate)}</td>
+                <td className="font-mono">{perf?.trade_count ?? "unavailable"}</td>
+                <td className="wrap font-mono text-xs">
+                  {(wallet.classifications || []).join(", ") || "—"}
+                </td>
+                <td>{profitable}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -231,6 +291,30 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
           </div>
         </div>
       );
+    }
+
+    if (slug === "smart-money") {
+      const data = await fetchHtisSmartMoney();
+      if (data.wallets.length === 0) {
+        return <EmptyState title="Smart-Money Tracker" detail={data.empty_reason || emptyReason} />;
+      }
+      return <WalletTable wallets={data.wallets} showRank />;
+    }
+
+    if (slug === "wallets") {
+      const data = await fetchHtisWallets();
+      if (data.wallets.length === 0) {
+        return <EmptyState title="Wallet Intelligence" detail={data.empty_reason || emptyReason} />;
+      }
+      return <WalletTable wallets={data.wallets} />;
+    }
+
+    if (slug === "traders") {
+      const data = await fetchHtisRankings();
+      if (data.rankings.length === 0) {
+        return <EmptyState title="Trader Rankings" detail={data.empty_reason || emptyReason} />;
+      }
+      return <WalletTable wallets={data.rankings} showRank />;
     }
 
     if (slug === "chains") {

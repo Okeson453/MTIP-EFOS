@@ -39,7 +39,7 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         "environment": settings.environment,
         "trading_mode": settings.trading_mode,
         "live_trading_enabled": settings.live_trading_enabled,
-        "phase": 3,
+        "phase": 4,
         "checks": checks,
         "counts": {
             "chains": int(chain_count or 0),
@@ -53,10 +53,11 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         },
         "agent_handoff": list(AGENT_HANDOFF),
         "notes": [
-            "Phase 3 assesses ingested tokens with fail-closed security screening.",
+            "Phase 4 reconstructs wallet history with FIFO lots and fee-aware realized PnL.",
             "Unverified security properties are never treated as safe.",
-            "PnL is omitted until deterministic accounting is implemented.",
-            "Grok agents are not invoked in Phase 3.",
+            "A wallet is never classified as profitable from unrealized gains alone.",
+            "Incomplete history is marked incomplete. Missing fills and prices are never invented.",
+            "Grok agents are not invoked in Phase 4.",
             "If market-data integrity fails, new trade eligibility is blocked.",
         ],
     }

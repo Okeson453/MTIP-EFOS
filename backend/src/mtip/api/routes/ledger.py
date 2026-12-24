@@ -12,18 +12,62 @@ from mtip.api.deps import db_session
 from mtip.db.models.audit import AuditEvent, Notification
 from mtip.db.models.chains import Chain
 from mtip.db.models.trading import Order, Position
-from mtip.db.models.wallets import Transaction, Wallet
+from mtip.db.models.wallets import Transaction, Wallet, WalletPerformance
 
 router = APIRouter(prefix="/api/v1", tags=["ledger"])
 
 
 @router.get("/wallets")
-async def list_wallets(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+async def list_wallets(
+    session: AsyncSession = Depends(db_session),
+    limit: int = 50,
+) -> dict[str, Any]:
+    limit = max(1, min(limit, 200))
     count = await session.scalar(select(func.count()).select_from(Wallet))
+    rows = (
+        await session.execute(
+            select(Wallet, Chain.slug)
+            .join(Chain, Chain.id == Wallet.chain_id)
+            .order_by(Wallet.last_reconstructed_at.desc().nulls_last(), Wallet.last_seen_at.desc())
+            .limit(limit)
+        )
+    ).all()
+    wallets = []
+    for wallet, slug in rows:
+        performance = await session.scalar(
+            select(WalletPerformance)
+            .where(WalletPerformance.wallet_id == wallet.id, WalletPerformance.window == "90d")
+            .order_by(WalletPerformance.as_of.desc())
+            .limit(1)
+        )
+        wallets.append(
+            {
+                "id": str(wallet.id),
+                "chain": slug,
+                "address": wallet.address,
+                "label": wallet.label,
+                "source": wallet.source,
+                "tags": wallet.tags or [],
+                "is_monitored": wallet.is_monitored,
+                "reconstruction_status": wallet.reconstruction_status,
+                "data_complete": wallet.data_complete,
+                "classifications": wallet.classifications or [],
+                "realized_pnl_usd": (
+                    str(performance.realized_pnl_usd)
+                    if performance is not None and performance.realized_pnl_usd is not None
+                    else None
+                ),
+                "profitable": bool(
+                    performance is not None
+                    and performance.profitable
+                    and not performance.includes_unrealized_only
+                ),
+            }
+        )
     return {
-        "wallets": [],
+        "wallets": wallets,
         "count": int(count or 0),
-        "empty_reason": "Wallet discovery and reconstruction begin in Phase 4.",
+        "empty_reason": None if wallets else "No wallets have been discovered or registered yet.",
     }
 
 

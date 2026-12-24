@@ -111,7 +111,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 3
+            assert body["phase"] == 4
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -140,6 +140,22 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             assert screening.json()["thresholds"]["min_volume_60m_usd"] == "40000.00000000" or str(
                 screening.json()["thresholds"]["min_volume_60m_usd"]
             ).startswith("40000")
+            htis = await client.get("/api/v1/htis/status")
+            assert htis.status_code == 200
+            assert htis.json()["phase"] == 4
+            wallets = await client.get("/api/v1/htis/wallets")
+            assert wallets.status_code == 200
+            assert "wallets" in wallets.json()
+            rankings = await client.get("/api/v1/htis/rankings")
+            assert rankings.status_code == 200
+            smart = await client.get("/api/v1/htis/smart-money")
+            assert smart.status_code == 200
+            denied_wallet = await client.post(
+                "/api/v1/htis/wallets",
+                json={"address": "11111111111111111111111111111111"},
+            )
+            assert denied_wallet.status_code == 401
+
             scanner = await client.get("/api/v1/mcie/scanner")
             assert scanner.status_code == 200
             assert "tokens" in scanner.json()
@@ -194,3 +210,28 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             )
             assert updated.status_code == 200
             assert str(updated.json()["thresholds"]["min_volume_60m_usd"]).startswith("40000")
+            registered = await client.post(
+                "/api/v1/htis/wallets",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "address": "11111111111111111111111111111111",
+                    "label": "system-program",
+                    "tags": ["watch"],
+                    "monitored": True,
+                },
+            )
+            assert registered.status_code == 200
+            assert registered.json()["address"] == "11111111111111111111111111111111"
+            imported = await client.post(
+                "/api/v1/htis/wallets/import",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"addresses": ["not-a-wallet", "11111111111111111111111111111111"]},
+            )
+            assert imported.status_code == 200
+            assert imported.json()["rejected"]
+            watchlist = await client.post(
+                "/api/v1/htis/watchlists",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"name": "phase4-watch", "description": "integration"},
+            )
+            assert watchlist.status_code == 200

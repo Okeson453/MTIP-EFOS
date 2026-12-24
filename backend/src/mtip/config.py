@@ -83,6 +83,15 @@ class Settings(BaseSettings):
     mcie_token_limit: int = 6
     mcie_reassess_seconds: int = 600
     mcie_heartbeat_ttl_seconds: int = 180
+    htis_enabled: bool = True
+    htis_interval_seconds: int = 60
+    htis_wallet_limit: int = 2
+    htis_tx_limit: int = 12
+    htis_history_days: int = 90
+    htis_signature_pages: int = 4
+    htis_signature_page_size: int = 50
+    htis_reassess_seconds: int = 1800
+    htis_heartbeat_ttl_seconds: int = 180
 
     xai_api_key: SecretStr | None = None
     xai_base_url: str = "https://api.x.ai/v1"

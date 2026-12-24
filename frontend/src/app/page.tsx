@@ -1,6 +1,7 @@
 import { EmptyState } from "@/components/EmptyState";
 import { StatusPill } from "@/components/StatusPill";
 import {
+  fetchHtisStatus,
   fetchIngestionStatus,
   fetchMcieScanner,
   fetchMcieStatus,
@@ -21,15 +22,17 @@ export default async function OverviewPage() {
   let ingestion: Awaited<ReturnType<typeof fetchIngestionStatus>> | null = null;
   let mcie: Awaited<ReturnType<typeof fetchMcieStatus>> | null = null;
   let scanner: Awaited<ReturnType<typeof fetchMcieScanner>> | null = null;
+  let htis: Awaited<ReturnType<typeof fetchHtisStatus>> | null = null;
 
   try {
-    [system, ready, subsystems, ingestion, mcie, scanner] = await Promise.all([
+    [system, ready, subsystems, ingestion, mcie, scanner, htis] = await Promise.all([
       fetchSystemStatus(),
       fetchReady(),
       fetchSubsystems(),
       fetchIngestionStatus(),
       fetchMcieStatus(),
       fetchMcieScanner(),
+      fetchHtisStatus(),
     ]);
   } catch (error) {
     statusError = error instanceof Error ? error.message : "Unable to reach the API";
@@ -41,8 +44,9 @@ export default async function OverviewPage() {
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-terminal-accent">01</p>
         <h2 className="mt-1 text-2xl font-semibold">Overview Dashboard</h2>
         <p className="mt-2 max-w-3xl text-sm text-terminal-muted">
-          Live backend health, adapter integrity, and MCIE screening verdicts. PnL stays blank until
-          deterministic accounting exists. Unverified security checks stay unverified.
+          Live backend health, adapter integrity, MCIE screening, and HTIS wallet reconstruction.
+          Wallet profit is shown only from realized, fee-aware reconstruction. Unverified security
+          checks stay unverified.
         </p>
       </div>
 
@@ -72,6 +76,13 @@ export default async function OverviewPage() {
               <p className="mt-2 text-lg">{mcie?.reports ?? "—"}</p>
               <p className="mt-1 font-mono text-xs text-terminal-muted">
                 heartbeat {mcie?.heartbeat_ok ? "fresh" : "stale"}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">HTIS reconstructed</p>
+              <p className="mt-2 text-lg">{htis?.reconstructed ?? "—"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                realized profitable {htis?.profitable_realized ?? "—"}
               </p>
             </div>
           </section>

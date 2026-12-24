@@ -29,7 +29,7 @@ SUBSYSTEMS: tuple[Subsystem, ...] = (
         "HTIS",
         "Human Trader Intelligence System",
         4,
-        "pending",
+        "active",
         "Profitable-trader identification and historical wallet reconstruction.",
     ),
     Subsystem(

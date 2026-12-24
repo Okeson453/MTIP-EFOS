@@ -3,6 +3,7 @@
 from mtip.db.models.agents import AgentDecision, AgentExecution
 from mtip.db.models.audit import AuditEvent, Notification
 from mtip.db.models.chains import Chain
+from mtip.db.models.htis import HtisReconstructionJob, WalletWatchlist, WalletWatchlistMember
 from mtip.db.models.identity import ApiKey, Role, User, UserRole
 from mtip.db.models.infra import OutboxEvent, ProcessedEvent, SigningKeyRef, TransactionLedgerKey
 from mtip.db.models.ingestion import AdapterHealthSnapshot, IngestionCheckpoint
@@ -74,6 +75,9 @@ __all__ = [
     "WalletPerformance",
     "WalletRelationship",
     "DiscoverySignal",
+    "HtisReconstructionJob",
     "McieScreeningConfig",
     "TokenIntelligenceReport",
+    "WalletWatchlist",
+    "WalletWatchlistMember",
 ]

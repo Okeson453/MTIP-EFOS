@@ -40,6 +40,17 @@ class Wallet(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     is_infrastructure: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     first_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="discovered")
+    tags: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    is_monitored: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    reconstruction_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="pending"
+    )
+    last_reconstructed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    data_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    classifications: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
 
 
 class WalletCluster(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -229,3 +240,16 @@ class WalletPerformance(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     trade_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     includes_unrealized_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     data_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    average_winning_trade_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    average_losing_trade_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    sharpe_ratio: Mapped[Decimal | None] = mapped_column(Numeric(18, 8), nullable=True)
+    sortino_ratio: Mapped[Decimal | None] = mapped_column(Numeric(18, 8), nullable=True)
+    median_hold_seconds: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    early_entry_accuracy: Mapped[Decimal | None] = mapped_column(Numeric(8, 6), nullable=True)
+    exit_efficiency: Mapped[Decimal | None] = mapped_column(Numeric(8, 6), nullable=True)
+    consistency_score: Mapped[Decimal | None] = mapped_column(Numeric(8, 6), nullable=True)
+    unrealized_pnl_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    profitable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    classifications: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    completeness: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    activity: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)

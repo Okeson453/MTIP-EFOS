@@ -307,6 +307,73 @@ export async function fetchScreening(): Promise<{
   return getJson("/api/v1/mcie/screening");
 }
 
+export type HtisPerformance = {
+  window: string;
+  as_of: string;
+  win_rate: string | null;
+  average_roi: string | null;
+  median_roi: string | null;
+  realized_pnl_usd: string | null;
+  unrealized_pnl_usd: string | null;
+  profit_factor: string | null;
+  max_drawdown: string | null;
+  trade_count: number | null;
+  includes_unrealized_only: boolean;
+  profitable: boolean;
+  data_complete: boolean;
+  classifications: string[];
+  completeness: { complete?: boolean; reasons?: string[] };
+};
+
+export type HtisWallet = {
+  id: string;
+  chain: string;
+  address: string;
+  label: string | null;
+  source: string;
+  tags: string[];
+  is_monitored: boolean;
+  reconstruction_status: string;
+  last_reconstructed_at: string | null;
+  data_complete: boolean;
+  classifications: string[];
+  classification: string | null;
+  performance: HtisPerformance | null;
+  rank?: number;
+};
+
+export async function fetchHtisStatus(): Promise<{
+  phase: number;
+  heartbeat_ok: boolean;
+  wallets: number;
+  reconstructed: number;
+  profitable_realized: number;
+  history_days: number;
+}> {
+  return getJson("/api/v1/htis/status");
+}
+
+export async function fetchHtisWallets(): Promise<{
+  wallets: HtisWallet[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/htis/wallets");
+}
+
+export async function fetchHtisSmartMoney(): Promise<{
+  wallets: HtisWallet[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/htis/smart-money");
+}
+
+export async function fetchHtisRankings(): Promise<{
+  rankings: HtisWallet[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/htis/rankings");
+}
+
 export async function fetchCheckpoints(): Promise<{
   checkpoints: {
     worker_name: string;

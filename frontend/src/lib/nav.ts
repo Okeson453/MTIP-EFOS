@@ -46,7 +46,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Smart-Money Tracker",
     phase: 4,
     summary: "Qualified profitable wallets and their reconstructed activity.",
-    emptyReason: "No wallets have been reconstructed. HTIS starts in Phase 4.",
+    emptyReason: "No wallets currently qualify from realized reconstruction. Unrealized gains never qualify a wallet.",
   },
   {
     href: "/wallets",
@@ -54,7 +54,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Wallet Intelligence",
     phase: 4,
     summary: "Wallet onboarding, classification, and historical performance.",
-    emptyReason: "The wallet ledger is empty. No performance metrics are fabricated.",
+    emptyReason: "No reconstructed wallet profiles yet. Incomplete history stays marked incomplete.",
   },
   {
     href: "/graph",
@@ -70,7 +70,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Trader Rankings",
     phase: 4,
     summary: "Rankings based on realized, fee-aware performance.",
-    emptyReason: "Trader rankings require reconstructed realized PnL. None is available.",
+    emptyReason: "Trader rankings require reconstructed realized PnL. Unrealized gains are excluded.",
   },
   {
     href: "/strategies",
@@ -86,7 +86,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Autonomous Trading",
     phase: 7,
     summary: "Operational mode, agent handoff, and execution status.",
-    emptyReason: "Autonomous agents are not started in Phase 3.",
+    emptyReason: "Autonomous agents are not started in Phase 4.",
   },
   {
     href: "/positions",

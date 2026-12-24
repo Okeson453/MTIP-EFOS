@@ -22,4 +22,4 @@ npm run typecheck
 npm run test
 npm run build
 
-echo "Phase 3 verification passed."
+echo "Phase 4 verification passed."

@@ -83,7 +83,7 @@ class SolanaAdapter:
                 tx_hash,
                 {
                     "encoding": "jsonParsed",
-                    "maxSupportedTransactionVersion": 0,
+                    "maxSupportedTransactionVersion": 1,
                     "commitment": "confirmed",
                 },
             ],
@@ -114,6 +114,38 @@ class SolanaAdapter:
         if not isinstance(result, list):
             return []
         return [row for row in result if isinstance(row, dict)]
+
+    async def walk_signatures_until(
+        self,
+        address: str,
+        *,
+        cutoff_unix: int,
+        page_limit: int = 100,
+        max_pages: int = 5,
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """Walk recent signatures toward cutoff. complete is False when the walk is truncated."""
+        collected: list[dict[str, Any]] = []
+        before: str | None = None
+        complete = False
+        for _ in range(max_pages):
+            page = await self.get_signatures_for_address(address, limit=page_limit, before=before)
+            if not page:
+                complete = True
+                break
+            collected.extend(page)
+            oldest = page[-1]
+            block_time = oldest.get("blockTime")
+            if isinstance(block_time, int) and block_time < cutoff_unix:
+                complete = True
+                break
+            if len(page) < page_limit:
+                complete = True
+                break
+            signature = oldest.get("signature")
+            if not isinstance(signature, str):
+                break
+            before = signature
+        return collected, complete
 
     async def get_oldest_signatures_for_address(
         self,
