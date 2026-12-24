@@ -198,7 +198,35 @@ f143603 Establish MTIP Phase 1 core architecture, schema, and infrastructure.
 a3f4cc9 Initialize project
 ```
 
-Delivery verification is recorded after the remediation commit is pushed. The required check is `git ls-remote github main` matching local `HEAD`.
+Delivery commit after remediation and this report:
+
+```
+8c43c364fea298f8519a5e4c8542fcdf0e3c8c2f
+```
+
+`git push -u github main` updated `ca0c773..8c43c36`.  
+`git ls-remote github main` returned:
+
+```
+8c43c364fea298f8519a5e4c8542fcdf0e3c8c2f	refs/heads/main
+```
+
+Local `HEAD` matched remote `main`.
+
+Verified commit history:
+
+```
+8c43c364fea298f8519a5e4c8542fcdf0e3c8c2f Remediate Phase 1-5 audit findings and add the verification report.
+ca0c77320f73e2c10307b3d940a6c17d505a5cda Implement Phase 5 WIE wallet clustering and relationship graphs.
+ad93567ce2746beeea0d0f0fc5628ea332d26890 Implement Phase 4 HTIS trader intelligence and historical wallet reconstruction.
+68a623d453656b4da2679efa1d55e4a87433b451 Implement Phase 3 MCIE token discovery and fail-closed security screening.
+60b185d234b1cd4e338f26b258abc7c503a76911 Keep ingestion heartbeat fresh and surface live token prices.
+9f94491de23ecc6c92e32ab5f3c4edf778f08722 Implement Phase 2 blockchain ingestion and multi-chain adapters.
+f143603d1d83f380a1e8e25d70f86d2d9fea0bbc Establish MTIP Phase 1 core architecture, schema, and infrastructure.
+a3f4cc947743eeff7206c40ec85f905c37164298 Initialize project
+```
+
+This verification block is part of the audit delivery on `main`. After the report update is pushed, `git ls-remote github main` must match local `HEAD`.
 
 ## 7. Outstanding issues, deferred improvements, and external-dependency limitations
 
