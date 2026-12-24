@@ -2,27 +2,28 @@
 
 Institutional-grade, multi-chain cryptocurrency intelligence and autonomous trading platform.
 
-This repository currently contains **Phase 2: Blockchain ingestion and multi-chain adapters**. Later phases add MCIE security intelligence, wallet reconstruction, six-agent orchestration, risk, execution, and live trading. The platform never fabricates market data, wallet performance, agent outputs, or PnL.
+This repository currently contains **Phase 3: MCIE token discovery and security intelligence**. Later phases add wallet reconstruction, six-agent orchestration, risk, execution, and live trading. The platform never fabricates market data, wallet performance, agent outputs, security verdicts, or PnL.
 
-## What Phase 2 delivers
+## What Phase 3 delivers
 
-- Provider abstraction with Redis caching, multi-endpoint RPC failover, rate limits, exponential backoff, and circuit breakers
-- Data-integrity health checks that mark market data unreliable and block new trade eligibility when feeds degrade
-- Production-priority Solana adapter with RPC/WebSocket slot observation, mint metadata, balances, and transactions
-- Launchpad and DEX venue ingestion for Pump.fun, Bonk.fun, Raydium, Meteora, Orca, and Jupiter, supplemented by DEX Screener
-- Independent adapters for Ethereum, BNB Chain, Base, Arbitrum, Polygon, Avalanche, Optimism, Sui, Aptos, TON, and Tron
-- Background ingestion worker with heartbeat monitoring, graceful shutdown, and persistent checkpoints
-- API endpoints for adapter health, checkpoints, tokens, pairs, pools, launches, and integrity status
-- Terminal sections for Overview, Live Token Scanner, New Token Launches, and Multi-Chain Analytics wired to live ingested data
+- MCIE discovery processors over the Phase 2 ingestion feed and Redpanda event bus
+- Detection of new tokens, pairs, pools, launches, liquidity changes, early trading, volume acceleration, unusual flow, narratives, and launchpad-to-DEX migration
+- Fail-closed token security intelligence from Solana RPC mint/freeze/Token-2022 inspection, holder scans, LP lock/burn checks, Jupiter sell quotes, RugCheck, and GoPlus
+- Optional keyed corroboration from Solscan and Bubblemaps when those credentials or endpoints are configured
+- Configurable screening thresholds persisted in PostgreSQL, seeded from environment defaults
+- Complete Token Intelligence records and typed MCIE events
+- Terminal sections for Live Token Scanner, New Token Launches, and Token Security Intelligence wired to live MCIE data
 
-Phase 1 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, and the 21-section terminal.
+Unverifiable security properties are stored as `unverified` or `unknown` and cannot pass strict screening gates.
+
+Phase 1 and Phase 2 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, multi-chain adapters, and the 21-section terminal.
 
 ## Repository layout
 
 ```
-backend/                 FastAPI service, ingestion worker, Alembic migrations, tests
+backend/                 FastAPI service, ingestion worker, MCIE worker, Alembic migrations, tests
 frontend/                Next.js App Router trading terminal
-docs/architecture.md     System layout, env vars, Phase 3 readiness
+docs/architecture.md     System layout, env vars, Phase 4 readiness
 docs/specs/              Master build prompt and Grok integration spec
 docker-compose.yml       Local infrastructure and services
 .env.example             Validated environment template
@@ -54,8 +55,9 @@ Services:
 | Metrics    | http://localhost:8000/metrics|
 | OpenAPI    | http://localhost:8000/docs   |
 | Ingestion  | `/api/v1/ingestion/status`   |
+| MCIE       | `/api/v1/mcie/status`        |
 
-The backend container applies Alembic migrations on startup. The ingestion worker starts after the API is healthy and writes only live provider data.
+The backend container applies Alembic migrations on startup. The ingestion worker writes live provider data. The MCIE worker assesses ingested Solana tokens and writes only verified or explicitly unverified results.
 
 ### Backend without Docker (API only)
 
@@ -70,6 +72,7 @@ export MTIP_DATABASE_URL=postgresql+asyncpg://mtip:mtip_dev_password@localhost:5
 alembic upgrade head
 uvicorn mtip.main:app --reload --port 8000
 python -m mtip.workers.ingestion
+python -m mtip.workers.mcie
 ```
 
 ### Frontend without Docker
@@ -87,9 +90,12 @@ See `.env.example`. Required groups:
 - `MTIP_DATABASE_URL`, `MTIP_REDIS_URL`, `MTIP_KAFKA_BOOTSTRAP_SERVERS`
 - `MTIP_SECRET_KEY`, bootstrap owner credentials
 - Public RPC and market-provider URLs (defaults work without keys)
-- Optional paid keys: Helius, QuickNode, Triton, Birdeye, Bitquery, GoldRush, Toncenter, TronGrid
-- Risk and screening defaults
+- MCIE screening defaults and worker interval
+- Optional paid keys: Helius, QuickNode, Triton, Birdeye, Bitquery, GoldRush, Toncenter, TronGrid, RugCheck, GoPlus, Solscan, Bubblemaps
+- Risk defaults
 - Optional `MTIP_XAI_API_KEY` (unused until Phase 7)
+
+Public RugCheck and GoPlus endpoints work without keys. Solscan and Bubblemaps stay unused until a key or configured Bubblemaps base URL is present. Holder scans that public RPCs refuse remain unverified.
 
 Never put private keys or seed phrases in environment files consumed by the API or agents. Signing stays in the isolated signer process introduced in Phase 8.
 
@@ -101,7 +107,7 @@ alembic upgrade head
 alembic downgrade -1
 ```
 
-Revision `0002_phase2_ingestion` adds `ingestion_checkpoints` and `adapter_health_snapshots`.
+Revision `0003_phase3_mcie` adds `mcie_screening_config`, `token_intelligence_reports`, and `discovery_signals`.
 
 ## Verification
 
@@ -116,9 +122,9 @@ docker compose config
 
 Integration tests expect TimescaleDB, Redis, and Redpanda on localhost. Live provider tests run only when `MTIP_LIVE_PROVIDER_TESTS=1`.
 
-## Phase 3 readiness
+## Phase 4 readiness
 
-Phase 3 implements MCIE token discovery and security intelligence on top of the Phase 2 ingestion feed. Unverified security fields remain `NULL`. If integrity checks fail, new trade eligibility stays blocked.
+Phase 4 implements HTIS trader intelligence and historical wallet reconstruction. MCIE screening remains fail-closed: unverified security properties never become trade-eligible solely because a later subsystem wants a candidate.
 
 ## Specifications
 

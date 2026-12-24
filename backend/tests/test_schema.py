@@ -28,3 +28,6 @@ def test_solana_is_seeded_as_production_priority() -> None:
     assert len(CHAIN_SEEDS) == 12
     assert "ingestion_checkpoints" in Base.metadata.tables
     assert "adapter_health_snapshots" in Base.metadata.tables
+    assert "mcie_screening_config" in Base.metadata.tables
+    assert "token_intelligence_reports" in Base.metadata.tables
+    assert "discovery_signals" in Base.metadata.tables

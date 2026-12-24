@@ -17,6 +17,10 @@ _OPTIONAL_SECRET_FIELDS = (
     "goldrush_api_key",
     "ton_api_key",
     "tron_api_key",
+    "rugcheck_api_key",
+    "goplus_api_key",
+    "solscan_api_key",
+    "bubblemaps_api_key",
 )
 
 
@@ -74,6 +78,11 @@ class Settings(BaseSettings):
 
     screen_top10_holder_max_pct: Decimal = Decimal("0.25")
     screen_min_volume_60m_usd: Decimal = Decimal("40000")
+    mcie_enabled: bool = True
+    mcie_interval_seconds: int = 45
+    mcie_token_limit: int = 6
+    mcie_reassess_seconds: int = 600
+    mcie_heartbeat_ttl_seconds: int = 180
 
     xai_api_key: SecretStr | None = None
     xai_base_url: str = "https://api.x.ai/v1"
@@ -111,6 +120,10 @@ class Settings(BaseSettings):
     goldrush_api_key: SecretStr | None = None
     ton_api_key: SecretStr | None = None
     tron_api_key: SecretStr | None = None
+    rugcheck_api_key: SecretStr | None = None
+    goplus_api_key: SecretStr | None = None
+    solscan_api_key: SecretStr | None = None
+    bubblemaps_api_key: SecretStr | None = None
 
     dexscreener_base_url: str = "https://api.dexscreener.com"
     jupiter_base_url: str = "https://lite-api.jup.ag"
@@ -119,6 +132,10 @@ class Settings(BaseSettings):
     raydium_launch_base_url: str = "https://launch-mint-v1.raydium.io"
     orca_base_url: str = "https://api.orca.so"
     meteora_base_url: str = "https://dlmm.datapi.meteora.ag"
+    rugcheck_base_url: str = "https://api.rugcheck.xyz"
+    goplus_base_url: str = "https://api.gopluslabs.io"
+    solscan_base_url: str = "https://pro-api.solscan.io"
+    bubblemaps_base_url: str | None = None
 
     provider_timeout_seconds: float = 20.0
     provider_max_retries: int = 3
@@ -145,6 +162,7 @@ class Settings(BaseSettings):
         "quicknode_solana_url",
         "triton_solana_url",
         "quicknode_ethereum_url",
+        "bubblemaps_base_url",
         mode="before",
     )
     @classmethod
@@ -248,6 +266,10 @@ class Settings(BaseSettings):
             "goldrush": bool(self.goldrush_api_key),
             "toncenter": bool(self.ton_api_key),
             "trongrid": bool(self.tron_api_key),
+            "rugcheck": bool(self.rugcheck_api_key),
+            "goplus": bool(self.goplus_api_key),
+            "solscan": bool(self.solscan_api_key),
+            "bubblemaps": bool(self.bubblemaps_api_key or self.bubblemaps_base_url),
         }
 
 

@@ -137,6 +137,13 @@ export function tokenLabel(symbol: string | null, name: string | null, address: 
   return symbol || name || address.slice(0, 8);
 }
 
+export function shortAddress(address: string): string {
+  if (address.length <= 12) {
+    return address;
+  }
+  return `${address.slice(0, 4)}…${address.slice(-4)}`;
+}
+
 function apiBase(): string {
   if (typeof window === "undefined") {
     return process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -231,6 +238,73 @@ export async function fetchLaunches(): Promise<{
 
 export async function fetchAdapterHealth(): Promise<{ adapters: AdapterHealthRow[] }> {
   return getJson("/api/v1/adapters/health");
+}
+
+export type McieReport = {
+  id: string;
+  chain: string;
+  address: string;
+  symbol: string | null;
+  name: string | null;
+  verdict: string;
+  risk_classification: string;
+  assessed_at: string;
+  market_cap_usd: string | null;
+  fdv_usd: string | null;
+  liquidity_usd: string | null;
+  volume_60m_usd: string | null;
+  price_usd: string | null;
+  mint_authority_revoked: boolean | null;
+  freeze_authority_revoked: boolean | null;
+  holder_distribution: Record<string, unknown>;
+  security_assessment: { checks?: Record<string, { status?: string; passed?: boolean | null; reason?: string | null }> };
+  screening: { verdict?: string; reasons?: string[]; unverified?: string[]; failed?: string[] };
+  discovery: { narratives?: string[]; migration?: { status?: string } };
+};
+
+export type McieLaunch = LaunchRow & {
+  verdict: string | null;
+  migration: { status?: string } | null;
+  volume_60m_usd: string | null;
+};
+
+export async function fetchMcieStatus(): Promise<{
+  phase: number;
+  heartbeat_ok: boolean;
+  reports: number;
+  signals: number;
+  verdicts: Record<string, number>;
+  thresholds: Record<string, string | boolean>;
+}> {
+  return getJson("/api/v1/mcie/status");
+}
+
+export async function fetchMcieScanner(): Promise<{
+  tokens: McieReport[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/mcie/scanner");
+}
+
+export async function fetchMcieLaunches(): Promise<{
+  launches: McieLaunch[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/mcie/launches");
+}
+
+export async function fetchMcieSecurity(): Promise<{
+  tokens: McieReport[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/mcie/security");
+}
+
+export async function fetchScreening(): Promise<{
+  profile: string;
+  thresholds: Record<string, string | boolean>;
+}> {
+  return getJson("/api/v1/mcie/screening");
 }
 
 export async function fetchCheckpoints(): Promise<{

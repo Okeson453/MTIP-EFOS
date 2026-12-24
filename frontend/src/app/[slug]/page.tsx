@@ -6,12 +6,15 @@ import {
   fetchAuditEvents,
   fetchChains,
   fetchCheckpoints,
-  fetchLaunches,
+  fetchMcieLaunches,
+  fetchMcieScanner,
+  fetchMcieSecurity,
   fetchPairs,
   fetchPortfolio,
   fetchPublicConfig,
-  fetchTokens,
+  fetchScreening,
   formatUsd,
+  shortAddress,
   tokenLabel,
 } from "@/lib/api";
 import { NAV_SECTIONS, sectionByHref } from "@/lib/nav";
@@ -49,51 +52,62 @@ export default async function SectionPage({ params }: Props) {
 async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: string }) {
   try {
     if (slug === "scanner") {
-      const [tokens, pairs] = await Promise.all([fetchTokens(), fetchPairs()]);
-      if (tokens.tokens.length === 0 && pairs.pairs.length === 0) {
+      const [scan, pairs] = await Promise.all([fetchMcieScanner(), fetchPairs()]);
+      if (scan.tokens.length === 0 && pairs.pairs.length === 0) {
         return (
           <EmptyState
             title="Live Token Scanner"
-            detail={tokens.empty_reason || emptyReason}
+            detail={scan.empty_reason || emptyReason}
           />
         );
       }
       return (
         <div className="space-y-4">
           <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
-            <table className="w-full text-left text-sm">
+            <table className="terminal-table w-full text-left text-sm">
               <thead className="font-mono text-xs uppercase text-terminal-muted">
                 <tr>
                   <th className="px-4 py-3">Token</th>
-                  <th>Chain</th>
                   <th>Mint / contract</th>
                   <th>Price USD</th>
+                  <th>Volume 60m</th>
                   <th>Liquidity USD</th>
+                  <th>Top 10 ex-infra</th>
                   <th>Mint revoked</th>
+                  <th>Verdict</th>
                 </tr>
               </thead>
               <tbody>
-                {tokens.tokens.map((token) => (
-                  <tr key={token.id} className="border-t border-terminal-line">
-                    <td className="px-4 py-2">{tokenLabel(token.symbol, token.name, token.address)}</td>
-                    <td>{token.chain}</td>
-                    <td className="font-mono text-xs">{token.address}</td>
-                    <td className="font-mono">{formatUsd(token.price_usd)}</td>
-                    <td className="font-mono">{formatUsd(token.liquidity_usd)}</td>
-                    <td>
-                      {token.mint_authority_revoked === null
-                        ? "unverified"
-                        : token.mint_authority_revoked
-                          ? "yes"
-                          : "no"}
-                    </td>
-                  </tr>
-                ))}
+                {scan.tokens.map((token) => {
+                  const top10 = token.holder_distribution?.top10_pct_ex_infra;
+                  return (
+                    <tr key={token.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2">{tokenLabel(token.symbol, token.name, token.address)}</td>
+                      <td className="font-mono text-xs" title={token.address}>
+                        {shortAddress(token.address)}
+                      </td>
+                      <td className="font-mono">{formatUsd(token.price_usd)}</td>
+                      <td className="font-mono">{formatUsd(token.volume_60m_usd)}</td>
+                      <td className="font-mono">{formatUsd(token.liquidity_usd)}</td>
+                      <td className="font-mono">
+                        {typeof top10 === "string" ? `${(Number(top10) * 100).toFixed(2)}%` : "unverified"}
+                      </td>
+                      <td>
+                        {token.mint_authority_revoked === null
+                          ? "unverified"
+                          : token.mint_authority_revoked
+                            ? "yes"
+                            : "no"}
+                      </td>
+                      <td className="font-mono uppercase">{token.verdict}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
           <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
-            <table className="w-full text-left text-sm">
+            <table className="terminal-table w-full text-left text-sm">
               <thead className="font-mono text-xs uppercase text-terminal-muted">
                 <tr>
                   <th className="px-4 py-3">Pair</th>
@@ -121,20 +135,21 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "launches") {
-      const data = await fetchLaunches();
+      const data = await fetchMcieLaunches();
       if (data.launches.length === 0) {
         return <EmptyState title="New Token Launches" detail={data.empty_reason || emptyReason} />;
       }
       return (
         <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
-          <table className="w-full text-left text-sm">
+          <table className="terminal-table w-full text-left text-sm">
             <thead className="font-mono text-xs uppercase text-terminal-muted">
               <tr>
                 <th className="px-4 py-3">Token</th>
                 <th>Launchpad</th>
                 <th>Mint</th>
                 <th>Deployer</th>
-                <th>Launched</th>
+                <th>Migration</th>
+                <th>Verdict</th>
                 <th>Mint revoked</th>
               </tr>
             </thead>
@@ -145,9 +160,14 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
                     {tokenLabel(launch.symbol, launch.name, launch.token_address)}
                   </td>
                   <td>{launch.launchpad}</td>
-                  <td className="font-mono text-xs">{launch.token_address}</td>
-                  <td className="font-mono text-xs">{launch.deployer ?? "—"}</td>
-                  <td className="font-mono text-xs">{launch.launched_at ?? "unavailable"}</td>
+                  <td className="font-mono text-xs" title={launch.token_address}>
+                    {shortAddress(launch.token_address)}
+                  </td>
+                  <td className="font-mono text-xs" title={launch.deployer ?? undefined}>
+                    {launch.deployer ? shortAddress(launch.deployer) : "—"}
+                  </td>
+                  <td>{launch.migration?.status ?? "unverified"}</td>
+                  <td className="font-mono uppercase">{launch.verdict ?? "pending"}</td>
                   <td>
                     {launch.mint_authority_revoked === null
                       ? "unverified"
@@ -159,6 +179,56 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
               ))}
             </tbody>
           </table>
+        </div>
+      );
+    }
+
+    if (slug === "security") {
+      const [data, screening] = await Promise.all([fetchMcieSecurity(), fetchScreening()]);
+      if (data.tokens.length === 0) {
+        return <EmptyState title="Token Security Intelligence" detail={data.empty_reason || emptyReason} />;
+      }
+      return (
+        <div className="space-y-4">
+          <pre className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel p-4 font-mono text-xs text-terminal-muted">
+            {JSON.stringify(screening.thresholds, null, 2)}
+          </pre>
+          <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+            <table className="terminal-table w-full text-left text-sm">
+              <thead className="font-mono text-xs uppercase text-terminal-muted">
+                <tr>
+                  <th className="px-4 py-3">Token</th>
+                  <th>Verdict</th>
+                  <th>Mint</th>
+                  <th>Freeze</th>
+                  <th>Holders</th>
+                  <th>LP lock/burn</th>
+                  <th>Sellability</th>
+                  <th>Unverified</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.tokens.map((token) => {
+                  const checks = token.security_assessment?.checks ?? {};
+                  const label = (key: string) => checks[key]?.status ?? "unverified";
+                  return (
+                    <tr key={token.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2">{tokenLabel(token.symbol, token.name, token.address)}</td>
+                      <td className="font-mono uppercase">{token.verdict}</td>
+                      <td>{label("mint_authority")}</td>
+                      <td>{label("freeze_authority")}</td>
+                      <td>{label("holder_concentration")}</td>
+                      <td>{label("lp_lock_or_burn")}</td>
+                      <td>{label("sellability")}</td>
+                      <td className="wrap font-mono text-xs">
+                        {(token.screening?.unverified ?? []).join(", ") || "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       );
     }
@@ -262,10 +332,10 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "settings") {
-      const config = await fetchPublicConfig();
+      const [config, screening] = await Promise.all([fetchPublicConfig(), fetchScreening()]);
       return (
         <pre className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel p-4 font-mono text-xs text-terminal-muted">
-          {JSON.stringify(config, null, 2)}
+          {JSON.stringify({ config, screening }, null, 2)}
         </pre>
       );
     }

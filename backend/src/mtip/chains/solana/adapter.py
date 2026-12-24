@@ -102,15 +102,41 @@ class SolanaAdapter:
         }
 
     async def get_signatures_for_address(
-        self, address: str, *, limit: int = 5
+        self, address: str, *, limit: int = 5, before: str | None = None
     ) -> list[dict[str, Any]]:
+        options: dict[str, Any] = {"limit": limit}
+        if before:
+            options["before"] = before
         result = await self._rpc.call(
             "getSignaturesForAddress",
-            [address, {"limit": limit}],
+            [address, options],
         )
         if not isinstance(result, list):
             return []
         return [row for row in result if isinstance(row, dict)]
+
+    async def get_oldest_signatures_for_address(
+        self,
+        address: str,
+        *,
+        page_limit: int = 100,
+        max_pages: int = 5,
+    ) -> list[dict[str, Any]] | None:
+        """Return the oldest signature page, or None when history cannot be fully walked."""
+        before: str | None = None
+        last_page: list[dict[str, Any]] = []
+        for _ in range(max_pages):
+            page = await self.get_signatures_for_address(address, limit=page_limit, before=before)
+            if not page:
+                return last_page
+            last_page = page
+            if len(page) < page_limit:
+                return page
+            signature = page[-1].get("signature")
+            if not isinstance(signature, str):
+                return None
+            before = signature
+        return None
 
     async def get_token_metadata(self, address: str) -> dict[str, Any] | None:
         result = await self._rpc.call(
@@ -142,6 +168,9 @@ class SolanaAdapter:
             "token_standard": standard,
             "is_initialized": info.get("isInitialized"),
             "owner_program": owner,
+            "extensions": info.get("extensions")
+            if isinstance(info.get("extensions"), list)
+            else [],
         }
 
     async def get_native_balance(self, address: str) -> dict[str, Any] | None:
@@ -155,6 +184,100 @@ class SolanaAdapter:
             if isinstance(result.get("context"), dict)
             else None,
         }
+
+    async def get_token_supply(self, mint: str) -> dict[str, Any] | None:
+        result = await self._rpc.call("getTokenSupply", [mint, {"commitment": "confirmed"}])
+        value = result.get("value") if isinstance(result, dict) else None
+        if not isinstance(value, dict):
+            return None
+        return {
+            "mint": mint,
+            "amount": value.get("amount"),
+            "decimals": value.get("decimals"),
+            "ui_amount": value.get("uiAmountString") or value.get("uiAmount"),
+        }
+
+    async def get_parsed_account(self, address: str) -> dict[str, Any] | None:
+        result = await self._rpc.call(
+            "getAccountInfo",
+            [address, {"encoding": "jsonParsed", "commitment": "confirmed"}],
+        )
+        value = result.get("value") if isinstance(result, dict) else None
+        return value if isinstance(value, dict) else None
+
+    async def get_token_largest_accounts(self, mint: str) -> list[dict[str, Any]] | None:
+        """Return largest token accounts, or None when the RPC refuses the indexed call."""
+        try:
+            result = await self._rpc.call(
+                "getTokenLargestAccounts",
+                [mint, {"commitment": "confirmed"}],
+            )
+        except ProviderError as exc:
+            logger.warning("solana_largest_accounts_unavailable", mint=mint, error=str(exc))
+            return None
+        value = result.get("value") if isinstance(result, dict) else None
+        if not isinstance(value, list):
+            return None
+        rows: list[dict[str, Any]] = []
+        for row in value:
+            if isinstance(row, dict):
+                rows.append(row)
+        return rows
+
+    async def get_token_accounts_by_mint(
+        self, mint: str, *, program_id: str, limit: int = 250
+    ) -> list[dict[str, Any]] | None:
+        """Scan token accounts for a mint. Returns None when the RPC cannot complete the scan."""
+        try:
+            result = await self._rpc.call(
+                "getProgramAccounts",
+                [
+                    program_id,
+                    {
+                        "encoding": "jsonParsed",
+                        "commitment": "confirmed",
+                        "filters": [{"memcmp": {"offset": 0, "bytes": mint}}],
+                    },
+                ],
+            )
+        except ProviderError as exc:
+            logger.warning("solana_mint_account_scan_unavailable", mint=mint, error=str(exc))
+            return None
+        if not isinstance(result, list):
+            return None
+        if len(result) > limit:
+            logger.warning(
+                "solana_mint_account_scan_truncated",
+                mint=mint,
+                accounts=len(result),
+                limit=limit,
+            )
+            return None
+        accounts: list[dict[str, Any]] = []
+        for row in result:
+            if not isinstance(row, dict):
+                continue
+            account = row.get("account")
+            data = account.get("data") if isinstance(account, dict) else None
+            parsed = data.get("parsed") if isinstance(data, dict) else None
+            info = parsed.get("info") if isinstance(parsed, dict) else None
+            if not isinstance(info, dict):
+                continue
+            token_amount = info.get("tokenAmount")
+            accounts.append(
+                {
+                    "pubkey": row.get("pubkey"),
+                    "owner": info.get("owner"),
+                    "mint": info.get("mint"),
+                    "amount": token_amount.get("amount")
+                    if isinstance(token_amount, dict)
+                    else None,
+                    "decimals": token_amount.get("decimals")
+                    if isinstance(token_amount, dict)
+                    else None,
+                }
+            )
+        return accounts
 
     async def get_token_accounts(self, owner: str) -> list[dict[str, Any]]:
         result = await self._rpc.call(

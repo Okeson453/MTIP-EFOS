@@ -21,3 +21,15 @@ a {
   color: inherit;
   text-decoration: none;
 }
+
+.terminal-table th,
+.terminal-table td {
+  padding: 0.5rem 0.6rem;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.terminal-table .wrap {
+  white-space: normal;
+  min-width: 12rem;
+}

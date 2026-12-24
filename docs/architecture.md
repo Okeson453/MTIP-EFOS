@@ -1,8 +1,8 @@
-# MTIP architecture — Phase 2
+# MTIP architecture — Phase 3
 
 ## Purpose
 
-Phase 2 adds reliable blockchain ingestion and independent multi-chain adapters on top of the Phase 1 skeleton. Intelligence scoring, wallet reconstruction, execution, and Grok agents remain unimplemented. Empty or `unavailable` fields mean the provider did not return a verified value.
+Phase 3 adds the Meme Coin Intelligence Engine on top of Phase 2 ingestion. MCIE discovers live tokens and assesses security with fail-closed screening. Wallet reconstruction, execution, and Grok agents remain unimplemented. Empty, `unavailable`, `unverified`, or `unknown` fields mean the source did not return a verified value.
 
 ## Runtime topology
 
@@ -12,18 +12,23 @@ Phase 2 adds reliable blockchain ingestion and independent multi-chain adapters 
                  │  :3000              │
                  └──────────┬──────────┘
                             │ HTTP
-                 ┌──────────▼──────────┐         ┌─────────────────────┐
-                 │  FastAPI backend    │◄────────┤ Ingestion worker    │
-                 │  :8000              │  Redis  │ checkpoints/events  │
-                 └──┬───────┬───────┬──┘         └──────────┬──────────┘
-                    │       │       │                       │
-           ┌────────▼─┐ ┌───▼───┐ ┌─▼────────┐     public RPC / DEX APIs
+                 ┌──────────▼──────────┐
+                 │  FastAPI backend    │
+                 │  :8000              │
+                 └──┬───────┬───────┬──┘
+                    │       │       │
+           ┌────────▼─┐ ┌───▼───┐ ┌─▼────────┐
            │Timescale │ │ Redis │ │ Redpanda │
            │Postgres  │ │       │ │  Kafka   │
-           └──────────┘ └───────┘ └──────────┘
+           └──────────┘ └───▲───┘ └────▲─────┘
+                            │          │
+              ┌─────────────┴──┐   ┌───┴──────────────┐
+              │ Ingestion      │   │ MCIE worker      │
+              │ worker         │   │ discovery/screen │
+              └────────────────┘   └──────────────────┘
 ```
 
-Docker Compose starts TimescaleDB, Redis, Redpanda, the API, the ingestion worker, and the terminal.
+Docker Compose starts TimescaleDB, Redis, Redpanda, the API, the ingestion worker, the MCIE worker, and the terminal.
 
 ## Backend layout
 
@@ -33,74 +38,80 @@ Docker Compose starts TimescaleDB, Redis, Redpanda, the API, the ingestion worke
 |---------|------|
 | `api/` | HTTP routes, auth dependencies, correlation IDs, metrics, rate limits |
 | `config.py` | Pydantic settings, public RPC defaults, optional provider keys |
-| `providers/` | HTTP client, Redis cache, rate limits, circuit breakers, RPC failover, integrity gate |
+| `providers/` | HTTP client, Redis cache, rate limits, circuit breakers, RPC failover, integrity gate, security clients |
 | `chains/` | Independent Solana, EVM, Sui, Aptos, TON, and Tron adapters |
 | `ingestion/` | Persistence, idempotent event publication, one-cycle pipeline |
-| `workers/` | Background ingestion process with heartbeat and graceful shutdown |
+| `mcie/` | Discovery rules, on-chain inspection, fail-closed screening, persistence |
+| `workers/` | Ingestion and MCIE processes with heartbeat and graceful shutdown |
 | `db/` | Async SQLAlchemy models, sessions, seeds, bootstrap |
 | `cache/` | Redis client and idempotency keys |
 | `events/` | Envelope contract, retry/backoff, Kafka bus, DLQ |
 | `security/` | Argon2 passwords, JWT, RBAC, audit hash chain, signer isolation |
 | `integrations/grok/` | Official xAI client boundary; unused until Phase 7 |
 
-## Provider reliability
+## MCIE discovery
 
-Every outbound call goes through `HttpProvider`:
+The MCIE worker reads ingested Solana tokens, pairs, pools, and launches, then records idempotent discovery signals for:
 
-1. Redis (or in-memory test) cache
-2. Per-provider token-bucket rate limit
-3. Circuit breaker
-4. Exponential backoff with jitter
-5. JSON-RPC multi-endpoint failover
+- newly seen tokens and trading pairs
+- new liquidity pools
+- token launches
+- liquidity additions and removals
+- early trading activity
+- volume acceleration
+- unusual buying or selling
+- narrative tags
+- Pump.fun / Bonk.fun migration onto Raydium, Meteora, Orca, or Jupiter
 
-Public defaults include Solana mainnet-beta plus PublicNode, EVM PublicNode endpoints, Jupiter lite API, DEX Screener, Pump.fun, Raydium, Orca, Meteora, Sui GraphQL, Aptos fullnode, Toncenter, and TronGrid. Paid keys are optional and never required for the public path.
+Launchpad and DEX names are registered through modular adapter hooks so additional venues can be added without changing the screening core.
 
-If Solana RPC is down, both Jupiter and DEX Screener are down, or the worker heartbeat is stale, `market_data_reliable` and `new_trades_eligible` become false.
+## Security intelligence
 
-## Multi-chain adapters
+Each assessment records independent checks:
 
-Solana is the production-priority chain. Each network has its own adapter instance:
+- mint and freeze authority from the parsed mint account
+- Token-2022 extensions and suspicious permissions
+- holder concentration from on-chain accounts, excluding verified infrastructure, program, AMM, bonding-curve, and pool addresses
+- LP lock or burn from on-chain LP mint state; Pump.fun bonding-curve launches are `not_applicable` only after the curve account is observed
+- developer history from the identified creator plus a RugCheck report
+- bundled-launch and sniper analysis from the oldest reachable signatures
+- wash-trading heuristics from live pair buy/sell counts
+- insider allocation from RugCheck / Jupiter audit fields
+- sellability from a live Jupiter sell quote
+- corroboration from RugCheck and GoPlus; Solscan and Bubblemaps only when configured
 
-| Family | Networks | Transport |
-|--------|----------|-----------|
-| Solana | Solana | JSON-RPC + WebSocket slot subscribe |
-| EVM | Ethereum, BNB, Base, Arbitrum, Polygon, Avalanche, Optimism | `eth_*` JSON-RPC, ERC-20 `eth_call` |
-| Move | Sui (GraphQL; public JSON-RPC is deprecated), Aptos REST | chain-native APIs |
-| TON | TON | toncenter HTTP |
-| Tron | Tron | TronGrid HTTP |
+Public Solana `getTokenLargestAccounts` is often rate-limited. MCIE then falls back to a bounded `getProgramAccounts` mint scan. If that scan is refused, truncated, or cannot resolve owners, holder concentration stays `unverified`.
 
-Adapters do not share token-security assumptions. Solana mint/freeze flags are set only from on-chain mint accounts. EVM, Sui, Aptos, TON, and Tron leave those flags `NULL` until a chain-specific verifier exists.
+## Screening
 
-## Ingestion
+Default gates, persisted in `mcie_screening_config` and seeded from environment:
 
-The worker:
+- top 10 holders below 25%, excluding verified infrastructure
+- minimum $40,000 volume over the previous 60 minutes
+- mint and freeze authorities revoked where applicable
+- LP lock or burn independently verified where applicable
+- developer wallet checked against historical malicious activity
+- bundled launches identified and evaluated
+- sellability, suspicious permissions, snipers, wash trading, and insider allocation verified
 
-1. Probes every adapter and stores health snapshots plus checkpoints
-2. Discovers Solana tokens from Jupiter recent, Pump.fun currently-live, and Bonk.fun/Raydium LaunchLab
-3. Resolves mint metadata on-chain
-4. Ingests DEX Screener pairs and Raydium/Orca/Meteora pools
-5. Persists a bounded set of pool transactions, wallets, and balances
-6. Publishes typed idempotent events (`chain.token.discovered`, `chain.pair.discovered`, `chain.launch.discovered`, `chain.tx.ingested`, …)
-7. Writes integrity state used by the API and terminal
-
-Canonical transaction uniqueness remains `transaction_ledger_keys (chain_id, tx_hash)`.
+`PASS` requires every required check to be `verified` and within thresholds. A verified failure is `REJECT`. Any required `unverified` or `unknown` check is `QUARANTINE`. `not_applicable` skips a gate only when the property does not apply, such as LP lock on an independently observed Pump.fun bonding curve.
 
 ## Database
 
 PostgreSQL 16 with TimescaleDB stores the canonical ledger and reference data.
 
-Section 5 entities remain unchanged. Phase 2 supporting tables: `ingestion_checkpoints`, `adapter_health_snapshots`.
+Section 5 entities remain unchanged. Phase 2 supporting tables: `ingestion_checkpoints`, `adapter_health_snapshots`. Phase 3 tables: `mcie_screening_config`, `token_intelligence_reports`, `discovery_signals`.
 
-Unverifiable security properties stay `NULL`. The schema never defaults mint/freeze revocation or LP lock to safe.
+Unverifiable security properties stay `NULL`, `unverified`, or `unknown`. The schema never defaults mint/freeze revocation or LP lock to safe.
 
 ## Event contract
 
-Every message is an `EventEnvelope`. Publication retries with exponential backoff and jitter. Exhausted failures go to `mtip.dlq`. Producers acquire Redis idempotency keys before publish.
+Every message is an `EventEnvelope`. MCIE publishes `mcie.token.assessed`, `mcie.screening.blocked`, and `mcie.discovery.signal`. Publication retries with exponential backoff and jitter. Exhausted failures go to `mtip.dlq`.
 
 ## Frontend
 
-Overview, Live Token Scanner, New Token Launches, and Multi-Chain Analytics read live API data. Missing prices render as `unavailable`. PnL is still omitted.
+Overview, Live Token Scanner, New Token Launches, Token Security Intelligence, and System Configuration read live MCIE and ingestion APIs. Missing values render as `unavailable` or `unverified`. PnL is still omitted.
 
-## Phase 3 readiness
+## Phase 4 readiness
 
-Phase 3 should consume the ingested token, pair, pool, and launch records to implement MCIE discovery and security intelligence. It must not invent prices or treat unverified security fields as safe.
+Phase 4 should reconstruct trader wallets from the same live ledger. It must not treat quarantined or unverified MCIE tokens as screened-safe.

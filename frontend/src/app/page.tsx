@@ -2,10 +2,11 @@ import { EmptyState } from "@/components/EmptyState";
 import { StatusPill } from "@/components/StatusPill";
 import {
   fetchIngestionStatus,
+  fetchMcieScanner,
+  fetchMcieStatus,
   fetchReady,
   fetchSubsystems,
   fetchSystemStatus,
-  fetchTokens,
   formatUsd,
   tokenLabel,
 } from "@/lib/api";
@@ -18,15 +19,17 @@ export default async function OverviewPage() {
   let ready: Awaited<ReturnType<typeof fetchReady>> | null = null;
   let subsystems: Awaited<ReturnType<typeof fetchSubsystems>> | null = null;
   let ingestion: Awaited<ReturnType<typeof fetchIngestionStatus>> | null = null;
-  let tokens: Awaited<ReturnType<typeof fetchTokens>> | null = null;
+  let mcie: Awaited<ReturnType<typeof fetchMcieStatus>> | null = null;
+  let scanner: Awaited<ReturnType<typeof fetchMcieScanner>> | null = null;
 
   try {
-    [system, ready, subsystems, ingestion, tokens] = await Promise.all([
+    [system, ready, subsystems, ingestion, mcie, scanner] = await Promise.all([
       fetchSystemStatus(),
       fetchReady(),
       fetchSubsystems(),
       fetchIngestionStatus(),
-      fetchTokens(),
+      fetchMcieStatus(),
+      fetchMcieScanner(),
     ]);
   } catch (error) {
     statusError = error instanceof Error ? error.message : "Unable to reach the API";
@@ -38,8 +41,8 @@ export default async function OverviewPage() {
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-terminal-accent">01</p>
         <h2 className="mt-1 text-2xl font-semibold">Overview Dashboard</h2>
         <p className="mt-2 max-w-3xl text-sm text-terminal-muted">
-          Live backend health, adapter integrity, and ingested market records. PnL stays blank until
-          deterministic accounting exists. Missing prices are shown as unavailable.
+          Live backend health, adapter integrity, and MCIE screening verdicts. PnL stays blank until
+          deterministic accounting exists. Unverified security checks stay unverified.
         </p>
       </div>
 
@@ -65,8 +68,11 @@ export default async function OverviewPage() {
               </p>
             </div>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">
-              <p className="font-mono text-xs text-terminal-muted">Ingested tokens</p>
-              <p className="mt-2 text-lg">{ingestion?.counts.tokens ?? system?.counts.tokens ?? "—"}</p>
+              <p className="font-mono text-xs text-terminal-muted">MCIE reports</p>
+              <p className="mt-2 text-lg">{mcie?.reports ?? "—"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                heartbeat {mcie?.heartbeat_ok ? "fresh" : "stale"}
+              </p>
             </div>
           </section>
 
@@ -119,28 +125,28 @@ export default async function OverviewPage() {
             </div>
           </section>
 
-          {tokens && tokens.tokens.length > 0 ? (
+          {scanner && scanner.tokens.length > 0 ? (
             <section className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
-              <table className="w-full text-left text-sm">
+              <table className="terminal-table w-full text-left text-sm">
                 <thead className="font-mono text-xs uppercase text-terminal-muted">
                   <tr>
                     <th className="px-4 py-3">Token</th>
-                    <th>Chain</th>
-                    <th>Price USD</th>
+                    <th>Volume 60m</th>
                     <th>Liquidity USD</th>
-                    <th>Source</th>
+                    <th>Verdict</th>
+                    <th>Risk</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {tokens.tokens.slice(0, 12).map((token) => (
+                  {scanner.tokens.slice(0, 12).map((token) => (
                     <tr key={token.id} className="border-t border-terminal-line">
                       <td className="px-4 py-2">
                         {tokenLabel(token.symbol, token.name, token.address)}
                       </td>
-                      <td>{token.chain}</td>
-                      <td className="font-mono">{formatUsd(token.price_usd)}</td>
+                      <td className="font-mono">{formatUsd(token.volume_60m_usd)}</td>
                       <td className="font-mono">{formatUsd(token.liquidity_usd)}</td>
-                      <td className="text-terminal-muted">{token.performance_source ?? "—"}</td>
+                      <td className="font-mono uppercase">{token.verdict}</td>
+                      <td className="text-terminal-muted">{token.risk_classification}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -148,10 +154,10 @@ export default async function OverviewPage() {
             </section>
           ) : (
             <EmptyState
-              title="Market activity"
+              title="MCIE scanner"
               detail={
-                tokens?.empty_reason ||
-                "No live token records are available yet. The ingestion worker writes only real provider data."
+                scanner?.empty_reason ||
+                "No MCIE assessments yet. The worker writes only verified or explicitly unverified results."
               }
             />
           )}

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-PhaseStatus = Literal["foundation", "pending"]
+PhaseStatus = Literal["foundation", "pending", "active"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,7 +22,7 @@ SUBSYSTEMS: tuple[Subsystem, ...] = (
         "MCIE",
         "Meme Coin Intelligence Engine",
         3,
-        "pending",
+        "active",
         "Token discovery, launch monitoring, and security intelligence.",
     ),
     Subsystem(

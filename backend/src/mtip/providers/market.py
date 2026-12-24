@@ -18,6 +18,13 @@ class DexScreenerClient:
         payload = await self._http.get_json("dexscreener", f"{self._base}/token-profiles/latest/v1")
         return payload if isinstance(payload, list) else []
 
+    async def token(self, token_address: str) -> list[dict[str, Any]]:
+        url = f"{self._base}/latest/dex/tokens/{quote(token_address)}"
+        payload = await self._http.get_json("dexscreener", url)
+        if isinstance(payload, dict) and isinstance(payload.get("pairs"), list):
+            return [row for row in payload["pairs"] if isinstance(row, dict)]
+        return []
+
     async def token_pairs(self, chain_id: str, token_address: str) -> list[dict[str, Any]]:
         url = f"{self._base}/token-pairs/v1/{quote(chain_id)}/{quote(token_address)}"
         payload = await self._http.get_json("dexscreener", url)
@@ -67,6 +74,24 @@ class JupiterClient:
         payload = await self._http.get_json("jupiter", f"{self._base}/price/v3?ids={quote(ids)}")
         return payload if isinstance(payload, dict) else {}
 
+    async def quote(
+        self,
+        *,
+        input_mint: str,
+        output_mint: str,
+        amount: int,
+        slippage_bps: int = 500,
+    ) -> dict[str, Any] | None:
+        url = (
+            f"{self._base}/swap/v1/quote?inputMint={quote(input_mint)}"
+            f"&outputMint={quote(output_mint)}&amount={amount}&slippageBps={slippage_bps}"
+        )
+        payload = await self._http.get_json("jupiter", url, use_cache=False)
+        return payload if isinstance(payload, dict) else None
+
+    async def token_search(self, query: str) -> list[dict[str, Any]]:
+        return await self.search(query)
+
 
 class PumpFunClient:
     def __init__(self, settings: Settings, http: HttpProvider) -> None:
@@ -77,6 +102,13 @@ class PumpFunClient:
         url = f"{self._base}/coins/currently-live?offset=0&limit={limit}&includeNsfw=false"
         payload = await self._http.get_json("pumpfun", url)
         return payload if isinstance(payload, list) else []
+
+    async def coin(self, mint: str) -> dict[str, Any] | None:
+        rows = await self.search(mint, limit=5)
+        for row in rows:
+            if row.get("mint") == mint:
+                return row
+        return None
 
     async def search(self, term: str, *, limit: int = 10) -> list[dict[str, Any]]:
         url = (

@@ -40,6 +40,6 @@ test("navigation source contains no fabricated market figures", () => {
 });
 
 test("scanner and launches stay wired to live ingestion copy", () => {
-  assert.match(navSource, /only live persisted records/);
+  assert.match(navSource, /explicitly unverified results/);
   assert.match(navSource, /Adapter health appears after the ingestion worker/);
 });

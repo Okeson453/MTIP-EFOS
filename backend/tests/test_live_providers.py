@@ -6,9 +6,11 @@ import pytest
 
 from mtip.chains.factory import build_adapters
 from mtip.config import Settings
+from mtip.mcie.inspect import inspect_mint_account
 from mtip.providers.cache import MemoryCache
 from mtip.providers.http import HttpProvider
 from mtip.providers.market import DexScreenerClient, JupiterClient, PumpFunClient, RaydiumClient
+from mtip.providers.security import GoPlusClient, RugCheckClient
 
 pytestmark = pytest.mark.live
 
@@ -73,5 +75,47 @@ async def test_live_public_market_and_rpc(live_settings: Settings) -> None:
         raydium = RaydiumClient(live_settings, http)
         pools = await raydium.pools(page_size=1)
         assert isinstance(pools, list)
+    finally:
+        await http.aclose()
+
+
+@pytest.mark.asyncio
+async def test_live_mcie_security_sources(live_settings: Settings) -> None:
+    http = HttpProvider(live_settings, cache=MemoryCache())
+    mint = "CfbFHk3ATnMCaB3Dfp7z1JDHQyhgtYH4R5w2Qj1Apump"
+    try:
+        adapters = build_adapters(live_settings, http)
+        metadata = await adapters["solana"].get_token_metadata(mint)
+        assert metadata is not None
+        checks = inspect_mint_account(metadata)
+        assert checks["mint_authority"]["status"] in {"verified", "unverified"}
+        if metadata.get("mint_authority_revoked") is True:
+            assert checks["mint_authority"]["passed"] is True
+
+        rug = await RugCheckClient(live_settings, http).report(mint)
+        assert rug is None or isinstance(rug.get("creator"), str) or "risks" in rug
+
+        goplus = await GoPlusClient(live_settings, http).solana_token(mint)
+        assert goplus is None or "mintable" in goplus or "freezable" in goplus
+
+        pump = await PumpFunClient(live_settings, http).coin(mint)
+        assert pump is None or pump.get("mint") == mint
+
+        quote = await JupiterClient(live_settings, http).quote(
+            input_mint=mint,
+            output_mint="So11111111111111111111111111111111111111112",
+            amount=1_000_000,
+        )
+        assert quote is None or "routePlan" in quote or "outAmount" in quote
+
+        largest = await adapters["solana"].get_token_largest_accounts(mint)
+        if largest is None:
+            scanned = await adapters["solana"].get_token_accounts_by_mint(
+                mint,
+                program_id=str(metadata.get("owner_program") or ""),
+            )
+            assert scanned is None or isinstance(scanned, list)
+        else:
+            assert isinstance(largest, list)
     finally:
         await http.aclose()

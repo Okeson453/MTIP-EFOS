@@ -41,6 +41,10 @@ DEFAULT_LIMITS: dict[str, tuple[float, float]] = {
     "bonkfun": (0.5, 2.0),
     "birdeye": (1.0, 2.0),
     "helius": (5.0, 5.0),
+    "rugcheck": (0.5, 2.0),
+    "goplus": (0.5, 2.0),
+    "solscan": (0.4, 1.0),
+    "bubblemaps": (0.3, 1.0),
 }
 
 
@@ -56,7 +60,7 @@ class HttpProvider:
         self._owns_client = client is None
         self._client = client or httpx.AsyncClient(
             timeout=settings.provider_timeout_seconds,
-            headers={"User-Agent": "MTIP/0.2", "Accept": "application/json"},
+            headers={"User-Agent": "MTIP/0.3", "Accept": "application/json"},
             follow_redirects=True,
         )
         self._buckets: dict[str, TokenBucket] = {}
@@ -181,6 +185,13 @@ class HttpProvider:
                     status_code=response.status_code,
                 )
             if response.status_code >= 400:
+                if provider == "jupiter" and response.status_code == 400 and response.content:
+                    try:
+                        payload = orjson.loads(response.content)
+                    except orjson.JSONDecodeError:
+                        payload = None
+                    if isinstance(payload, dict):
+                        return payload
                 raise ProviderError(
                     f"{provider} HTTP {response.status_code}: {response.text[:200]}",
                     provider=provider,

@@ -111,7 +111,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 2
+            assert body["phase"] == 3
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -131,6 +131,31 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             adapters = await client.get("/api/v1/adapters/health")
             assert adapters.status_code == 200
             assert len(adapters.json()["adapters"]) == 12
+
+            mcie = await client.get("/api/v1/mcie/status")
+            assert mcie.status_code == 200
+            assert mcie.json()["phase"] == 3
+            screening = await client.get("/api/v1/mcie/screening")
+            assert screening.status_code == 200
+            assert screening.json()["thresholds"]["min_volume_60m_usd"] == "40000.00000000" or str(
+                screening.json()["thresholds"]["min_volume_60m_usd"]
+            ).startswith("40000")
+            scanner = await client.get("/api/v1/mcie/scanner")
+            assert scanner.status_code == 200
+            assert "tokens" in scanner.json()
+            launches = await client.get("/api/v1/mcie/launches")
+            assert launches.status_code == 200
+            assert "launches" in launches.json()
+            security = await client.get("/api/v1/mcie/security")
+            assert security.status_code == 200
+            denied = await client.put(
+                "/api/v1/mcie/screening",
+                json={
+                    "top10_holder_max_pct": "0.25",
+                    "min_volume_60m_usd": "40000",
+                },
+            )
+            assert denied.status_code == 401
 
             portfolio = await client.get("/api/v1/portfolio")
             assert portfolio.status_code == 200
@@ -154,3 +179,18 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             me = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
             assert me.status_code == 200
             assert "owner" in me.json()["roles"]
+            updated = await client.put(
+                "/api/v1/mcie/screening",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "top10_holder_max_pct": "0.25",
+                    "min_volume_60m_usd": "40000",
+                    "require_mint_revoked": True,
+                    "require_freeze_revoked": True,
+                    "require_lp_lock_or_burn": True,
+                    "require_developer_check": True,
+                    "require_bundled_evaluation": True,
+                },
+            )
+            assert updated.status_code == 200
+            assert str(updated.json()["thresholds"]["min_volume_60m_usd"]).startswith("40000")

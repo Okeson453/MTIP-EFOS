@@ -39,7 +39,7 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         "environment": settings.environment,
         "trading_mode": settings.trading_mode,
         "live_trading_enabled": settings.live_trading_enabled,
-        "phase": 2,
+        "phase": 3,
         "checks": checks,
         "counts": {
             "chains": int(chain_count or 0),
@@ -53,9 +53,10 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         },
         "agent_handoff": list(AGENT_HANDOFF),
         "notes": [
-            "Phase 2 ingests live chain and market data from public providers.",
+            "Phase 3 assesses ingested tokens with fail-closed security screening.",
+            "Unverified security properties are never treated as safe.",
             "PnL is omitted until deterministic accounting is implemented.",
-            "Grok agents are not invoked in Phase 2.",
+            "Grok agents are not invoked in Phase 3.",
             "If market-data integrity fails, new trade eligibility is blocked.",
         ],
     }
