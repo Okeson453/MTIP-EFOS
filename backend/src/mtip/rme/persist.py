@@ -163,7 +163,12 @@ class RmeStore:
     async def paper_trades_today(self) -> list[PaperTrade]:
         start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
         rows = (
-            await self.session.scalars(select(PaperTrade).where(PaperTrade.executed_at >= start))
+            await self.session.scalars(
+                select(PaperTrade).where(
+                    PaperTrade.executed_at >= start,
+                    PaperTrade.status == "filled",
+                )
+            )
         ).all()
         return list(rows)
 

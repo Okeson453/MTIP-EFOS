@@ -9,6 +9,7 @@ import {
   fetchMaeStatus,
   fetchMseStatus,
   fetchReady,
+  fetchHreStatus,
   fetchRmeStatus,
   fetchSubsystems,
   fetchSystemStatus,
@@ -32,9 +33,10 @@ export default async function OverviewPage() {
   let mse: Awaited<ReturnType<typeof fetchMseStatus>> | null = null;
   let mae: Awaited<ReturnType<typeof fetchMaeStatus>> | null = null;
   let rme: Awaited<ReturnType<typeof fetchRmeStatus>> | null = null;
+  let hre: Awaited<ReturnType<typeof fetchHreStatus>> | null = null;
 
   try {
-    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae, rme] =
+    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae, rme, hre] =
       await Promise.all([
         fetchSystemStatus(),
         fetchReady(),
@@ -47,6 +49,7 @@ export default async function OverviewPage() {
         fetchMseStatus(),
         fetchMaeStatus(),
         fetchRmeStatus(),
+        fetchHreStatus(),
       ]);
   } catch (error) {
     statusError = error instanceof Error ? error.message : "Unable to reach the API";
@@ -59,10 +62,11 @@ export default async function OverviewPage() {
         <h2 className="mt-1 text-2xl font-semibold">Overview Dashboard</h2>
         <p className="mt-2 max-w-3xl text-sm text-terminal-muted">
           Live backend health, adapter integrity, MCIE screening, HTIS reconstruction, WIE
-          relationship graphs, MSE opportunity scores, MAE agent status, and deterministic RME
-          controls. Wallet profit is shown only from realized reconstruction. Opportunity scores
-          stay blocked when security or market-data integrity fails. Agent decisions, exposure, and
-          signed transactions are never fabricated.
+          relationship graphs, MSE opportunity scores, MAE agent status, deterministic RME
+          controls, and HRE replay coverage. Wallet profit is shown only from realized
+          reconstruction. Opportunity scores stay blocked when security or market-data integrity
+          fails. Agent decisions, exposure, signed transactions, and simulated PnL are never
+          fabricated or presented as live profit.
         </p>
       </div>
 
@@ -125,6 +129,16 @@ export default async function OverviewPage() {
               <p className="mt-1 font-mono text-xs text-terminal-muted">
                 decisions {mae?.counts.decisions ?? "—"} · proposals {mae?.counts.proposals ?? "—"} ·
                 heartbeat {mae?.heartbeat_ok ? "fresh" : "stale"}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">HRE coverage</p>
+              <p className="mt-2 text-lg">
+                {hre?.coverage.sufficient ? "sufficient" : "insufficient"}
+              </p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                backtests {hre?.counts.backtests ?? "—"} · paper {hre?.paper.result_label ?? "paper"} ·
+                heartbeat {hre?.heartbeat_ok ? "fresh" : "stale"}
               </p>
             </div>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">

@@ -15,7 +15,14 @@ from mtip.db.models.ingestion import AdapterHealthSnapshot, IngestionCheckpoint
 from mtip.db.models.market import LiquidityPool, Token, TokenLaunch, TokenPerformance, TradingPair
 from mtip.db.models.mcie import DiscoverySignal, McieScreeningConfig, TokenIntelligenceReport
 from mtip.db.models.mse import MarketRegimeSnapshot, OpportunityScoreHistory
-from mtip.db.models.research import HistoricalBacktest, PaperTrade
+from mtip.db.models.research import (
+    HistoricalBacktest,
+    PaperAccount,
+    PaperTrade,
+    ReplayRun,
+    ShadowPortfolio,
+    ShadowTrade,
+)
 from mtip.db.models.risk import (
     OperationalModeState,
     RiskAssessment,
@@ -58,6 +65,7 @@ __all__ = [
     "Chain",
     "HistoricalBacktest",
     "HistoricalBalance",
+    "PaperAccount",
     "IngestionCheckpoint",
     "LiquidityPool",
     "Notification",
@@ -67,6 +75,9 @@ __all__ = [
     "PortfolioBalance",
     "Position",
     "ProcessedEvent",
+    "ReplayRun",
+    "ShadowPortfolio",
+    "ShadowTrade",
     "OperationalModeState",
     "RiskAssessment",
     "RiskAuthorization",

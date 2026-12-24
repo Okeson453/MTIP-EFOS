@@ -44,6 +44,10 @@ def test_solana_is_seeded_as_production_priority() -> None:
     assert "risk_config" in Base.metadata.tables
     assert "risk_authorizations" in Base.metadata.tables
     assert "signing_attempts" in Base.metadata.tables
+    assert "replay_runs" in Base.metadata.tables
+    assert "paper_accounts" in Base.metadata.tables
+    assert "shadow_portfolios" in Base.metadata.tables
+    assert "shadow_trades" in Base.metadata.tables
     execution = Base.metadata.tables["agent_executions"]
     assert "used_fallback" in execution.c
     assert "provenance" in execution.c

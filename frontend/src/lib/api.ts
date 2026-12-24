@@ -778,3 +778,129 @@ export async function fetchCheckpoints(): Promise<{
 }> {
   return getJson("/api/v1/ingestion/checkpoints");
 }
+
+export type HreStatus = {
+  phase: number;
+  heartbeat_ok: boolean;
+  coverage: {
+    sufficient: boolean;
+    priced_rows: number;
+    priced_tokens: number;
+    tokens_with_min_bars: number;
+    first_observed_at: string | null;
+    last_observed_at: string | null;
+    reasons: string[];
+    note: string;
+    synthetic_candles: boolean;
+  };
+  counts: { backtests: number; paper_trades: number; replays: number };
+  paper: {
+    result_label: string;
+    live_realized_pnl: boolean;
+    cash_usd: string | null;
+    equity_usd: string | null;
+    paper_realized_pnl_usd: string | null;
+    capital_source: string;
+  };
+  shadow: {
+    result_label: string;
+    live_realized_pnl: boolean;
+    status: string;
+    qualified_wallets: number;
+    simulated_pnl_usd: string | null;
+    detail: Record<string, unknown>;
+  };
+  note: string;
+};
+
+export type HreBacktest = {
+  id: string;
+  kind: string;
+  status: string;
+  result_label: string;
+  live_realized_pnl: boolean;
+  look_ahead_guard: boolean;
+  includes_fees_and_slippage: boolean;
+  params: Record<string, unknown>;
+  metrics: Record<string, unknown> | null;
+  coverage: Record<string, unknown>;
+  finished_at: string | null;
+};
+
+export async function fetchHreStatus(): Promise<HreStatus> {
+  return getJson("/api/v1/hre/status");
+}
+
+export async function fetchHreBacktests(): Promise<{
+  backtests: HreBacktest[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/hre/backtests");
+}
+
+export async function fetchHreReplays(): Promise<{
+  replays: {
+    id: string;
+    status: string;
+    summary: Record<string, unknown>;
+    result_label: string;
+  }[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/hre/replays");
+}
+
+export async function fetchHrePaper(): Promise<{
+  result_label: string;
+  live_realized_pnl: boolean;
+  account: {
+    cash_usd: string | null;
+    equity_usd: string | null;
+    paper_realized_pnl_usd: string | null;
+    capital_source: string;
+  };
+  positions: {
+    id: string;
+    symbol: string | null;
+    address: string | null;
+    quantity: string;
+    avg_entry_price_usd: string | null;
+    result_label: string;
+  }[];
+  trades: {
+    id: string;
+    side: string;
+    status: string;
+    simulated_fill_price_usd: string | null;
+    fees_usd: string | null;
+    slippage_bps: string | null;
+    failure_reason: string | null;
+    executed_at: string;
+    result_label: string;
+  }[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/hre/paper");
+}
+
+export async function fetchHreShadow(): Promise<{
+  result_label: string;
+  live_realized_pnl: boolean;
+  status: string;
+  qualified_wallets: number;
+  simulated_pnl_usd: string | null;
+  empty_reason: string | null;
+  trades: {
+    id: string;
+    side: string;
+    status: string;
+    simulated_fill_price_usd: string | null;
+    reason: string | null;
+    result_label: string;
+  }[];
+  note: string;
+}> {
+  return getJson("/api/v1/hre/shadow");
+}

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { AuditLog } from "@/components/AuditLog";
 import { EmptyState } from "@/components/EmptyState";
 import { RelationshipGraph } from "@/components/RelationshipGraph";
+import { HreControls } from "@/components/HreControls";
 import { RiskControls } from "@/components/RiskControls";
 import {
   fetchAdapterHealth,
@@ -28,6 +29,11 @@ import {
   fetchRmeStatus,
   fetchRmeStops,
   fetchRmeTrailing,
+  fetchHreBacktests,
+  fetchHrePaper,
+  fetchHreReplays,
+  fetchHreShadow,
+  fetchHreStatus,
   fetchPairs,
   fetchPortfolio,
   fetchPublicConfig,
@@ -68,6 +74,33 @@ export default async function SectionPage({ params }: Props) {
       <SectionBody slug={slug} emptyReason={section.emptyReason} />
     </div>
   );
+}
+
+function backtestSample(row: {
+  kind: string;
+  metrics: Record<string, unknown> | null;
+}): string {
+  const metrics = row.metrics;
+  if (!metrics) {
+    return "unavailable";
+  }
+  if (typeof metrics.reason === "string" && metrics.reason) {
+    return metrics.reason;
+  }
+  if (typeof metrics.sample_state === "string" && metrics.sample_state) {
+    return metrics.sample_state;
+  }
+  if (row.kind === "walk_forward") {
+    const oos = metrics.out_of_sample;
+    if (oos && typeof oos === "object" && "sample_state" in oos) {
+      return `out-of-sample ${String((oos as { sample_state?: unknown }).sample_state)}`;
+    }
+    return "walk-forward windows recorded; simulated PnL unavailable";
+  }
+  if (row.kind === "regime") {
+    return "six-regime report recorded; missing regimes stay insufficient_coverage";
+  }
+  return "unavailable";
 }
 
 function formatMetric(value: string | null | undefined): string {
@@ -958,6 +991,237 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
                       <td>{row.event_type}</td>
                       <td className="font-mono">{row.trail_pct ?? "—"}</td>
                       <td className="font-mono">{row.high_water_mark_usd ?? "unavailable"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (slug === "backtesting") {
+      const [status, backtests, replays] = await Promise.all([
+        fetchHreStatus(),
+        fetchHreBacktests(),
+        fetchHreReplays(),
+      ]);
+      return (
+        <div className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Coverage</p>
+              <p className="mt-2 text-lg">{status.coverage.sufficient ? "sufficient" : "insufficient"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                priced rows {status.coverage.priced_rows} · tokens {status.coverage.priced_tokens}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Observation window</p>
+              <p className="mt-2 text-sm">
+                {status.coverage.first_observed_at ?? "unavailable"} →{" "}
+                {status.coverage.last_observed_at ?? "unavailable"}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Backtests</p>
+              <p className="mt-2 text-lg">{status.counts.backtests}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">label simulated</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">HRE heartbeat</p>
+              <p className="mt-2 text-lg">{status.heartbeat_ok ? "fresh" : "stale"}</p>
+            </div>
+          </div>
+          <p className="text-sm text-terminal-muted">{status.note}</p>
+          <p className="text-sm text-terminal-muted">{status.coverage.note}</p>
+          {status.coverage.reasons.length > 0 ? (
+            <ul className="list-disc space-y-1 pl-5 text-sm text-terminal-muted">
+              {status.coverage.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          ) : null}
+          <HreControls />
+          {replays.replays.length > 0 ? (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Replay</th>
+                    <th>Status</th>
+                    <th>Events</th>
+                    <th>Label</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {replays.replays.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2 font-mono text-xs">{row.id}</td>
+                      <td>{row.status}</td>
+                      <td className="font-mono">{String(row.summary.events ?? "unavailable")}</td>
+                      <td>{row.result_label}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState title="Historical replay" detail={replays.empty_reason || emptyReason} />
+          )}
+          {backtests.backtests.length === 0 ? (
+            <EmptyState title="Historical backtesting" detail={backtests.empty_reason || emptyReason} />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Kind</th>
+                    <th>Family</th>
+                    <th>Status</th>
+                    <th>Label</th>
+                    <th>Simulated PnL</th>
+                    <th>Finished</th>
+                    <th>Sample</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {backtests.backtests.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line align-top">
+                      <td className="px-4 py-2">{row.kind}</td>
+                      <td>{String(row.params.family ?? row.metrics?.family ?? "—")}</td>
+                      <td>{row.status}</td>
+                      <td>{row.result_label}</td>
+                      <td className="font-mono">
+                        {row.metrics && row.metrics.simulated_pnl_usd
+                          ? String(row.metrics.simulated_pnl_usd)
+                          : "unavailable"}
+                      </td>
+                      <td className="font-mono text-xs">
+                        {row.finished_at ? row.finished_at.replace("T", " ").slice(0, 19) : "unavailable"}
+                      </td>
+                      <td className="wrap max-w-md py-2 font-mono text-xs">
+                        {backtestSample(row)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (slug === "paper") {
+      const [paper, shadow] = await Promise.all([fetchHrePaper(), fetchHreShadow()]);
+      return (
+        <div className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Paper cash</p>
+              <p className="mt-2 text-lg">{paper.account.cash_usd ?? "unavailable"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                {paper.account.capital_source} · label paper
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Paper equity</p>
+              <p className="mt-2 text-lg">{paper.account.equity_usd ?? "unavailable"}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Paper realized PnL</p>
+              <p className="mt-2 text-lg">
+                {paper.account.paper_realized_pnl_usd ?? "unavailable"}
+              </p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">never live profit</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Shadow PnL</p>
+              <p className="mt-2 text-lg">{shadow.simulated_pnl_usd ?? "unavailable"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                qualified wallets {shadow.qualified_wallets} · label shadow
+              </p>
+            </div>
+          </div>
+          <p className="text-sm text-terminal-muted">{paper.note}</p>
+          {paper.positions.length > 0 ? (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Paper position</th>
+                    <th>Quantity</th>
+                    <th>Entry</th>
+                    <th>Label</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paper.positions.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2">
+                        {row.address ? tokenLabel(row.symbol, null, row.address) : row.id}
+                      </td>
+                      <td className="font-mono">{row.quantity}</td>
+                      <td className="font-mono">{row.avg_entry_price_usd ?? "unavailable"}</td>
+                      <td>{row.result_label}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {paper.trades.length === 0 ? (
+            <EmptyState title="Paper trading" detail={paper.empty_reason || emptyReason} />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Paper trade</th>
+                    <th>Status</th>
+                    <th>Fill</th>
+                    <th>Fees</th>
+                    <th>Label</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paper.trades.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2">
+                        {row.side} · {row.executed_at}
+                      </td>
+                      <td>{row.status}</td>
+                      <td className="font-mono">{row.simulated_fill_price_usd ?? "unavailable"}</td>
+                      <td className="font-mono">{row.fees_usd ?? "unavailable"}</td>
+                      <td>{row.result_label}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {shadow.trades.length === 0 ? (
+            <EmptyState title="Shadow portfolio" detail={shadow.empty_reason || emptyReason} />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Shadow trade</th>
+                    <th>Status</th>
+                    <th>Fill</th>
+                    <th>Label</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shadow.trades.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2">{row.side}</td>
+                      <td>{row.status}</td>
+                      <td className="font-mono">{row.simulated_fill_price_usd ?? "unavailable"}</td>
+                      <td>{row.result_label}</td>
                     </tr>
                   ))}
                 </tbody>

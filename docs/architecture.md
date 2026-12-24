@@ -1,8 +1,8 @@
-# MTIP architecture — Phase 8
+# MTIP architecture — Phase 9
 
 ## Purpose
 
-Phase 8 adds the independent Risk Management Engine and isolated transaction signing on top of Phase 2 ingestion, Phase 3 MCIE, Phase 4 HTIS, Phase 5 WIE, Phase 6 MSE, and Phase 7 MAE. Empty, `unavailable`, `unverified`, `incomplete`, `blocked`, `not_ready`, `degraded_no_xai_key`, or `fallback_suspended` fields mean the source did not return a verified value. Missing prices, fills, security checks, opportunity scores, strategy performance, agent decisions, exposure, PnL, and signatures are never fabricated.
+Phase 9 adds the Historical Replay & Backtesting Engine on top of Phase 2 ingestion, Phase 3 MCIE, Phase 4 HTIS, Phase 5 WIE, Phase 6 MSE, Phase 7 MAE, and Phase 8 RME. Empty, `unavailable`, `unverified`, `incomplete`, `blocked`, `not_ready`, `degraded_no_xai_key`, or `fallback_suspended` fields mean the source did not return a verified value. Missing prices, fills, security checks, opportunity scores, strategy performance, agent decisions, exposure, PnL, signatures, historical candles, backtest results, paper fills, and shadow PnL are never fabricated.
 
 ## Runtime topology
 
@@ -22,75 +22,39 @@ Phase 8 adds the independent Risk Management Engine and isolated transaction sig
            │Postgres  │ │       │ │  Kafka   │
            └──────────┘ └───▲───┘ └────▲─────┘
                             │          │
-     ┌──────────────────────┼──────────┼──────────────────────────────────────────┐
-     │ Ingestion │ MCIE │ HTIS │ WIE │ MSE │ MAE │ RME worker │ Isolated signer  │
-     └───────────┴──────┴─────┴─────┴─────┴─────┴─────────────┴──────────────────┘
+     ┌──────────────────────┼──────────┼──────────────────────────────────────────────┐
+     │ Ingestion │ MCIE │ HTIS │ WIE │ MSE │ MAE │ RME │ HRE worker │ Isolated signer │
+     └───────────┴──────┴─────┴─────┴─────┴─────┴─────┴────────────┴──────────────────┘
 ```
 
-Docker Compose starts TimescaleDB, Redis, Redpanda, the API, the ingestion worker, the MCIE worker, the HTIS worker, the WIE worker, the MSE worker, the MAE worker, the RME worker, the isolated signer, and the terminal.
+Docker Compose starts TimescaleDB, Redis, Redpanda, the API, the ingestion worker, the MCIE worker, the HTIS worker, the WIE worker, the MSE worker, the MAE worker, the RME worker, the HRE worker, the isolated signer, and the terminal.
 
-## Backend layout
+## Historical replay and anti-bias
 
-`backend/src/mtip/` is a modular monolith:
+HRE reconstructs token discovery, wallet activity, prices, and liquidity only from persisted TimescaleDB/PostgreSQL rows. Replay is chronological. Point-in-time queries hide observations after the replay timestamp. Tokens that later went dark remain eligible so survivorship filters are not applied. Fills require an observed price and liquidity after the configured execution delay, respect available liquidity, and apply fees and slippage. Missing coverage is reported as `insufficient_coverage`. Synthetic candles are never written or displayed as real market data.
 
-| Package | Role |
-|---------|------|
-| `api/` | HTTP routes, auth dependencies, correlation IDs, metrics, rate limits |
-| `config.py` | Pydantic settings, public RPC defaults, optional provider keys |
-| `providers/` | HTTP client, Redis cache, rate limits, circuit breakers, RPC failover, integrity gate, security clients |
-| `chains/` | Independent Solana, EVM, Sui, Aptos, TON, and Tron adapters |
-| `ingestion/` | Persistence, idempotent event publication, one-cycle pipeline |
-| `mcie/` | Discovery rules, on-chain inspection, fail-closed screening, persistence |
-| `htis/` | Wallet onboarding, FIFO reconstruction, metrics, classification, persistence |
-| `wie/` | Transfer parsing, funding provenance, clustering, reputation, fingerprints |
-| `mse/` | Regime classification, strategy families, opportunity scoring, comparison |
-| `mae/` | Six-agent handoff, deterministic fallback, cache, cost telemetry, persistence |
-| `rme/` | Deterministic risk checks, sizing, exposure, stops, operational modes |
-| `signer/` | Isolated key store, Ed25519/secp256k1 primitives, pre-sign validation |
-| `workers/` | Ingestion, MCIE, HTIS, WIE, MSE, MAE, RME, and signer processes |
-| `db/` | Async SQLAlchemy models, sessions, seeds, bootstrap |
-| `cache/` | Redis client and idempotency keys |
-| `events/` | Envelope contract, retry/backoff, Kafka bus, DLQ |
-| `security/` | Argon2 passwords, JWT, RBAC, audit hash chain, signer isolation |
-| `integrations/grok/` | Official xAI client, structured outputs, tool calling, prompt-injection wrapping |
+## Backtesting and validation
 
-## RME enforcement
+The engine backtests the three MSE families and wallet-following simulations. Walk-forward folds, the out-of-sample tail, Monte Carlo resampling of observed simulated trade outcomes, and reports for bull, bear, sideways, high-volatility, low-liquidity, and crash-stress regimes are persisted on `historical_backtests`. Monte Carlo never invents prices. Metrics stay `insufficient_sample` until the sample is large enough.
 
-The RME worker:
+## Paper trading and shadow portfolio
 
-- assesses `pending_risk` proposals with deterministic code only
-- sizes positions from owner-configured or ledger capital; missing capital rejects new entries
-- blocks new entries when market-data integrity fails, MCIE does not pass, or emergency suspension is active
-- monitors stop-loss and trailing-stop rules from verified prices and persists events
-- detects failed or stale orders and records during/post assessments
-- publishes `rme.*` events to `mtip.rme`
-
-Live mode requires explicit owner activation, `MTIP_LIVE_TRADING_ENABLED=true`, RBAC, an authorized trading wallet key, and a ready isolated signer. Emergency reset restores paper mode; live mode is never restored automatically.
-
-## Isolated signing
-
-The API process never loads private keys. The signer process:
-
-- loads hex or Fernet-encrypted keys from its own environment
-- validates RME authorization, operational mode, replay/nonce, idempotency, withdrawal restrictions, treasury separation, and chain simulation before signing
-- supports Solana Ed25519 and EVM secp256k1
-- reports `not_ready` and refuses to sign when no live key is configured
-- never broadcasts mainnet transactions in Phase 8
+Mode 1 paper trading uses real ingested market data, RME deterministic checks, and independent `paper_accounts` / `paper_trades` / paper positions. Unconfigured paper capital blocks new entries. The shadow portfolio follows qualified wallets without risking capital. Every simulated figure is labeled `simulated`, `paper`, or `shadow` and is never mixed with live realized PnL.
 
 ## Database
 
 PostgreSQL 16 with TimescaleDB stores the canonical ledger and reference data.
 
-Section 5 entities remain unchanged. Phase 2 supporting tables: `ingestion_checkpoints`, `adapter_health_snapshots`. Phase 3 tables: `mcie_screening_config`, `token_intelligence_reports`, `discovery_signals`. Phase 4 extends `wallets` and `wallet_performance` and adds `wallet_watchlists`, `wallet_watchlist_members`, and `htis_reconstruction_jobs`. Phase 5 extends `wallets`, `wallet_clusters`, and `wallet_cluster_members` and adds `wallet_funding_paths` and `wallet_token_links`. Phase 6 extends `trading_strategies` and `token_intelligence_reports` and adds `market_regime_snapshots` and `opportunity_score_history`. Phase 7 extends `agent_executions` and `agent_decisions` and adds `agent_heartbeats` and `grok_intelligence_cache`. Phase 8 extends `risk_assessments` and adds `operational_mode_state`, `risk_config`, `risk_authorizations`, and `signing_attempts`.
+Section 5 entities remain unchanged. Phase 2 supporting tables: `ingestion_checkpoints`, `adapter_health_snapshots`. Phase 3 tables: `mcie_screening_config`, `token_intelligence_reports`, `discovery_signals`. Phase 4 extends `wallets` and `wallet_performance` and adds `wallet_watchlists`, `wallet_watchlist_members`, and `htis_reconstruction_jobs`. Phase 5 extends `wallets`, `wallet_clusters`, and `wallet_cluster_members` and adds `wallet_funding_paths` and `wallet_token_links`. Phase 6 extends `trading_strategies` and `token_intelligence_reports` and adds `market_regime_snapshots` and `opportunity_score_history`. Phase 7 extends `agent_executions` and `agent_decisions` and adds `agent_heartbeats` and `grok_intelligence_cache`. Phase 8 extends `risk_assessments` and adds `operational_mode_state`, `risk_config`, `risk_authorizations`, and `signing_attempts`. Phase 9 extends `historical_backtests` and `paper_trades` and adds `replay_runs`, `paper_accounts`, `shadow_portfolios`, and `shadow_trades`.
 
 ## Event contract
 
-Every message is an `EventEnvelope`. RME publishes `rme.assessment.recorded`, `rme.proposal.authorized`, `rme.proposal.rejected`, `rme.stop.triggered`, `rme.trailing.updated`, `rme.emergency.activated`, `rme.emergency.reset`, `rme.mode.changed`, and `rme.cycle.completed` to `mtip.rme`. The worker consumes `mtip.mae`, records processed-event idempotency, and routes invalid messages to `mtip.dlq`.
+Every message is an `EventEnvelope`. HRE publishes `hre.replay.completed`, `hre.backtest.completed`, `hre.walkforward.completed`, `hre.montecarlo.completed`, `hre.regime.reported`, `hre.paper.trade`, `hre.shadow.updated`, and `hre.cycle.completed` to `mtip.hre`.
 
 ## Frontend
 
-Overview, MCIE sections, HTIS sections, Wallet Intelligence, Wallet Relationship Graph, Live Token Scanner, Strategy Management, Autonomous Trading, Agent Monitoring, and Risk Management read live APIs. Operational mode and emergency controls require owner authentication. Placeholder exposure, PnL, and signatures are never shown.
+Overview, MCIE sections, HTIS sections, Wallet Intelligence, Wallet Relationship Graph, Live Token Scanner, Strategy Management, Autonomous Trading, Agent Monitoring, Risk Management, Historical Backtesting, and Paper Trading read live APIs. Backtest launches require operator authentication. Placeholder exposure, PnL, signatures, and simulated profit are never shown as live results.
 
-## Phase 9 readiness
+## Phase 10 readiness
 
-Phase 9 should add historical replay, backtesting, and shadow trading. RME continues to refuse fabricated exposure, unsigned live execution, and key material in agent payloads.
+Phase 10 should add multi-chain liquidity and execution. HRE continues to refuse fabricated historical prices, synthetic candles, and unlabeled simulated PnL.

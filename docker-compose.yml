@@ -447,6 +447,55 @@ services:
     networks:
       - mtip
 
+  hre:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    entrypoint: ["python", "-m", "mtip.workers.hre"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      rme:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-development}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-hre
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_HRE_ENABLED: ${MTIP_HRE_ENABLED:-true}
+      MTIP_HRE_INTERVAL_SECONDS: ${MTIP_HRE_INTERVAL_SECONDS:-60}
+      MTIP_HRE_TOKEN_LIMIT: ${MTIP_HRE_TOKEN_LIMIT:-12}
+      MTIP_PAPER_CAPITAL_USD: ${MTIP_PAPER_CAPITAL_USD:-}
+      MTIP_TRADING_MODE: ${MTIP_TRADING_MODE:-paper}
+      MTIP_MAX_POSITION_PCT: ${MTIP_MAX_POSITION_PCT:-0.10}
+      MTIP_MAX_SLIPPAGE_BPS: ${MTIP_MAX_SLIPPAGE_BPS:-150}
+      MTIP_INITIAL_STOP_LOSS_PCT: ${MTIP_INITIAL_STOP_LOSS_PCT:--0.08}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-hre.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 300s
+    networks:
+      - mtip
+
   signer:
     build:
       context: ./backend

@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from mtip.config import get_settings, reset_settings_cache
-from mtip.db.schema import HYPERTABLES, SECTION_5_ENTITIES
+from mtip.db.schema import HYPERTABLES, PHASE_9_TABLES, SECTION_5_ENTITIES
 from mtip.main import create_app
 
 pytestmark = pytest.mark.integration
@@ -51,6 +51,8 @@ async def test_migrations_created_entities_and_hypertables(require_stack: None) 
         }
         missing = [name for name in SECTION_5_ENTITIES if name not in tables]
         assert missing == []
+        missing_phase9 = [name for name in PHASE_9_TABLES if name not in tables]
+        assert missing_phase9 == []
         hypertables = {
             row[0]
             for row in (
@@ -111,7 +113,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 8
+            assert body["phase"] == 9
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -260,6 +262,28 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
                 "/api/v1/rme/mode/live", json={"reason": "should stay blocked"}
             )
             assert denied_live.status_code == 401
+
+            hre = await client.get("/api/v1/hre/status")
+            assert hre.status_code == 200
+            hre_body = hre.json()
+            assert hre_body["phase"] == 9
+            assert hre_body["paper"]["live_realized_pnl"] is False
+            assert hre_body["shadow"]["result_label"] == "shadow"
+            coverage = await client.get("/api/v1/hre/coverage")
+            assert coverage.status_code == 200
+            assert coverage.json()["synthetic_candles"] is False
+            backtests = await client.get("/api/v1/hre/backtests")
+            assert backtests.status_code == 200
+            paper = await client.get("/api/v1/hre/paper")
+            assert paper.status_code == 200
+            assert paper.json()["result_label"] == "paper"
+            shadow = await client.get("/api/v1/hre/shadow")
+            assert shadow.status_code == 200
+            assert shadow.json()["live_realized_pnl"] is False
+            denied_hre = await client.post(
+                "/api/v1/hre/runs", json={"kind": "strategy", "family": "independent"}
+            )
+            assert denied_hre.status_code == 401
 
             settings = get_settings()
             login = await client.post(

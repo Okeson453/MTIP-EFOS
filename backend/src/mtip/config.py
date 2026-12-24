@@ -81,6 +81,10 @@ class Settings(BaseSettings):
     rme_interval_seconds: int = 30
     rme_heartbeat_ttl_seconds: int = 180
     rme_order_failure_timeout_seconds: int = 120
+    hre_enabled: bool = True
+    hre_interval_seconds: int = 60
+    hre_token_limit: int = 12
+    hre_heartbeat_ttl_seconds: int = 180
 
     screen_top10_holder_max_pct: Decimal = Decimal("0.25")
     screen_min_volume_60m_usd: Decimal = Decimal("40000")

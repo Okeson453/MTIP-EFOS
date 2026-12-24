@@ -68,3 +68,8 @@ test("RME risk management refuses fabricated exposure", () => {
   assert.match(navSource, /Exposure is never fabricated/);
   assert.match(navSource, /signer readiness/);
 });
+
+test("HRE backtesting and paper trading refuse live PnL labeling", () => {
+  assert.match(navSource, /Simulated results are never live realized profit/);
+  assert.match(navSource, /Paper and shadow PnL are never shown as live realized profit/);
+});

@@ -64,7 +64,7 @@ SUBSYSTEMS: tuple[Subsystem, ...] = (
         "HRE",
         "Historical Replay & Backtesting Engine",
         9,
-        "pending",
+        "active",
         "Historical replay, backtesting, walk-forward, and shadow portfolios.",
     ),
     Subsystem(

@@ -1,0 +1,369 @@
+"""Mode 1 paper trading against real ingested market data."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import timedelta
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from mtip.cache.redis import RedisClient
+from mtip.config import Settings
+from mtip.core.time import utcnow
+from mtip.db.models.research import PaperTrade
+from mtip.db.models.risk import OperationalModeState
+from mtip.db.models.trading import Position
+from mtip.hre.fills import simulate_fill
+from mtip.hre.persist import HreStore
+from mtip.hre.series import priced_bars
+from mtip.hre.signals import (
+    bar_liquidity,
+    bar_price,
+    bar_volume,
+    evaluate_family,
+    latest_visible,
+    wants_entry,
+    wants_exit,
+)
+from mtip.hre.types import DEFAULT_DELAY_SECONDS, RESULT_PAPER
+from mtip.mse.independent import evaluate_independent
+from mtip.providers.integrity import IntegrityStore
+from mtip.rme.checks import evaluate_pre_trade
+from mtip.rme.exposure import measure_exposure
+from mtip.rme.persist import RmeStore
+from mtip.rme.types import MODES, Mode, PreTradeContext
+
+
+async def run_paper_cycle(
+    session: AsyncSession,
+    settings: Settings,
+    redis: RedisClient,
+    *,
+    token_limit: int,
+) -> dict[str, Any]:
+    store = HreStore(session)
+    rme = RmeStore(session)
+    mode_row, _config = await rme.ensure_defaults(settings)
+    limits = await rme.load_limits(settings)
+    integrity_state = await IntegrityStore(redis).load()
+    integrity_reliable = bool(integrity_state and integrity_state.market_data_reliable)
+    integrity_reasons = (
+        tuple(integrity_state.reasons) if integrity_state else ("integrity unknown",)
+    )
+    snapshot = await measure_exposure(rme, mode=mode_row.mode, limits=limits)
+    capital = limits.paper_capital_usd
+    capital_source = (
+        "owner_configured_paper_capital" if capital is not None else "paper_capital_unconfigured"
+    )
+    account = await store.paper_account()
+    cash = account.cash_usd if account is not None and account.cash_usd is not None else capital
+    if capital is not None and cash is None:
+        cash = capital
+    await store.upsert_paper_account(
+        cash_usd=cash,
+        equity_usd=account.equity_usd if account is not None else cash,
+        realized_pnl_usd=account.realized_pnl_usd if account is not None else None,
+        capital_source=capital_source,
+    )
+    filled = await _settle_pending(store, settings)
+    account = await store.paper_account()
+    if account is not None and account.cash_usd is not None:
+        cash = account.cash_usd
+    opened = 0
+    closed = 0
+    blocked_reason = None
+    if mode_row.mode == "emergency_suspension":
+        blocked_reason = "emergency_suspension_blocks_new_entries"
+    elif capital is None:
+        blocked_reason = "paper_capital_unconfigured"
+    elif not integrity_reliable:
+        blocked_reason = "market_data_integrity_failed"
+    else:
+        opened, closed = await _evaluate_entries_and_exits(
+            store,
+            settings,
+            mode_row=mode_row,
+            limits=limits,
+            snapshot=snapshot,
+            integrity_reliable=integrity_reliable,
+            integrity_reasons=integrity_reasons,
+            cash=cash if cash is not None else Decimal("0"),
+            token_limit=token_limit,
+        )
+    positions = await store.open_paper_positions()
+    equity, equity_ok = await _mark_equity(store, cash, positions)
+    realized = await _realized_paper_pnl(store)
+    filled_trades = [row for row in await store.paper_trades(limit=500) if row.status == "filled"]
+    if capital is None and not filled_trades:
+        realized = None
+    await store.upsert_paper_account(
+        cash_usd=cash,
+        equity_usd=equity if equity_ok else None,
+        realized_pnl_usd=realized,
+        capital_source=capital_source,
+    )
+    return {
+        "result_label": RESULT_PAPER,
+        "live_realized_pnl": False,
+        "mode": mode_row.mode,
+        "capital_usd": str(capital) if capital is not None else None,
+        "capital_source": capital_source,
+        "cash_usd": _fmt(cash),
+        "equity_usd": _fmt(equity) if equity_ok else None,
+        "paper_realized_pnl_usd": _fmt(realized),
+        "open_positions": len(positions),
+        "filled": filled,
+        "opened": opened,
+        "closed": closed,
+        "blocked_reason": blocked_reason,
+        "note": (
+            "Paper fills use real ingested prices with fees, slippage, and delays. "
+            "Paper PnL is never live realized profit."
+        ),
+    }
+
+
+async def _settle_pending(store: HreStore, settings: Settings) -> int:
+    filled = 0
+    now = utcnow()
+    for trade in await store.pending_paper_trades():
+        bars = priced_bars(await store.load_token_bars(trade.token_id))
+        size = Decimal(trade.quantity)
+        fill = simulate_fill(
+            bars,
+            signal_at=trade.executed_at,
+            side=trade.side,
+            size_usd=size if size > 0 else Decimal("0"),
+            max_slippage_bps=settings.max_slippage_bps,
+        )
+        if fill["status"] != "filled":
+            if now - trade.executed_at > timedelta(seconds=DEFAULT_DELAY_SECONDS * 8):
+                trade.status = "failed"
+                trade.failure_reason = fill["failure_reason"]
+                trade.result_label = RESULT_PAPER
+            continue
+        trade.status = "filled"
+        trade.simulated_fill_price_usd = fill["fill_price_usd"]
+        trade.quantity = fill["quantity"]
+        trade.fees_usd = fill["fees_usd"]
+        trade.slippage_bps = fill["slippage_bps"]
+        trade.delay_ms = fill["delay_ms"]
+        trade.executed_at = fill["filled_at"]
+        trade.market_data_source = fill["source"] or "persisted_observation"
+        trade.result_label = RESULT_PAPER
+        await _apply_fill(store, trade)
+        filled += 1
+    await store.session.flush()
+    return filled
+
+
+async def _evaluate_entries_and_exits(
+    store: HreStore,
+    settings: Settings,
+    *,
+    mode_row: OperationalModeState,
+    limits: Any,
+    snapshot: Any,
+    integrity_reliable: bool,
+    integrity_reasons: tuple[str, ...],
+    cash: Decimal,
+    token_limit: int,
+) -> tuple[int, int]:
+    opened = 0
+    closed = 0
+    strategies = [row for row in await store.strategies() if row.is_enabled]
+    family = strategies[0].family if strategies else "independent"
+    strategy_id = strategies[0].id if strategies else None
+    positions = {row.token_id: row for row in await store.open_paper_positions()}
+    pending_tokens = {row.token_id for row in await store.pending_paper_trades()}
+    size = (cash * settings.max_position_pct).quantize(Decimal("0.00000001"))
+    for token in await store.tokens_for_replay(limit=token_limit):
+        if token.id in pending_tokens:
+            continue
+        bars = priced_bars(await store.load_token_bars(token.id))
+        if not bars:
+            continue
+        latest = latest_visible(bars, utcnow())
+        report = await store.report_for(token.id)
+        verdict = report.verdict if report is not None else None
+        evaluation = evaluate_family(
+            family,
+            bars=bars,
+            as_of=utcnow(),
+            mcie_verdict=verdict,
+            market_data_reliable=integrity_reliable,
+            liquidity_usd=bar_liquidity(latest),
+            volume_60m_usd=bar_volume(latest),
+            top10_max_pct=settings.screen_top10_holder_max_pct,
+        )
+        independent = evaluate_independent(
+            bars,
+            mcie_verdict=verdict,
+            market_data_reliable=integrity_reliable,
+        )
+        position = positions.get(token.id)
+        if position is not None and wants_exit(family, evaluation, independent):
+            await _queue_trade(
+                store,
+                token_id=token.id,
+                strategy_id=strategy_id,
+                side="sell",
+                size_usd=Decimal(position.quantity) * (bar_price(latest) or Decimal("0")),
+            )
+            closed += 1
+            continue
+        if position is not None or not wants_entry(family, evaluation):
+            continue
+        mode: Mode = mode_row.mode if mode_row.mode in MODES else "paper"
+        context = PreTradeContext(
+            mode=mode,
+            integrity_reliable=integrity_reliable,
+            integrity_reasons=integrity_reasons,
+            capital_usd=limits.paper_capital_usd,
+            capital_source="owner_configured_paper_capital",
+            open_position_count=snapshot.open_positions,
+            daily_loss_pct=snapshot.daily_loss_pct,
+            daily_loss_source=snapshot.daily_loss_source,
+            drawdown_pct=snapshot.drawdown_pct,
+            drawdown_source=snapshot.drawdown_source,
+            liquidity_usd=bar_liquidity(latest),
+            slippage_bps=None,
+            mcie_verdict=verdict,
+            strategy_enabled=True if strategies else None,
+            chain_exposure_usd=Decimal("0"),
+            strategy_exposure_usd=Decimal("0"),
+            cluster_exposure_usd=Decimal("0"),
+            correlation_status="unverified",
+            requested_size_usd=size,
+            side="buy",
+            token_id=token.id,
+        )
+        decision = evaluate_pre_trade(context, limits)
+        if decision.decision != "approve" or decision.sized_usd is None:
+            continue
+        await _queue_trade(
+            store,
+            token_id=token.id,
+            strategy_id=strategy_id,
+            side="buy",
+            size_usd=decision.sized_usd,
+        )
+        opened += 1
+        if opened >= limits.max_concurrent_positions:
+            break
+    await store.session.flush()
+    return opened, closed
+
+
+async def _queue_trade(
+    store: HreStore,
+    *,
+    token_id: uuid.UUID,
+    strategy_id: uuid.UUID | None,
+    side: str,
+    size_usd: Decimal,
+) -> None:
+    store.session.add(
+        PaperTrade(
+            strategy_id=strategy_id,
+            token_id=token_id,
+            side=side,
+            mode="paper",
+            status="pending",
+            quantity=size_usd,
+            executed_at=utcnow(),
+            market_data_source="pending_observed_fill",
+            result_label=RESULT_PAPER,
+        )
+    )
+
+
+async def _apply_fill(store: HreStore, trade: PaperTrade) -> None:
+    account = await store.paper_account()
+    cash = account.cash_usd if account is not None else None
+    if trade.simulated_fill_price_usd is None or trade.fees_usd is None:
+        return
+    notional = Decimal(trade.quantity) * Decimal(trade.simulated_fill_price_usd)
+    fees = Decimal(trade.fees_usd)
+    positions = {row.token_id: row for row in await store.open_paper_positions()}
+    if trade.side == "buy":
+        if cash is not None:
+            cash = cash - notional - fees
+        existing = positions.get(trade.token_id)
+        if existing is None:
+            store.session.add(
+                Position(
+                    token_id=trade.token_id,
+                    strategy_id=trade.strategy_id,
+                    mode="paper",
+                    status="open",
+                    quantity=trade.quantity,
+                    avg_entry_price_usd=trade.simulated_fill_price_usd,
+                    opened_at=trade.executed_at,
+                )
+            )
+        if account is not None:
+            account.cash_usd = cash
+        return
+    existing = positions.get(trade.token_id)
+    if existing is not None:
+        existing.status = "closed"
+        existing.closed_at = trade.executed_at
+    if cash is not None:
+        cash = cash + notional - fees
+    if account is not None:
+        account.cash_usd = cash
+
+
+async def _mark_equity(
+    store: HreStore,
+    cash: Decimal | None,
+    positions: list[Position],
+) -> tuple[Decimal | None, bool]:
+    if cash is None:
+        return None, False
+    equity = cash
+    for position in positions:
+        price = await store.latest_price(position.token_id)
+        if price is None:
+            return None, False
+        equity += Decimal(position.quantity) * price
+    return equity, True
+
+
+def _fmt(value: Decimal | None) -> str | None:
+    if value is None:
+        return None
+    return format(value, "f")
+
+
+async def _realized_paper_pnl(store: HreStore) -> Decimal | None:
+    trades = [row for row in await store.paper_trades(limit=500) if row.status == "filled"]
+    if not trades:
+        return Decimal("0")
+    inventory: dict[uuid.UUID, list[tuple[Decimal, Decimal]]] = {}
+    realized = Decimal("0")
+    for trade in sorted(trades, key=lambda item: item.executed_at):
+        if trade.simulated_fill_price_usd is None:
+            return None
+        price = Decimal(trade.simulated_fill_price_usd)
+        qty = Decimal(trade.quantity)
+        lots = inventory.setdefault(trade.token_id, [])
+        if trade.side == "buy":
+            lots.append((qty, price))
+            continue
+        remaining = qty
+        while remaining > 0 and lots:
+            lot_qty, lot_price = lots[0]
+            matched = min(remaining, lot_qty)
+            realized += matched * (price - lot_price)
+            remaining -= matched
+            if matched == lot_qty:
+                lots.pop(0)
+            else:
+                lots[0] = (lot_qty - matched, lot_price)
+        if remaining > 0:
+            return None
+    return realized.quantize(Decimal("0.00000001"))
