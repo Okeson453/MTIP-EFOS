@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from mtip.hre.paper import _paper_trailing_triggered, cap_paper_exit_size
+from mtip.rme.checks import should_trigger_stop, stop_price, trailing_stop_price
+
+
+def _bar(stamp: datetime, price: str) -> dict[str, str]:
+    return {
+        "observed_at": stamp.isoformat(),
+        "price_usd": price,
+        "liquidity_usd": "100000",
+        "volume_60m_usd": "50000",
+        "source": "persisted_observation",
+    }
+
+
+def test_paper_stop_uses_configured_loss_threshold() -> None:
+    entry = Decimal("1.00")
+    stop = stop_price(entry, Decimal("-0.08"))
+    assert stop == Decimal("0.920000000000000000")
+    assert should_trigger_stop(current_price_usd=Decimal("0.92"), stop_price_usd=stop)
+    assert not should_trigger_stop(current_price_usd=Decimal("0.93"), stop_price_usd=stop)
+
+
+def test_paper_trailing_triggers_after_real_retracement() -> None:
+    start = datetime(2026, 12, 24, 12, 0, tzinfo=UTC)
+    bars = [
+        _bar(start, "1.00"),
+        _bar(start + timedelta(minutes=1), "1.20"),
+        _bar(start + timedelta(minutes=2), "1.10"),
+    ]
+    assert _paper_trailing_triggered(
+        bars,
+        opened_at=start,
+        entry=Decimal("1.00"),
+        price=Decimal("1.10"),
+        activation_pct=Decimal("0.15"),
+        trail_pct=Decimal("0.08"),
+    )
+    trail = trailing_stop_price(high_water_mark_usd=Decimal("1.20"), trail_pct=Decimal("0.08"))
+    assert Decimal("1.10") <= trail
+
+
+def test_paper_exit_size_respects_observed_liquidity_cap() -> None:
+    capped = cap_paper_exit_size(
+        quantity=Decimal("1000000"),
+        price=Decimal("0.01"),
+        liquidity=Decimal("10000"),
+    )
+    assert capped == Decimal("200.00000000")
+    uncapped = cap_paper_exit_size(
+        quantity=Decimal("10"),
+        price=Decimal("1"),
+        liquidity=Decimal("100000"),
+    )
+    assert uncapped == Decimal("10.00000000")

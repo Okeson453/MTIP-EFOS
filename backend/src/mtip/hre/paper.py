@@ -17,7 +17,7 @@ from mtip.db.models.risk import OperationalModeState
 from mtip.db.models.trading import Position
 from mtip.hre.fills import simulate_fill
 from mtip.hre.persist import HreStore
-from mtip.hre.series import priced_bars
+from mtip.hre.series import parse_time, priced_bars
 from mtip.hre.signals import (
     bar_liquidity,
     bar_price,
@@ -27,13 +27,19 @@ from mtip.hre.signals import (
     wants_entry,
     wants_exit,
 )
-from mtip.hre.types import DEFAULT_DELAY_SECONDS, RESULT_PAPER
+from mtip.hre.types import DEFAULT_DELAY_SECONDS, LIQUIDITY_CAP_PCT, RESULT_PAPER
 from mtip.mse.independent import evaluate_independent
 from mtip.providers.integrity import IntegrityStore
-from mtip.rme.checks import evaluate_pre_trade
+from mtip.rme.checks import (
+    evaluate_pre_trade,
+    should_trigger_stop,
+    stop_price,
+    trailing_activated,
+    trailing_stop_price,
+)
 from mtip.rme.exposure import measure_exposure
 from mtip.rme.persist import RmeStore
-from mtip.rme.types import MODES, Mode, PreTradeContext
+from mtip.rme.types import MODES, Mode, PreTradeContext, RiskLimits
 
 
 async def run_paper_cycle(
@@ -76,6 +82,7 @@ async def run_paper_cycle(
     blocked_reason = None
     if mode_row.mode == "emergency_suspension":
         blocked_reason = "emergency_suspension_blocks_new_entries"
+        await cancel_pending_paper_entries(store)
         closed = await _evaluate_emergency_exits(
             store,
             mode_row=mode_row,
@@ -83,10 +90,13 @@ async def run_paper_cycle(
         )
     elif capital is None:
         blocked_reason = "paper_capital_unconfigured"
+        closed = await evaluate_paper_risk_exits(store, limits)
     elif not integrity_reliable:
         blocked_reason = "market_data_integrity_failed"
+        closed = await evaluate_paper_risk_exits(store, limits)
     else:
-        opened, closed = await _evaluate_entries_and_exits(
+        closed = await evaluate_paper_risk_exits(store, limits)
+        opened, strategy_closed = await _evaluate_entries_and_exits(
             store,
             settings,
             mode_row=mode_row,
@@ -97,9 +107,10 @@ async def run_paper_cycle(
             cash=cash if cash is not None else Decimal("0"),
             token_limit=token_limit,
         )
+        closed += strategy_closed
     positions = await store.open_paper_positions()
     equity, equity_ok = await _mark_equity(store, cash, positions)
-    realized = await _realized_paper_pnl(store)
+    realized = await realized_paper_pnl(store)
     filled_trades = [row for row in await store.paper_trades(limit=500) if row.status == "filled"]
     if capital is None and not filled_trades:
         realized = None
@@ -158,7 +169,7 @@ async def _settle_pending(store: HreStore, settings: Settings) -> int:
         trade.executed_at = fill["filled_at"]
         trade.market_data_source = fill["source"] or "persisted_observation"
         trade.result_label = RESULT_PAPER
-        await _apply_fill(store, trade)
+        await apply_paper_fill(store, trade)
         filled += 1
     await store.session.flush()
     return filled
@@ -209,7 +220,11 @@ async def _evaluate_emergency_exits(
             token_id=position.token_id,
             strategy_id=strategy_id,
             side="sell",
-            size_usd=Decimal(position.quantity) * price,
+            size_usd=cap_paper_exit_size(
+                quantity=Decimal(position.quantity),
+                price=price,
+                liquidity=bar_liquidity(latest) if latest is not None else None,
+            ),
         )
         closed += 1
         if closed >= token_limit:
@@ -269,7 +284,11 @@ async def _evaluate_entries_and_exits(
                 token_id=token.id,
                 strategy_id=strategy_id,
                 side="sell",
-                size_usd=Decimal(position.quantity) * (bar_price(latest) or Decimal("0")),
+                size_usd=cap_paper_exit_size(
+                    quantity=Decimal(position.quantity),
+                    price=bar_price(latest) or Decimal("0"),
+                    liquidity=bar_liquidity(latest),
+                ),
             )
             closed += 1
             continue
@@ -339,7 +358,116 @@ async def _queue_trade(
     )
 
 
-async def _apply_fill(store: HreStore, trade: PaperTrade) -> None:
+async def cancel_pending_paper_entries(store: HreStore) -> int:
+    cancelled = 0
+    for trade in await store.pending_paper_trades():
+        if trade.side != "buy":
+            continue
+        trade.status = "failed"
+        trade.failure_reason = "emergency_suspension_cancels_pending_order"
+        trade.result_label = RESULT_PAPER
+        cancelled += 1
+    await store.session.flush()
+    return cancelled
+
+
+async def evaluate_paper_risk_exits(store: HreStore, limits: RiskLimits) -> int:
+    """Close paper positions when a real observed stop or trailing stop triggers."""
+    closed = 0
+    pending_tokens = {row.token_id for row in await store.pending_paper_trades()}
+    strategies = [row for row in await store.strategies() if row.is_enabled]
+    strategy_id = strategies[0].id if strategies else None
+    for position in await store.open_paper_positions():
+        if position.token_id in pending_tokens or position.avg_entry_price_usd is None:
+            continue
+        bars = priced_bars(await store.load_token_bars(position.token_id))
+        latest = latest_visible(bars, utcnow()) if bars else None
+        price = bar_price(latest) if latest is not None else None
+        if price is None or price <= 0:
+            continue
+        entry = Decimal(position.avg_entry_price_usd)
+        stop = stop_price(entry, limits.initial_stop_loss_pct)
+        stop_hit = should_trigger_stop(current_price_usd=price, stop_price_usd=stop)
+        trail_hit = _paper_trailing_triggered(
+            bars,
+            opened_at=position.opened_at,
+            entry=entry,
+            price=price,
+            activation_pct=limits.trailing_activation_pct,
+            trail_pct=limits.trailing_stop_pct,
+        )
+        if not stop_hit and not trail_hit and position.status != "closing":
+            continue
+        if position.status != "closing":
+            position.status = "closing"
+        await _queue_trade(
+            store,
+            token_id=position.token_id,
+            strategy_id=strategy_id or position.strategy_id,
+            side="sell",
+            size_usd=cap_paper_exit_size(
+                quantity=Decimal(position.quantity),
+                price=price,
+                liquidity=bar_liquidity(latest) if latest is not None else None,
+            ),
+        )
+        closed += 1
+    await store.session.flush()
+    return closed
+
+
+def cap_paper_exit_size(
+    *,
+    quantity: Decimal,
+    price: Decimal,
+    liquidity: Decimal | None,
+) -> Decimal:
+    """Keep a paper exit inside the observed liquidity cap so a later fill can settle."""
+    if quantity <= 0 or price <= 0:
+        return Decimal("0")
+    notional = (quantity * price).quantize(Decimal("0.00000001"))
+    if liquidity is None or liquidity <= 0:
+        return notional
+    cap = (liquidity * LIQUIDITY_CAP_PCT).quantize(Decimal("0.00000001"))
+    if cap <= 0:
+        return notional
+    return min(notional, cap)
+
+
+def _paper_trailing_triggered(
+    bars: list[dict[str, Any]],
+    *,
+    opened_at: Any,
+    entry: Decimal,
+    price: Decimal,
+    activation_pct: Decimal,
+    trail_pct: Decimal,
+) -> bool:
+    high_water = entry
+    activated = False
+    opened = opened_at
+    for bar in bars:
+        stamp = parse_time(bar.get("observed_at"))
+        if stamp is None or (opened is not None and stamp < opened):
+            continue
+        bar_px = bar_price(bar)
+        if bar_px is None or bar_px <= 0:
+            continue
+        if bar_px > high_water:
+            high_water = bar_px
+        if trailing_activated(
+            entry_price_usd=entry,
+            current_price_usd=bar_px,
+            activation_pct=activation_pct,
+        ):
+            activated = True
+    if not activated:
+        return False
+    trail = trailing_stop_price(high_water_mark_usd=high_water, trail_pct=trail_pct)
+    return price <= trail
+
+
+async def apply_paper_fill(store: HreStore, trade: PaperTrade) -> None:
     account = await store.paper_account()
     cash = account.cash_usd if account is not None else None
     if trade.simulated_fill_price_usd is None or trade.fees_usd is None:
@@ -382,9 +510,23 @@ async def _apply_fill(store: HreStore, trade: PaperTrade) -> None:
             account.cash_usd = cash
         return
     existing = positions.get(trade.token_id)
+    fill_qty = Decimal(trade.quantity)
+    fill_price = Decimal(trade.simulated_fill_price_usd)
     if existing is not None:
-        existing.status = "closed"
-        existing.closed_at = trade.executed_at
+        held = Decimal(existing.quantity)
+        sold = min(fill_qty, held)
+        if sold < fill_qty:
+            trade.quantity = sold
+            notional = sold * fill_price
+        remaining = held - sold
+        remaining_value = remaining * fill_price
+        if remaining <= Decimal("0.000000000000000001") or remaining_value < Decimal("0.01"):
+            existing.quantity = Decimal("0")
+            existing.status = "closed"
+            existing.closed_at = trade.executed_at
+        else:
+            existing.quantity = remaining
+            existing.status = "open"
     if cash is not None:
         cash = cash + notional - fees
     if account is not None:
@@ -413,7 +555,7 @@ def _fmt(value: Decimal | None) -> str | None:
     return format(value, "f")
 
 
-async def _realized_paper_pnl(store: HreStore) -> Decimal | None:
+async def realized_paper_pnl(store: HreStore) -> Decimal | None:
     trades = [row for row in await store.paper_trades(limit=500) if row.status == "filled"]
     if not trades:
         return Decimal("0")

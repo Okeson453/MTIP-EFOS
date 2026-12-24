@@ -23,6 +23,7 @@ from mtip.hre.types import BACKTEST_KINDS, SIMULATED_NOTE
 from mtip.ingestion.publisher import IngestionPublisher
 from mtip.security.audit import record_audit_event
 from mtip.security.rbac import Permission
+from mtip.validation.paper import run_paper_validation
 
 router = APIRouter(prefix="/api/v1/hre", tags=["hre"])
 
@@ -324,6 +325,33 @@ async def launch_paper_cycle(
         resource_type="paper_account",
         resource_id="default",
         payload={"result_label": "paper", "live_realized_pnl": False},
+    )
+    await session.commit()
+    return summary
+
+
+@router.post("/paper/validation")
+async def launch_paper_validation(
+    session: AsyncSession = Depends(db_session),
+    principal: Principal = Depends(require_principal),
+) -> dict[str, Any]:
+    principal.require(Permission.TRADING_EXECUTE)
+    settings = get_settings()
+    try:
+        summary = await run_paper_validation(session, settings, get_redis())
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    await record_audit_event(
+        session,
+        actor=principal.user.email,
+        action="hre.paper.validation",
+        resource_type="paper_account",
+        resource_id="default",
+        payload={
+            "result_label": "paper",
+            "live_realized_pnl": False,
+            "live_book_unchanged": summary.get("live_book_unchanged"),
+        },
     )
     await session.commit()
     return summary

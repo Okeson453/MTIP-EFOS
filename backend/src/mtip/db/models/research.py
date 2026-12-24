@@ -53,7 +53,7 @@ class PaperTrade(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint("side IN ('buy', 'sell')", name="side"),
         CheckConstraint("mode = 'paper'", name="paper_mode_only"),
-        CheckConstraint("status IN ('filled', 'failed')", name="status"),
+        CheckConstraint("status IN ('pending', 'filled', 'failed')", name="status"),
     )
 
     strategy_id: Mapped[uuid.UUID | None] = mapped_column(

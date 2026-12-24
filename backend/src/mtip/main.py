@@ -69,7 +69,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="MTIP API",
         version=__version__,
-        description="Meme Trader Intelligence Platform — Phase 13 dashboard API",
+        description="Meme Trader Intelligence Platform — Phase 14 validation API",
         lifespan=lifespan,
     )
     app.add_middleware(

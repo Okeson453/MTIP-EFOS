@@ -126,7 +126,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 13
+            assert body["phase"] == 14
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -334,7 +334,10 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             assert tae_body["books"]["live"]["pnl"]["realized"]["available"] is False
             assert tae_body["books"]["live"]["invested_capital"]["available"] is False
             assert tae_body["books"]["live"]["pnl"]["unrealized"]["available"] is False
-            assert tae_body["books"]["paper"]["invested_capital"]["available"] is False
+            paper_capital = tae_body["books"]["paper"]["invested_capital"]
+            assert paper_capital["available"] in {True, False}
+            if paper_capital["available"]:
+                assert paper_capital.get("value") is not None
             assert tae_body["books"]["paper"]["live_realized_pnl"] is False
             live_portfolio = await client.get("/api/v1/tae/portfolio?book=live")
             assert live_portfolio.status_code == 200
@@ -369,7 +372,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             dashboard = await client.get("/api/v1/dashboard/status")
             assert dashboard.status_code == 200
             dashboard_body = dashboard.json()
-            assert dashboard_body["phase"] == 13
+            assert dashboard_body["phase"] == 14
             assert dashboard_body["portfolio"]["live_label"] == "live"
             assert dashboard_body["portfolio"]["paper_label"] == "paper"
             assert "value" in dashboard_body["portfolio"]["live_pnl"]

@@ -48,3 +48,6 @@ data/
 
 # Test artifacts
 .cache/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/

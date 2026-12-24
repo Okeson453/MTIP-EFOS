@@ -67,7 +67,7 @@ async def collect_config_status(session: AsyncSession, settings: Settings) -> di
 
     paper_capital = limits.paper_capital_usd
     return {
-        "phase": 13,
+        "phase": 14,
         "trading_mode": mode.mode,
         "env_trading_mode": settings.trading_mode,
         "live_trading_enabled": settings.live_trading_enabled,

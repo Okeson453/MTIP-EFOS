@@ -2,7 +2,7 @@
 	compose-config compose-up compose-down migrate verify
 
 help:
-	@echo "MTIP Phase 13 commands"
+	@echo "MTIP Phase 14 commands"
 	@echo "  make backend-install   Install backend Python deps"
 	@echo "  make frontend-install  Install frontend Node deps"
 	@echo "  make lint              Run backend and frontend linters"
@@ -11,7 +11,7 @@ help:
 	@echo "  make compose-config    Validate docker-compose.yml"
 	@echo "  make compose-up        Start the local stack"
 	@echo "  make migrate           Apply Alembic migrations"
-	@echo "  make verify            Run the full Phase 13 verification suite"
+	@echo "  make verify            Run the full Phase 14 verification suite"
 
 backend-install:
 	cd backend && python3 -m venv .venv && . .venv/bin/activate && pip install -U pip && pip install -e ".[dev]"
@@ -31,7 +31,7 @@ test-backend:
 	cd backend && . .venv/bin/activate && pytest -q
 
 test-frontend:
-	cd frontend && npm run test && npm run build
+	cd frontend && npm run test && npm run test:e2e && npm run build
 
 test: test-backend test-frontend
 

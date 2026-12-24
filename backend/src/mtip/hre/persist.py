@@ -244,7 +244,10 @@ class HreStore:
         return list(
             (
                 await self.session.scalars(
-                    select(Position).where(Position.mode == "paper", Position.status == "open")
+                    select(Position).where(
+                        Position.mode == "paper",
+                        Position.status.in_(("open", "closing")),
+                    )
                 )
             ).all()
         )

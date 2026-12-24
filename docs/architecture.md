@@ -1,8 +1,8 @@
-# MTIP architecture — Phase 13
+# MTIP architecture — Phase 14
 
 ## Purpose
 
-Phase 13 completes dashboard integration on top of Phase 2 ingestion, Phase 3 MCIE, Phase 4 HTIS, Phase 5 WIE, Phase 6 MSE, Phase 7 MAE, Phase 8 RME, Phase 9 HRE, Phase 10 MLE, Phase 11 TAE, and Phase 12 AAL. Empty, `unavailable`, `unverified`, `incomplete`, `blocked`, `not_ready`, `degraded_no_xai_key`, `fallback_suspended`, or `unconfigured` fields mean the source did not return a verified value. Missing prices, fills, security checks, opportunity scores, strategy performance, agent decisions, exposure, PnL, signatures, historical candles, backtest results, paper fills, shadow PnL, quotes, on-chain receipts, and Telegram delivery receipts are never fabricated.
+Phase 14 validates the end-to-end pipeline and paper trading on top of Phase 2 ingestion, Phase 3 MCIE, Phase 4 HTIS, Phase 5 WIE, Phase 6 MSE, Phase 7 MAE, Phase 8 RME, Phase 9 HRE, Phase 10 MLE, Phase 11 TAE, Phase 12 AAL, and Phase 13 dashboard integration. Empty, `unavailable`, `unverified`, `incomplete`, `blocked`, `not_ready`, `degraded_no_xai_key`, `fallback_suspended`, or `unconfigured` fields mean the source did not return a verified value. Missing prices, fills, security checks, opportunity scores, strategy performance, agent decisions, exposure, PnL, signatures, historical candles, backtest results, paper fills, shadow PnL, quotes, on-chain receipts, and Telegram delivery receipts are never fabricated.
 
 ## Runtime topology
 
@@ -71,6 +71,10 @@ AAL evaluates persisted MCIE, MAE, RME, MLE, signer, and heartbeat state into de
 
 `/api/v1/dashboard/status` aggregates live market, agent, score, portfolio, alert, and health state without inventing missing values. `/api/v1/chains/analytics` reports per-chain ingested counts and fail-closed volume. `/api/v1/system/config` returns live operational settings with secrets masked.
 
+## Paper-trading validation
+
+`POST /api/v1/hre/paper/validation` runs an owner-authenticated Mode 1 validation against persisted observations. Fills use later prices, fees, slippage, and delay. Paper stop-loss and trailing-stop exits close or reduce paper positions only. The live order book, live positions, and live realized PnL stay untouched. Paper broadcast remains blocked.
+
 ## Phase 14 readiness
 
-Phase 14 should run end-to-end testing and paper-trading validation. Dashboard surfaces continue to refuse fabricated prices, rankings, PASS verdicts, fills, and PnL.
+Phase 14 records end-to-end and paper-trading evidence in `docs/verification/phase-14-e2e-paper-validation-report.md`. Live autonomous deployment remains Phase 15.

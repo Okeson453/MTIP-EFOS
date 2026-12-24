@@ -130,7 +130,7 @@ async def collect_chain_analytics(session: AsyncSession) -> dict[str, Any]:
         )
 
     return {
-        "phase": 13,
+        "phase": 14,
         "chains": rows,
         "count": len(rows),
         "adapters_up": adapters_up,

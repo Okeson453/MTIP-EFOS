@@ -2,7 +2,15 @@
 
 Institutional-grade, multi-chain cryptocurrency intelligence and autonomous trading platform.
 
-This repository currently contains **Phase 13: Complete dashboard integration**. Later phases cover end-to-end testing and live deployment. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, exposure, PnL, signed transactions, historical prices, backtest results, paper fills, shadow PnL, on-chain fills, or Telegram delivery receipts.
+This repository currently contains **Phase 14: End-to-end testing and paper-trading validation**. Phase 15 covers live autonomous deployment. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, exposure, PnL, signed transactions, historical prices, backtest results, paper fills, shadow PnL, on-chain fills, or Telegram delivery receipts.
+
+## What Phase 14 delivers
+
+- End-to-end pipeline tests from token discovery through MCIE, HTIS, WIE, MSE, MAE fallback, RME, HRE, MLE, TAE, and AAL
+- Isolated paper-trading validation against persisted prices, with fees, slippage, delay, stop-loss, trailing-stop, and live-book isolation
+- Idempotency, replay protection, emergency suspension, and container-restart persistence checks
+- Headless browser journeys across the operator terminal, including audit-chain verification
+- Live broadcast remains blocked in paper mode. Paper and simulated fills are never presented as on-chain trades
 
 ## What Phase 13 delivers
 
@@ -68,7 +76,7 @@ Phase 1–12 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Re
 ```
 backend/                 FastAPI service, ingestion/MCIE/HTIS/WIE/MSE/MAE/RME/HRE/MLE/TAE/AAL/signer workers, Alembic migrations, tests
 frontend/                Next.js App Router trading terminal
-docs/architecture.md     System layout, env vars, Phase 13 readiness
+docs/architecture.md     System layout, env vars, Phase 14 readiness
 docs/specs/              Master build prompt and Grok integration spec
 docker-compose.yml       Local infrastructure and services
 .env.example             Validated environment template
@@ -192,9 +200,9 @@ docker compose config
 
 Integration tests expect TimescaleDB, Redis, and Redpanda on localhost. Live provider tests run only when `MTIP_LIVE_PROVIDER_TESTS=1`.
 
-## Phase 13 readiness
+## Phase 14 readiness
 
-Phase 13 completes dashboard integration. Every terminal section reads live backend data. Secrets stay masked. Phase 14 should run end-to-end testing and paper-trading validation.
+Phase 14 validates the live pipeline and Mode 1 paper trading against persisted market data. Paper capital is isolated from the live book. Live signing, broadcasting, and realized live PnL remain Phase 15 work and stay blocked until the owner activates live mode with a ready isolated signer.
 
 ## Specifications
 
