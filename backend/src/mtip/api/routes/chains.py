@@ -10,10 +10,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.api.deps import db_session
 from mtip.chains.registry import CHAIN_ADAPTER_FAMILIES
+from mtip.dashboard.chains import collect_chain_analytics
 from mtip.db.models.chains import Chain
 from mtip.db.models.ingestion import AdapterHealthSnapshot
 
 router = APIRouter(prefix="/api/v1/chains", tags=["chains"])
+
+
+@router.get("/analytics")
+async def chain_analytics(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    return await collect_chain_analytics(session)
 
 
 @router.get("")

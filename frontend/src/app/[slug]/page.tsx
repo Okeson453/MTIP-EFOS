@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertsCenter } from "@/components/AlertsCenter";
 import { AuditLog } from "@/components/AuditLog";
@@ -6,10 +7,12 @@ import { SystemHealth } from "@/components/SystemHealth";
 import { RelationshipGraph } from "@/components/RelationshipGraph";
 import { HreControls } from "@/components/HreControls";
 import { RiskControls } from "@/components/RiskControls";
+import { SystemConfig } from "@/components/SystemConfig";
 import {
   fetchAalHealth,
   fetchAalStatus,
   fetchAdapterHealth,
+  fetchChainAnalytics,
   fetchChains,
   fetchCheckpoints,
   fetchMcieLaunches,
@@ -82,7 +85,7 @@ export default async function SectionPage({ params }: Props) {
         </p>
         <h2 className="mt-1 text-2xl font-semibold">{section.label}</h2>
         <p className="mt-2 max-w-3xl text-sm text-terminal-muted">{section.summary}</p>
-        <p className="mt-1 font-mono text-xs text-terminal-muted">Delivery phase {section.phase}</p>
+        <p className="mt-1 font-mono text-xs text-terminal-muted">Live backend data</p>
       </div>
       <SectionBody slug={slug} emptyReason={section.emptyReason} />
     </div>
@@ -380,7 +383,9 @@ function WalletTable({ wallets, showRank = false }: { wallets: HtisWallet[]; sho
               <tr key={wallet.id} className="border-t border-terminal-line">
                 {showRank ? <td className="px-4 py-2 font-mono">{wallet.rank ?? "—"}</td> : null}
                 <td className={`font-mono text-xs ${showRank ? "" : "px-4 py-2"}`} title={wallet.address}>
-                  {shortAddress(wallet.address)}
+                  <Link href={`/wallets/${wallet.address}`} className="text-terminal-accent">
+                    {shortAddress(wallet.address)}
+                  </Link>
                   {wallet.label ? (
                     <span className="ml-2 text-terminal-muted">{wallet.label}</span>
                   ) : null}
@@ -438,9 +443,13 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
                   const top10 = token.holder_distribution?.top10_pct_ex_infra;
                   return (
                     <tr key={token.id} className="border-t border-terminal-line">
-                      <td className="px-4 py-2">{tokenLabel(token.symbol, token.name, token.address)}</td>
+                      <td className="px-4 py-2">
+                        <Link href={`/tokens/${token.address}`} className="text-terminal-accent">
+                          {tokenLabel(token.symbol, token.name, token.address)}
+                        </Link>
+                      </td>
                       <td className="font-mono text-xs" title={token.address}>
-                        {shortAddress(token.address)}
+                        <Link href={`/tokens/${token.address}`}>{shortAddress(token.address)}</Link>
                       </td>
                       <td className="font-mono">{formatUsd(token.price_usd)}</td>
                       <td className="font-mono">{formatUsd(token.volume_60m_usd)}</td>
@@ -481,7 +490,11 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
               <tbody>
                 {pairs.pairs.map((pair) => (
                   <tr key={pair.id} className="border-t border-terminal-line">
-                    <td className="px-4 py-2 font-mono text-xs">{pair.pair_address}</td>
+                    <td className="px-4 py-2 font-mono text-xs">
+                      <Link href={`/pairs/${pair.pair_address}`} className="text-terminal-accent">
+                        {pair.pair_address}
+                      </Link>
+                    </td>
                     <td>{pair.venue}</td>
                     <td>{pair.base_symbol || pair.base_address.slice(0, 8)}</td>
                     <td>{pair.quote_symbol || pair.quote_address.slice(0, 8)}</td>
@@ -518,14 +531,24 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
               {data.launches.map((launch) => (
                 <tr key={launch.id} className="border-t border-terminal-line">
                   <td className="px-4 py-2">
-                    {tokenLabel(launch.symbol, launch.name, launch.token_address)}
+                    <Link href={`/tokens/${launch.token_address}`} className="text-terminal-accent">
+                      {tokenLabel(launch.symbol, launch.name, launch.token_address)}
+                    </Link>
                   </td>
                   <td>{launch.launchpad}</td>
                   <td className="font-mono text-xs" title={launch.token_address}>
-                    {shortAddress(launch.token_address)}
+                    <Link href={`/tokens/${launch.token_address}`}>
+                      {shortAddress(launch.token_address)}
+                    </Link>
                   </td>
                   <td className="font-mono text-xs" title={launch.deployer ?? undefined}>
-                    {launch.deployer ? shortAddress(launch.deployer) : "—"}
+                    {launch.deployer ? (
+                      <Link href={`/wallets/${launch.deployer}`} className="text-terminal-accent">
+                        {shortAddress(launch.deployer)}
+                      </Link>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td>{launch.migration?.status ?? "unverified"}</td>
                   <td className="font-mono uppercase">{launch.verdict ?? "pending"}</td>
@@ -574,7 +597,11 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
                   const label = (key: string) => checks[key]?.status ?? "unverified";
                   return (
                     <tr key={token.id} className="border-t border-terminal-line">
-                      <td className="px-4 py-2">{tokenLabel(token.symbol, token.name, token.address)}</td>
+                      <td className="px-4 py-2">
+                        <Link href={`/tokens/${token.address}`} className="text-terminal-accent">
+                          {tokenLabel(token.symbol, token.name, token.address)}
+                        </Link>
+                      </td>
                       <td className="font-mono uppercase">{token.verdict}</td>
                       <td>{label("mint_authority")}</td>
                       <td>{label("freeze_authority")}</td>
@@ -599,7 +626,15 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
       if (data.wallets.length === 0) {
         return <EmptyState title="Smart-Money Tracker" detail={data.empty_reason || emptyReason} />;
       }
-      return <WalletTable wallets={data.wallets} showRank />;
+      return (
+        <div className="space-y-4">
+          <p className="text-sm text-terminal-muted">
+            Qualified wallets come from complete realized reconstruction. Open a wallet to inspect
+            rankings, graph membership, and incomplete-history flags.
+          </p>
+          <WalletTable wallets={data.wallets} showRank />
+        </div>
+      );
     }
 
     if (slug === "wallets") {
@@ -663,7 +698,15 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
       if (data.rankings.length === 0) {
         return <EmptyState title="Trader Rankings" detail={data.empty_reason || emptyReason} />;
       }
-      return <WalletTable wallets={data.rankings} showRank />;
+      return (
+        <div className="space-y-4">
+          <p className="text-sm text-terminal-muted">
+            Rankings use reconstructed realized PnL only. Unrealized gains are excluded. Wallet
+            rows open the profile, relationship graph, and smart-money tracker.
+          </p>
+          <WalletTable wallets={data.rankings} showRank />
+        </div>
+      );
     }
 
     if (slug === "strategies") {
@@ -852,41 +895,104 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "chains") {
-      const [data, health, checkpoints] = await Promise.all([
+      const [data, health, checkpoints, analytics] = await Promise.all([
         fetchChains(),
         fetchAdapterHealth(),
         fetchCheckpoints(),
+        fetchChainAnalytics(),
       ]);
       const healthBySlug = Object.fromEntries(health.adapters.map((row) => [row.slug, row]));
       return (
         <div className="space-y-4">
+          <section className="grid gap-3 md:grid-cols-4">
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Adapters up</p>
+              <p className="mt-2 text-lg">{analytics.adapters_up}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Production priority</p>
+              <p className="mt-2 text-lg">{analytics.production_priority}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Registered chains</p>
+              <p className="mt-2 text-lg">{analytics.chains.length}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Ingested tokens</p>
+              <p className="mt-2 text-lg">
+                {analytics.chains.reduce((sum, row) => sum + row.token_count, 0)}
+              </p>
+            </div>
+          </section>
+          <p className="text-sm text-terminal-muted">{analytics.note}</p>
+          <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+            <table className="terminal-table w-full text-left text-sm">
+              <thead className="font-mono text-xs uppercase text-terminal-muted">
+                <tr>
+                  <th className="px-4 py-3">Chain</th>
+                  <th>Family</th>
+                  <th>Adapter</th>
+                  <th>Tokens</th>
+                  <th>Pairs</th>
+                  <th>Launches</th>
+                  <th>Volume 60m</th>
+                  <th>Liquidity</th>
+                  <th>Execution</th>
+                  <th>Latest ref</th>
+                </tr>
+              </thead>
+              <tbody>
+                {analytics.chains.map((chain) => (
+                  <tr key={chain.id} className="border-t border-terminal-line">
+                    <td className="px-4 py-2">
+                      {chain.name}
+                      {chain.is_production_priority ? (
+                        <span className="ml-2 font-mono text-xs text-terminal-accent">priority</span>
+                      ) : null}
+                    </td>
+                    <td>{chain.family}</td>
+                    <td className="text-terminal-muted">
+                      {healthBySlug[chain.slug]?.status || chain.adapter_status}
+                    </td>
+                    <td className="font-mono">{chain.token_count}</td>
+                    <td className="font-mono">{chain.pair_count}</td>
+                    <td className="font-mono">{chain.launch_count}</td>
+                    <td className="font-mono">
+                      {chain.volume_state === "sampled" ? formatUsd(chain.volume_60m_usd) : "unavailable"}
+                    </td>
+                    <td className="font-mono">
+                      {chain.liquidity_state === "sampled"
+                        ? formatUsd(chain.liquidity_usd)
+                        : "unavailable"}
+                    </td>
+                    <td className="font-mono text-xs">
+                      {chain.execution_supported ? "supported" : "readiness only"}
+                    </td>
+                    <td className="font-mono text-xs">
+                      {healthBySlug[chain.slug]?.latest_ref || chain.latest_ref || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
             <table className="w-full text-left text-sm">
               <thead className="font-mono text-xs uppercase text-terminal-muted">
                 <tr>
                   <th className="px-4 py-3">Chain</th>
-                  <th>Family</th>
                   <th>Native</th>
                   <th>Enabled</th>
                   <th>Priority</th>
-                  <th>Adapter</th>
-                  <th>Latest ref</th>
                 </tr>
               </thead>
               <tbody>
                 {data.chains.map((chain) => (
                   <tr key={chain.id} className="border-t border-terminal-line">
                     <td className="px-4 py-2">{chain.name}</td>
-                    <td>{chain.family}</td>
                     <td className="font-mono">{chain.native_symbol}</td>
                     <td>{chain.is_enabled ? "yes" : "no"}</td>
                     <td>{chain.is_production_priority ? "solana-priority" : "—"}</td>
-                    <td className="text-terminal-muted">
-                      {healthBySlug[chain.slug]?.status || chain.adapter_status}
-                    </td>
-                    <td className="font-mono text-xs">
-                      {healthBySlug[chain.slug]?.latest_ref || chain.latest_ref || "—"}
-                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -933,12 +1039,8 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "settings") {
-      const [config, screening] = await Promise.all([fetchPublicConfig(), fetchScreening()]);
-      return (
-        <pre className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel p-4 font-mono text-xs text-terminal-muted">
-          {JSON.stringify({ config, screening }, null, 2)}
-        </pre>
-      );
+      const config = await fetchPublicConfig();
+      return <SystemConfig config={config} />;
     }
 
     if (slug === "trading") {

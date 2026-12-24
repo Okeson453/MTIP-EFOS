@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
-import type { AalAlert, AalReport, AalStatus } from "@/lib/api";
+import { alertSectionHref, type AalAlert, type AalReport, type AalStatus } from "@/lib/api";
 
 function apiBase(): string {
   return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -213,7 +214,11 @@ export function AlertsCenter({ initial }: { initial: AalStatus | null }) {
                   <td className={`px-4 py-2 font-mono uppercase ${severityClass(alert.severity)}`}>
                     {alert.severity}
                   </td>
-                  <td>{alert.category}</td>
+                  <td>
+                    <Link href={alertSectionHref(alert.category)} className="text-terminal-accent">
+                      {alert.category}
+                    </Link>
+                  </td>
                   <td>
                     <p>{alert.title}</p>
                     <p className="text-xs text-terminal-muted">{alert.body}</p>

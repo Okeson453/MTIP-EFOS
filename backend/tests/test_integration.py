@@ -126,7 +126,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 12
+            assert body["phase"] == 13
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -365,6 +365,34 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             assert denied_verify.status_code == 401
             denied_aal = await client.post("/api/v1/aal/runs")
             assert denied_aal.status_code == 401
+
+            dashboard = await client.get("/api/v1/dashboard/status")
+            assert dashboard.status_code == 200
+            dashboard_body = dashboard.json()
+            assert dashboard_body["phase"] == 13
+            assert dashboard_body["portfolio"]["live_label"] == "live"
+            assert dashboard_body["portfolio"]["paper_label"] == "paper"
+            assert "value" in dashboard_body["portfolio"]["live_pnl"]
+            analytics = await client.get("/api/v1/chains/analytics")
+            assert analytics.status_code == 200
+            analytics_body = analytics.json()
+            assert analytics_body["count"] == 12
+            assert analytics_body["production_priority"] == "solana"
+            assert all(
+                row["volume_state"] in {"sampled", "unavailable"}
+                for row in analytics_body["chains"]
+            )
+            config = await client.get("/api/v1/system/config")
+            assert config.status_code == 200
+            config_body = config.json()
+            assert config_body["secrets_masked"] is True
+            assert config_body["grok"]["api_key"] is None
+            assert config_body["telegram"]["bot_token"] is None
+            assert "CHANGE_ME" not in str(config_body)
+            missing_token = await client.get("/api/v1/tokens/not-a-real-mint")
+            assert missing_token.status_code == 404
+            missing_pair = await client.get("/api/v1/pairs/not-a-real-pair")
+            assert missing_pair.status_code == 404
 
             settings = get_settings()
             login = await client.post(

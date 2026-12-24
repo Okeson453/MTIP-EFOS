@@ -154,7 +154,8 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "chains",
     label: "Multi-Chain Analytics",
     phase: 2,
-    summary: "Supported networks and live adapter health. Solana is the production priority.",
+    summary:
+      "Supported networks, adapter health, ingested token/pair/launch counts, and fail-closed volume. Solana is the production priority.",
     emptyReason: "Adapter health appears after the ingestion worker completes a live probe cycle.",
   },
   {
@@ -195,8 +196,9 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "settings",
     label: "System Configuration",
     phase: 3,
-    summary: "Trading mode, risk defaults, screening thresholds, and integration status.",
-    emptyReason: "Configuration is loaded from validated environment settings.",
+    summary:
+      "Live trading mode, risk defaults, screening thresholds, and masked integration status.",
+    emptyReason: "Configuration is loaded from live operational settings. Secrets stay masked.",
   },
 ];
 

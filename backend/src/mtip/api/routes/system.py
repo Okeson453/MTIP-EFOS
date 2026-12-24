@@ -13,6 +13,7 @@ from mtip.api.deps import db_session
 from mtip.api.routes.health import _check_dependencies
 from mtip.config import get_settings
 from mtip.core.subsystems import AGENT_HANDOFF, SUBSYSTEMS
+from mtip.dashboard.config import collect_config_status
 from mtip.db.models.chains import Chain
 from mtip.db.models.market import Token, TokenLaunch, TradingPair
 from mtip.db.models.risk import OperationalModeState
@@ -46,7 +47,7 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         "environment": settings.environment,
         "trading_mode": trading_mode,
         "live_trading_enabled": settings.live_trading_enabled,
-        "phase": 12,
+        "phase": 13,
         "checks": checks,
         "counts": {
             "chains": int(chain_count or 0),
@@ -62,6 +63,7 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         },
         "agent_handoff": list(AGENT_HANDOFF),
         "notes": [
+            "Phase 13 completes dashboard integration across the institutional terminal.",
             "Phase 12 delivers alerts, tamper-evident audit verification, and monitoring.",
             "Phase 11 computes fail-closed live, paper, shadow, and simulated analytics.",
             "Phase 10 routes and simulates multi-chain execution while live broadcast stays gated.",
@@ -101,34 +103,5 @@ async def subsystems() -> dict[str, Any]:
 
 
 @router.get("/config")
-async def public_config() -> dict[str, Any]:
-    settings = get_settings()
-    return {
-        "trading_mode": settings.trading_mode,
-        "live_trading_enabled": settings.live_trading_enabled,
-        "risk": {
-            "max_position_pct": str(settings.max_position_pct),
-            "initial_stop_loss_pct": str(settings.initial_stop_loss_pct),
-            "trailing_activation_pct": str(settings.trailing_activation_pct),
-            "max_daily_loss_pct": str(settings.max_daily_loss_pct),
-            "max_slippage_bps": settings.max_slippage_bps,
-            "max_concurrent_positions": settings.max_concurrent_positions,
-        },
-        "screening": {
-            "top10_holder_max_pct": str(settings.screen_top10_holder_max_pct),
-            "min_volume_60m_usd": str(settings.screen_min_volume_60m_usd),
-        },
-        "grok": {
-            "configured": settings.grok_configured,
-            "classifier_model": settings.xai_classifier_model,
-            "reasoning_model": settings.xai_reasoning_model,
-        },
-        "signer_enabled": settings.signer_enabled,
-        "paper_capital_usd": (
-            str(settings.paper_capital_usd) if settings.paper_capital_usd is not None else None
-        ),
-        "telegram": {
-            "configured": settings.telegram_configured,
-            "status": "configured" if settings.telegram_configured else "unconfigured",
-        },
-    }
+async def public_config(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    return await collect_config_status(session, get_settings())

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { TerminalShell } from "@/components/TerminalShell";
-import { fetchAalStatus, fetchHealth } from "@/lib/api";
+import { fetchDashboardStatus, fetchHealth } from "@/lib/api";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "MTIP Terminal",
   description: "Meme Trader Intelligence Platform — institutional trading terminal",
+  icons: { icon: "/favicon.svg" },
 };
 
 export const dynamic = "force-dynamic";
@@ -19,21 +20,24 @@ async function healthLabel(): Promise<string> {
   }
 }
 
-async function alertCount(): Promise<number> {
+async function dashboardStatus() {
   try {
-    const status = await fetchAalStatus();
-    return status.counts.unacknowledged;
+    return await fetchDashboardStatus();
   } catch {
-    return 0;
+    return null;
   }
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [label, alerts] = await Promise.all([healthLabel(), alertCount()]);
+  const [label, dashboard] = await Promise.all([healthLabel(), dashboardStatus()]);
   return (
     <html lang="en">
       <body>
-        <TerminalShell healthLabel={label} alertCount={alerts}>
+        <TerminalShell
+          healthLabel={label}
+          alertCount={dashboard?.alerts.unacknowledged ?? 0}
+          dashboard={dashboard}
+        >
           {children}
         </TerminalShell>
       </body>

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from mtip.api.deps import db_session
+from mtip.dashboard.market import pair_detail, token_detail
 from mtip.db.models.chains import Chain
 from mtip.db.models.market import LiquidityPool, Token, TokenLaunch, TokenPerformance, TradingPair
 from mtip.db.models.wallets import Wallet
@@ -104,6 +105,14 @@ async def list_tokens(
     }
 
 
+@router.get("/tokens/{address}")
+async def get_token(address: str, session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    payload = await token_detail(session, address)
+    if payload is None:
+        raise HTTPException(status_code=404, detail="token not found")
+    return payload
+
+
 @router.get("/pairs")
 async def list_pairs(
     session: AsyncSession = Depends(db_session),
@@ -142,6 +151,16 @@ async def list_pairs(
         "count": len(pairs),
         "empty_reason": None if pairs else "No trading pairs have been ingested yet.",
     }
+
+
+@router.get("/pairs/{pair_address}")
+async def get_pair(
+    pair_address: str, session: AsyncSession = Depends(db_session)
+) -> dict[str, Any]:
+    payload = await pair_detail(session, pair_address)
+    if payload is None:
+        raise HTTPException(status_code=404, detail="pair not found")
+    return payload
 
 
 @router.get("/pools")

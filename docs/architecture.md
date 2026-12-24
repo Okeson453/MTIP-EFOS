@@ -1,8 +1,8 @@
-# MTIP architecture — Phase 12
+# MTIP architecture — Phase 13
 
 ## Purpose
 
-Phase 12 adds the Alerts, Audit & Logging Layer on top of Phase 2 ingestion, Phase 3 MCIE, Phase 4 HTIS, Phase 5 WIE, Phase 6 MSE, Phase 7 MAE, Phase 8 RME, Phase 9 HRE, Phase 10 MLE, and Phase 11 TAE. Empty, `unavailable`, `unverified`, `incomplete`, `blocked`, `not_ready`, `degraded_no_xai_key`, `fallback_suspended`, or `unconfigured` fields mean the source did not return a verified value. Missing prices, fills, security checks, opportunity scores, strategy performance, agent decisions, exposure, PnL, signatures, historical candles, backtest results, paper fills, shadow PnL, quotes, on-chain receipts, and Telegram delivery receipts are never fabricated.
+Phase 13 completes dashboard integration on top of Phase 2 ingestion, Phase 3 MCIE, Phase 4 HTIS, Phase 5 WIE, Phase 6 MSE, Phase 7 MAE, Phase 8 RME, Phase 9 HRE, Phase 10 MLE, Phase 11 TAE, and Phase 12 AAL. Empty, `unavailable`, `unverified`, `incomplete`, `blocked`, `not_ready`, `degraded_no_xai_key`, `fallback_suspended`, or `unconfigured` fields mean the source did not return a verified value. Missing prices, fills, security checks, opportunity scores, strategy performance, agent decisions, exposure, PnL, signatures, historical candles, backtest results, paper fills, shadow PnL, quotes, on-chain receipts, and Telegram delivery receipts are never fabricated.
 
 ## Runtime topology
 
@@ -53,7 +53,7 @@ Every message is an `EventEnvelope`. HRE publishes `hre.replay.completed`, `hre.
 
 ## Frontend
 
-Overview, MCIE sections, HTIS sections, Wallet Intelligence, Wallet Relationship Graph, Live Token Scanner, Strategy Management, Autonomous Trading, Open Positions, Trade History, Portfolio Management, Performance Analytics, Agent Monitoring, Risk Management, Historical Backtesting, Paper Trading, Alerts Center, Audit Logs, and System Health read live APIs. Backtest launches, execution requests, alert acknowledgement, and audit reads require authentication. Placeholder exposure, PnL, signatures, simulated profit, paper fills, and Telegram receipts are never shown as live results.
+All 21 specified terminal sections, plus Performance Analytics and System Health, read live APIs. The shell streams `/api/v1/dashboard/ws` for market activity, agent status, alerts, and health. Token, pair, and wallet drill-downs open ingested detail pages. System Configuration shows live mode, risk, screening, and masked integrations. Backtest launches, execution requests, alert acknowledgement, screening updates, and audit reads require authentication. Placeholder exposure, PnL, signatures, simulated profit, paper fills, and Telegram receipts are never shown as live results.
 
 ## Execution gates
 
@@ -67,6 +67,10 @@ TAE computes portfolio value, capital, PnL windows, win rate, profit factor, dra
 
 AAL evaluates persisted MCIE, MAE, RME, MLE, signer, and heartbeat state into deduplicated alerts. Dashboard and WebSocket surfaces stream live status. Telegram sends only when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are present, and a sent receipt requires a provider message id. Daily performance and weekly strategy reports reuse TAE books. Audit reads stay RBAC-protected, and `verify_chain` walks the SHA-256 hash chain.
 
-## Phase 13 readiness
+## Dashboard integration
 
-Phase 13 should complete dashboard integration. AAL continues to refuse fabricated alerts, receipts, and PnL.
+`/api/v1/dashboard/status` aggregates live market, agent, score, portfolio, alert, and health state without inventing missing values. `/api/v1/chains/analytics` reports per-chain ingested counts and fail-closed volume. `/api/v1/system/config` returns live operational settings with secrets masked.
+
+## Phase 14 readiness
+
+Phase 14 should run end-to-end testing and paper-trading validation. Dashboard surfaces continue to refuse fabricated prices, rankings, PASS verdicts, fills, and PnL.

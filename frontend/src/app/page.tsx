@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { EmptyState } from "@/components/EmptyState";
 import { RiskControls } from "@/components/RiskControls";
 import { StatusPill } from "@/components/StatusPill";
@@ -10,6 +11,7 @@ import {
   fetchMseStatus,
   fetchReady,
   fetchAalStatus,
+  fetchDashboardStatus,
   fetchHreStatus,
   fetchMleStatus,
   fetchRmeStatus,
@@ -17,6 +19,7 @@ import {
   fetchSystemStatus,
   fetchTaeStatus,
   fetchWieStatus,
+  formatDashboardMetric,
   formatTaeMetric,
   formatUsd,
   tokenLabel,
@@ -41,9 +44,10 @@ export default async function OverviewPage() {
   let mle: Awaited<ReturnType<typeof fetchMleStatus>> | null = null;
   let tae: Awaited<ReturnType<typeof fetchTaeStatus>> | null = null;
   let aal: Awaited<ReturnType<typeof fetchAalStatus>> | null = null;
+  let dashboard: Awaited<ReturnType<typeof fetchDashboardStatus>> | null = null;
 
   try {
-    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae, rme, hre, mle, tae, aal] =
+    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae, rme, hre, mle, tae, aal, dashboard] =
       await Promise.all([
         fetchSystemStatus(),
         fetchReady(),
@@ -60,6 +64,7 @@ export default async function OverviewPage() {
         fetchMleStatus(),
         fetchTaeStatus(),
         fetchAalStatus(),
+        fetchDashboardStatus(),
       ]);
   } catch (error) {
     statusError = error instanceof Error ? error.message : "Unable to reach the API";
@@ -85,6 +90,36 @@ export default async function OverviewPage() {
       ) : (
         <>
           <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <Link href="/scanner" className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Live market activity</p>
+              <p className="mt-2 text-lg">{dashboard?.market.reliable ? "reliable" : "unreliable"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                tokens {dashboard?.market.tokens ?? "—"} · pairs {dashboard?.market.pairs ?? "—"} ·
+                launches {dashboard?.market.launches ?? "—"}
+              </p>
+            </Link>
+            <Link href="/strategies" className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Token scores</p>
+              <p className="mt-2 text-lg">{dashboard?.scores.opportunity_scored ?? "—"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                blocked {dashboard?.scores.opportunity_blocked ?? "—"} · regime{" "}
+                {dashboard?.scores.regime ?? "unknown"}
+              </p>
+            </Link>
+            <Link href="/traders" className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Wallet scores</p>
+              <p className="mt-2 text-lg">{dashboard?.scores.profitable_realized_wallets ?? "—"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                realized profitable wallets · tracked {dashboard?.scores.wallets ?? "—"}
+              </p>
+            </Link>
+            <Link href="/portfolio" className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Live portfolio PnL</p>
+              <p className="mt-2 text-lg">{formatDashboardMetric(dashboard?.portfolio.live_pnl)}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                live positions {dashboard?.portfolio.live_positions ?? 0} · paper labelled separately
+              </p>
+            </Link>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">
               <p className="font-mono text-xs text-terminal-muted">Trading mode</p>
               <p className="mt-2 text-lg">{rme?.mode ?? system?.trading_mode}</p>
@@ -259,7 +294,9 @@ export default async function OverviewPage() {
                   {scanner.tokens.slice(0, 12).map((token) => (
                     <tr key={token.id} className="border-t border-terminal-line">
                       <td className="px-4 py-2">
-                        {tokenLabel(token.symbol, token.name, token.address)}
+                        <Link href={`/tokens/${token.address}`} className="text-terminal-accent">
+                          {tokenLabel(token.symbol, token.name, token.address)}
+                        </Link>
                       </td>
                       <td className="font-mono">{formatUsd(token.volume_60m_usd)}</td>
                       <td className="font-mono">{formatUsd(token.liquidity_usd)}</td>

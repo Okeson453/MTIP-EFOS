@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     access_token_ttl_seconds: int = 3600
     bootstrap_owner_email: str = "owner@localhost"
     bootstrap_owner_password: SecretStr = SecretStr("dev-only-owner-password")
-    api_rate_limit_per_minute: int = 120
+    api_rate_limit_per_minute: int = 600
 
     trading_mode: Literal["paper", "live", "emergency_suspension"] = "paper"
     live_trading_enabled: bool = False

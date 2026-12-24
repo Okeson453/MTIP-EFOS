@@ -162,6 +162,20 @@ async function getJson<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+async function getJsonOrNull<T>(path: string): Promise<T | null> {
+  const response = await fetch(`${apiBase()}${path}`, {
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`${path} failed with ${response.status}`);
+  }
+  return (await response.json()) as T;
+}
+
 export async function fetchHealth(): Promise<HealthResponse> {
   return getJson<HealthResponse>("/health");
 }
@@ -187,8 +201,291 @@ export async function fetchAuditEvents(): Promise<{ events: AuditEventRow[] }> {
   return getJson<{ events: AuditEventRow[] }>("/api/v1/audit/events");
 }
 
-export async function fetchPublicConfig(): Promise<Record<string, unknown>> {
-  return getJson<Record<string, unknown>>("/api/v1/system/config");
+export type PublicConfig = {
+  phase: number;
+  trading_mode: string;
+  env_trading_mode: string;
+  live_trading_enabled: boolean;
+  live_activated_at: string | null;
+  emergency_policy: string;
+  risk: Record<string, string | number | null>;
+  screening: Record<string, string | boolean>;
+  grok: {
+    configured: boolean;
+    status: string;
+    classifier_model: string;
+    reasoning_model: string;
+    api_key: null;
+  };
+  signer_enabled: boolean;
+  paper_capital_usd: string | null;
+  paper_capital_state: string;
+  telegram: {
+    configured: boolean;
+    status: string;
+    bot_token: null;
+    chat_id: null;
+  };
+  integrations: Record<
+    string,
+    {
+      configured: boolean;
+      status: string;
+      secret_present?: boolean;
+      value: null;
+      ready?: boolean;
+      heartbeat_ok?: boolean;
+      keys_exposed?: boolean;
+    }
+  >;
+  secrets_masked: boolean;
+  note: string;
+};
+
+export type DashboardMetric = {
+  value: string | null;
+  available: boolean;
+  state: string;
+};
+
+export type DashboardStatus = {
+  phase: number;
+  trading_mode: string;
+  market: {
+    reliable: boolean;
+    new_trades_eligible: boolean;
+    heartbeat_ok: boolean;
+    tokens: number;
+    pairs: number;
+    launches: number;
+    feeds: Record<string, string>;
+    reasons: string[];
+  };
+  agents: {
+    runtime_status: string;
+    heartbeat_ok: boolean;
+    grok_configured: boolean;
+    decisions: number;
+    proposals: number;
+  };
+  scores: {
+    opportunity_scored: number;
+    opportunity_blocked: number;
+    regime: string;
+    profitable_realized_wallets: number;
+    wallets: number;
+  };
+  portfolio: {
+    live_value: DashboardMetric;
+    live_pnl: DashboardMetric;
+    paper_value: DashboardMetric;
+    live_positions: number;
+    paper_positions: number;
+    live_orders: number;
+    live_label: string;
+    paper_label: string;
+  };
+  alerts: {
+    open: number;
+    critical: number;
+    unacknowledged: number;
+  };
+  health: {
+    status: string;
+    stale_workers: string[];
+    portfolio_unmanaged_risk: boolean;
+  };
+  note: string;
+};
+
+export type ChainAnalyticsRow = {
+  id: string;
+  slug: string;
+  name: string;
+  family: string;
+  native_symbol: string;
+  is_enabled: boolean;
+  is_production_priority: boolean;
+  adapter_status: string;
+  latest_ref: string | null;
+  checked_at: string | null;
+  token_count: number;
+  pair_count: number;
+  pool_count: number;
+  launch_count: number;
+  priced_token_count: number;
+  volume_60m_usd: string | null;
+  volume_state: string;
+  liquidity_usd: string | null;
+  liquidity_state: string;
+  execution_supported: boolean;
+  quote_ready: boolean;
+  rpc_ok: boolean;
+  execution_reason: string | null;
+  checkpoint_cursor: string | null;
+  checkpoint_heartbeat_at: string | null;
+};
+
+export type TokenDetail = {
+  id: string;
+  chain: string;
+  address: string;
+  symbol: string | null;
+  name: string | null;
+  decimals: number | null;
+  mint_authority_revoked: boolean | null;
+  freeze_authority_revoked: boolean | null;
+  price_usd: string | null;
+  liquidity_usd: string | null;
+  volume_60m_usd: string | null;
+  market_cap_usd: string | null;
+  price_state: string;
+  verdict: string;
+  security: {
+    verdict: string;
+    risk_classification: string;
+    assessed_at: string;
+    holder_distribution: Record<string, unknown>;
+    security_assessment: {
+      checks?: Record<string, { status?: string; passed?: boolean | null; reason?: string | null }>;
+    };
+    screening: { verdict?: string; reasons?: string[]; unverified?: string[]; failed?: string[] };
+    discovery: { narratives?: string[]; migration?: { status?: string } };
+    opportunity_score: string | null;
+    opportunity_status: string | null;
+  } | null;
+  launch: {
+    launchpad: string;
+    deployer: string | null;
+    launched_at: string | null;
+    bundled_launch: boolean | null;
+  } | null;
+  pairs: {
+    id: string;
+    pair_address: string;
+    venue: string;
+    base_address: string;
+    quote_address: string;
+    base_symbol: string | null;
+    quote_symbol: string | null;
+  }[];
+  note: string;
+};
+
+export type PairDetail = {
+  id: string;
+  chain: string;
+  pair_address: string;
+  venue: string;
+  first_seen_at: string | null;
+  base: {
+    address: string;
+    symbol: string | null;
+    name: string | null;
+    price_usd: string | null;
+    liquidity_usd: string | null;
+    volume_60m_usd: string | null;
+    verdict: string;
+  };
+  quote: {
+    address: string;
+    symbol: string | null;
+    name: string | null;
+  };
+  pool: {
+    pool_address: string;
+    dex: string;
+    lp_locked: boolean | null;
+    lp_burned: boolean | null;
+  } | null;
+  note: string;
+};
+
+export type WalletProfile = HtisWallet;
+
+export type WieWalletDetail = {
+  address: string;
+  chain: string;
+  label: string | null;
+  classifications: string[];
+  reputation_score: string | null;
+  clusters: {
+    id: string;
+    name: string;
+    cluster_type: string;
+    confidence: string;
+    membership_confidence: string;
+  }[];
+  token_links: {
+    mint: string;
+    symbol: string | null;
+    role: string;
+    strength: string;
+  }[];
+};
+
+export async function fetchPublicConfig(): Promise<PublicConfig> {
+  return getJson<PublicConfig>("/api/v1/system/config");
+}
+
+export async function fetchDashboardStatus(): Promise<DashboardStatus> {
+  return getJson<DashboardStatus>("/api/v1/dashboard/status");
+}
+
+export async function fetchChainAnalytics(): Promise<{
+  chains: ChainAnalyticsRow[];
+  adapters_up: number;
+  production_priority: string;
+  note: string;
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/chains/analytics");
+}
+
+export async function fetchTokenDetail(address: string): Promise<TokenDetail | null> {
+  return getJsonOrNull<TokenDetail>(`/api/v1/tokens/${encodeURIComponent(address)}`);
+}
+
+export async function fetchPairDetail(address: string): Promise<PairDetail | null> {
+  return getJsonOrNull<PairDetail>(`/api/v1/pairs/${encodeURIComponent(address)}`);
+}
+
+export async function fetchHtisWallet(address: string): Promise<WalletProfile | null> {
+  return getJsonOrNull<WalletProfile>(`/api/v1/htis/wallets/${encodeURIComponent(address)}`);
+}
+
+export async function fetchWieWallet(address: string): Promise<WieWalletDetail | null> {
+  return getJsonOrNull<WieWalletDetail>(`/api/v1/wie/wallets/${encodeURIComponent(address)}`);
+}
+
+export async function fetchMcieSecurityMint(mint: string): Promise<McieReport | null> {
+  return getJsonOrNull<McieReport>(`/api/v1/mcie/security/${encodeURIComponent(mint)}`);
+}
+
+export function alertSectionHref(category: string): string {
+  if (category === "security") {
+    return "/security";
+  }
+  if (category === "trading") {
+    return "/trading";
+  }
+  if (category === "agent") {
+    return "/agents";
+  }
+  if (category === "risk") {
+    return "/risk";
+  }
+  if (category === "transaction") {
+    return "/history";
+  }
+  return "/monitoring";
+}
+
+export function formatDashboardMetric(metric: DashboardMetric | null | undefined): string {
+  if (!metric || !metric.available || metric.value === null) {
+    return metric?.state || "unavailable";
+  }
+  return metric.value;
 }
 
 export type MleStatus = {

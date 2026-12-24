@@ -46,6 +46,11 @@ test("scanner and launches stay wired to live ingestion copy", () => {
   assert.match(navSource, /Adapter health appears after the ingestion worker/);
 });
 
+test("phase 13 sections stay wired to live aggregation copy", () => {
+  assert.match(navSource, /ingested token\/pair\/launch counts/);
+  assert.match(navSource, /Secrets stay masked/);
+});
+
 test("HTIS sections refuse fabricated wallet performance", () => {
   assert.match(navSource, /Unrealized gains and incomplete history never qualify a wallet/);
   assert.match(navSource, /Unrealized gains are excluded/);

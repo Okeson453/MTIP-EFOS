@@ -2,7 +2,18 @@
 
 Institutional-grade, multi-chain cryptocurrency intelligence and autonomous trading platform.
 
-This repository currently contains **Phase 12: AAL alerts, audit, and monitoring**. Later phases complete dashboard integration and live deployment. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, exposure, PnL, signed transactions, historical prices, backtest results, paper fills, shadow PnL, on-chain fills, or Telegram delivery receipts.
+This repository currently contains **Phase 13: Complete dashboard integration**. Later phases cover end-to-end testing and live deployment. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, exposure, PnL, signed transactions, historical prices, backtest results, paper fills, shadow PnL, on-chain fills, or Telegram delivery receipts.
+
+## What Phase 13 delivers
+
+- All 21 specified terminal sections, plus Performance Analytics and System Health, read live APIs
+- Dashboard aggregation and a terminal-shell WebSocket for market activity, agent status, alerts, and health
+- Multi-chain analytics with ingested token, pair, launch, volume, and liquidity counts
+- Token, pair, and wallet drill-downs from scanner, launches, rankings, and alerts
+- System Configuration with live operational mode, screening thresholds, and masked integration status
+- Fail-closed empty, unconfigured, unavailable, and unverified states across the terminal
+
+Missing prices, scores, rankings, PASS verdicts, fills, and PnL stay unavailable. Live, paper, shadow, simulated, and preview states stay labelled.
 
 ## What Phase 12 delivers
 
@@ -50,14 +61,14 @@ Paper, simulated, and blocked attempts are labeled and never shown as live on-ch
 
 Simulated, paper, and shadow figures are labeled explicitly and are never presented as actual realized live profit. Missing historical coverage is reported; synthetic candles are never shown as real market data.
 
-Phase 1–11 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, multi-chain adapters, MCIE fail-closed screening, HTIS reconstruction, WIE graphs, MSE strategies, MAE orchestration, RME risk controls, isolated signing, MLE execution, TAE analytics, and the trading terminal.
+Phase 1–12 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, multi-chain adapters, MCIE fail-closed screening, HTIS reconstruction, WIE graphs, MSE strategies, MAE orchestration, RME risk controls, isolated signing, MLE execution, TAE analytics, AAL alerts, and the trading terminal.
 
 ## Repository layout
 
 ```
 backend/                 FastAPI service, ingestion/MCIE/HTIS/WIE/MSE/MAE/RME/HRE/MLE/TAE/AAL/signer workers, Alembic migrations, tests
 frontend/                Next.js App Router trading terminal
-docs/architecture.md     System layout, env vars, Phase 12 readiness
+docs/architecture.md     System layout, env vars, Phase 13 readiness
 docs/specs/              Master build prompt and Grok integration spec
 docker-compose.yml       Local infrastructure and services
 .env.example             Validated environment template
@@ -98,6 +109,8 @@ Services:
 | HRE        | `/api/v1/hre/status`         |
 | MLE        | `/api/v1/mle/status`         |
 | TAE        | `/api/v1/tae/status`         |
+| AAL        | `/api/v1/aal/status`         |
+| Dashboard  | `/api/v1/dashboard/status`   |
 
 The backend container applies Alembic migrations on startup. The ingestion worker writes live provider data. The MCIE worker assesses ingested Solana tokens. The HTIS worker reconstructs wallets. The WIE worker builds clusters and relationship graphs from stored chain evidence. The MSE worker scores strategies. The MAE worker runs the six-agent handoff. The RME worker enforces deterministic risk checks. The HRE worker replays persisted history, runs paper trading, and updates the shadow portfolio. The TAE worker rolls up fail-closed analytics from persisted ledgers. The signer worker holds keys only when configured and never broadcasts mainnet transactions in this phase.
 
@@ -123,6 +136,7 @@ python -m mtip.workers.rme
 python -m mtip.workers.hre
 python -m mtip.workers.mle
 python -m mtip.workers.tae
+python -m mtip.workers.aal
 python -m mtip.workers.signer
 ```
 
@@ -178,9 +192,9 @@ docker compose config
 
 Integration tests expect TimescaleDB, Redis, and Redpanda on localhost. Live provider tests run only when `MTIP_LIVE_PROVIDER_TESTS=1`.
 
-## Phase 12 readiness
+## Phase 13 readiness
 
-Phase 12 implements alerts, audit verification, scheduled reports, and monitoring. Telegram stays unconfigured until bot credentials are set. Daily and weekly reports reuse fail-closed TAE books and never fabricate PnL. Phase 13 should complete dashboard integration.
+Phase 13 completes dashboard integration. Every terminal section reads live backend data. Secrets stay masked. Phase 14 should run end-to-end testing and paper-trading validation.
 
 ## Specifications
 

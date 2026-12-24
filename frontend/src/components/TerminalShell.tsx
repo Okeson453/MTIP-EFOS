@@ -2,16 +2,23 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AlertBadge } from "@/components/AlertBadge";
+import { LiveStatusBar } from "@/components/LiveStatusBar";
+import type { DashboardStatus } from "@/lib/api";
 import { NAV_SECTIONS } from "@/lib/nav";
 
 type Props = {
   children: React.ReactNode;
   healthLabel: string;
   alertCount?: number;
+  dashboard?: DashboardStatus | null;
 };
 
-export function TerminalShell({ children, healthLabel, alertCount = 0 }: Props) {
+export function TerminalShell({
+  children,
+  healthLabel,
+  alertCount = 0,
+  dashboard = null,
+}: Props) {
   const pathname = usePathname();
 
   return (
@@ -48,15 +55,15 @@ export function TerminalShell({ children, healthLabel, alertCount = 0 }: Props) 
         <header className="flex items-center justify-between border-b border-terminal-line px-4 py-3 md:px-6">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.24em] text-terminal-muted">
-              Phase 12 · AAL alerts, audit, and monitoring
+              Phase 13 · Complete dashboard integration
             </p>
             <p className="text-sm text-terminal-text">Institutional trading terminal</p>
           </div>
           <div className="text-right">
             <p className="font-mono text-xs text-terminal-muted">{healthLabel}</p>
-            <AlertBadge initial={alertCount} />
           </div>
         </header>
+        <LiveStatusBar initial={dashboard} initialAlerts={alertCount} />
         <div className="border-b border-terminal-line px-4 py-2 md:hidden">
           <label className="sr-only" htmlFor="mobile-nav">
             Navigate
@@ -64,7 +71,7 @@ export function TerminalShell({ children, healthLabel, alertCount = 0 }: Props) 
           <select
             id="mobile-nav"
             className="w-full rounded border border-terminal-line bg-terminal-panel px-3 py-2 text-sm"
-            value={pathname}
+            value={NAV_SECTIONS.some((section) => section.href === pathname) ? pathname : "/"}
             onChange={(event) => {
               window.location.href = event.target.value;
             }}
