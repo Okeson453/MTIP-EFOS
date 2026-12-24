@@ -48,3 +48,8 @@ test("HTIS sections refuse fabricated wallet performance", () => {
   assert.match(navSource, /Unrealized gains never qualify a wallet/);
   assert.match(navSource, /Unrealized gains are excluded/);
 });
+
+test("WIE graph refuses fabricated relationships", () => {
+  assert.match(navSource, /observed chain evidence/);
+  assert.match(navSource, /verified, probable, and weak confidence filters/);
+});

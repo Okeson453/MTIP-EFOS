@@ -25,6 +25,12 @@ def test_envelope_topic_uses_prefix_and_family() -> None:
         payload={"status": "ok"},
     )
     assert envelope.topic("mtip") == "mtip.system"
+    wie = EventEnvelope(
+        event_type="wie.cluster.detected",
+        idempotency_key="idem-wie-1",
+        producer="wie",
+    )
+    assert wie.topic("mtip") == "mtip.wie"
     dumped = envelope.model_dump(mode="json")
     restored = EventEnvelope.model_validate(dumped)
     assert restored.idempotency_key == envelope.idempotency_key

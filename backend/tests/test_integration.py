@@ -111,7 +111,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 4
+            assert body["phase"] == 5
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -150,6 +150,17 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             assert rankings.status_code == 200
             smart = await client.get("/api/v1/htis/smart-money")
             assert smart.status_code == 200
+            wie = await client.get("/api/v1/wie/status")
+            assert wie.status_code == 200
+            assert wie.json()["phase"] == 5
+            assert wie.json()["identity_attribution"] is False
+            graph = await client.get("/api/v1/wie/graph?min_strength=verified")
+            assert graph.status_code == 200
+            assert "nodes" in graph.json()
+            assert "edges" in graph.json()
+            clusters = await client.get("/api/v1/wie/clusters")
+            assert clusters.status_code == 200
+            assert "clusters" in clusters.json()
             denied_wallet = await client.post(
                 "/api/v1/htis/wallets",
                 json={"address": "11111111111111111111111111111111"},

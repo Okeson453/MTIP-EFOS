@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from mtip import __version__
 from mtip.api.middleware import CorrelationIdMiddleware, MetricsMiddleware, RateLimitMiddleware
-from mtip.api.routes import auth, chains, health, htis, ingestion, ledger, market, mcie, system
+from mtip.api.routes import auth, chains, health, htis, ingestion, ledger, market, mcie, system, wie
 from mtip.cache.redis import close_redis, init_redis
 from mtip.config import get_settings
 from mtip.db.bootstrap import bootstrap_identity
@@ -50,7 +50,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="MTIP API",
         version=__version__,
-        description="Meme Trader Intelligence Platform — Phase 4 HTIS API",
+        description="Meme Trader Intelligence Platform — Phase 5 WIE API",
         lifespan=lifespan,
     )
     app.add_middleware(
@@ -72,6 +72,7 @@ def create_app() -> FastAPI:
     app.include_router(market.router)
     app.include_router(mcie.router)
     app.include_router(htis.router)
+    app.include_router(wie.router)
     app.include_router(auth.router)
     return app
 

@@ -51,6 +51,9 @@ class Wallet(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     data_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     classifications: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    reputation_score: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
+    reputation: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    fingerprint: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
 
 
 class WalletCluster(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -69,6 +72,8 @@ class WalletCluster(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     cluster_type: Mapped[str] = mapped_column(String(64), nullable=False)
     confidence: Mapped[str] = mapped_column(String(16), nullable=False)
     method: Mapped[str] = mapped_column(String(64), nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    member_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class WalletClusterMember(Base):
@@ -85,6 +90,7 @@ class WalletClusterMember(Base):
         primary_key=True,
     )
     membership_confidence: Mapped[str] = mapped_column(String(16), nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
 
 
 class WalletRelationship(UUIDPrimaryKeyMixin, TimestampMixin, Base):

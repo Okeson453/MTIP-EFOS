@@ -1,8 +1,8 @@
-# MTIP architecture — Phase 4
+# MTIP architecture — Phase 5
 
 ## Purpose
 
-Phase 4 adds the Human Trader Intelligence System on top of Phase 2 ingestion and Phase 3 MCIE. HTIS discovers and reconstructs public wallets, computes lot-accurate realized performance, and classifies traders from observed history. Empty, `unavailable`, `unverified`, `incomplete`, or `unknown` fields mean the source did not return a verified value. Missing history is never fabricated.
+Phase 5 adds the Wallet Intelligence Engine on top of Phase 2 ingestion, Phase 3 MCIE, and Phase 4 HTIS. WIE clusters wallets and records relationship graphs from stored on-chain transactions, holder snapshots, launches, and reconstructed HTIS records. Empty, `unavailable`, `unverified`, `incomplete`, or `unknown` fields mean the source did not return a verified value. Missing hops, edges, and identities are never fabricated.
 
 ## Runtime topology
 
@@ -22,13 +22,13 @@ Phase 4 adds the Human Trader Intelligence System on top of Phase 2 ingestion an
            │Postgres  │ │       │ │  Kafka   │
            └──────────┘ └───▲───┘ └────▲─────┘
                             │          │
-     ┌──────────────────────┼──────────┼──────────────────┐
-     │ Ingestion worker     │ MCIE     │ HTIS worker      │
-     │ adapters / ledger    │ screen   │ reconstruct      │
-     └──────────────────────┴──────────┴──────────────────┘
+     ┌──────────────────────┼──────────┼──────────────────────────┐
+     │ Ingestion worker     │ MCIE     │ HTIS worker │ WIE worker │
+     │ adapters / ledger    │ screen   │ reconstruct │ cluster    │
+     └──────────────────────┴──────────┴─────────────┴────────────┘
 ```
 
-Docker Compose starts TimescaleDB, Redis, Redpanda, the API, the ingestion worker, the MCIE worker, the HTIS worker, and the terminal.
+Docker Compose starts TimescaleDB, Redis, Redpanda, the API, the ingestion worker, the MCIE worker, the HTIS worker, the WIE worker, and the terminal.
 
 ## Backend layout
 
@@ -43,63 +43,52 @@ Docker Compose starts TimescaleDB, Redis, Redpanda, the API, the ingestion worke
 | `ingestion/` | Persistence, idempotent event publication, one-cycle pipeline |
 | `mcie/` | Discovery rules, on-chain inspection, fail-closed screening, persistence |
 | `htis/` | Wallet onboarding, FIFO reconstruction, metrics, classification, persistence |
-| `workers/` | Ingestion, MCIE, and HTIS processes with heartbeat and graceful shutdown |
+| `wie/` | Transfer parsing, funding provenance, clustering, reputation, fingerprints |
+| `workers/` | Ingestion, MCIE, HTIS, and WIE processes with heartbeat and graceful shutdown |
 | `db/` | Async SQLAlchemy models, sessions, seeds, bootstrap |
 | `cache/` | Redis client and idempotency keys |
 | `events/` | Envelope contract, retry/backoff, Kafka bus, DLQ |
 | `security/` | Argon2 passwords, JWT, RBAC, audit hash chain, signer isolation |
 | `integrations/grok/` | Official xAI client boundary; unused until Phase 7 |
 
-## HTIS reconstruction
+## WIE graph construction
 
-The HTIS worker:
+The WIE worker:
 
-- discovers wallets from launch deployers, non-infrastructure holders, and the existing ledger
-- accepts manual registration, bulk import, monitoring, watchlists, and tags through authenticated APIs
-- walks `getSignaturesForAddress` toward a 90-day cutoff, bounded by public RPC page and transaction caps
-- fetches versioned Solana transactions and records confirmed and failed signatures on the canonical ledger
-- reconstructs FIFO lots from observed token and quote deltas
-- prices fills only from `token_performance` at or before the trade time; current marks may use a live Jupiter or latest stored price
-- records current token and native balances when RPC returns them
-- writes `wallet_performance` windows for 30d, 90d, and lifetime
-- classifies wallets into the 11 HTIS categories
+- reads recent canonical ledger transactions and skips truncated or unparsed payloads
+- extracts parsed system and token transfers plus token-owner balance deltas
+- records verified `funded_by` and `interacted` edges only from confirmed parsed transfers
+- walks complete multi-hop funding paths up to three hops as probable provenance
+- marks shared direct funders, timed early-buyer cohorts, and repeated co-trading as probable
+- marks a single co-trade, temporal proximity, or untimed shared holders as weak
+- detects developer-to-early-buyer links, coordinated trading, and repeated launch participation
+- clusters probable-or-stronger edges with deterministic connected components
+- scores reputation and fingerprints from HTIS realized metrics and observed activity
 
-Failed transactions increment the failure count and do not open lots. A sell that exceeds reconstructed inventory is an inventory gap, not an invented buy. If the signature walk or transaction fetch is truncated, `data_complete` stays false.
+Failed transactions do not create edges. Infrastructure programs are excluded from wallet clustering. Unrealized-only HTIS profit never raises reputation. Every stored edge and cluster sets `identity_attribution` to false.
 
-## Profitability and classification
+## Confidence tiers
 
-Realized PnL uses priced closed lots minus observed fees when those fees can be valued. Unrealized PnL is stored separately. `profitable` requires priced closed trades and realized PnL greater than zero. `includes_unrealized_only` blocks every profitable label.
+- **verified**: confirmed parsed transfer or instruction between the two wallets
+- **probable**: complete multi-hop funding path, shared direct funder, timed early-buyer cohort, repeated co-trading, or repeated launch participation
+- **weak**: a single co-trade, temporal proximity without repetition, or shared holder membership without timing
 
-Classifications:
-
-- smart money
-- consistently profitable traders
-- early buyers
-- momentum traders
-- swing traders
-- high-frequency traders
-- insider-associated wallets
-- snipers
-- market makers
-- suspected coordinated wallets
-- high-risk traders
-
-Smart-money and consistently-profitable labels require realized profit. Rankings sort by reconstructed realized PnL and exclude unrealized-only rows.
+The terminal graph can filter to verified only, probable-and-stronger, or all tiers. Nodes and edges are rendered only from persisted WIE records.
 
 ## Database
 
 PostgreSQL 16 with TimescaleDB stores the canonical ledger and reference data.
 
-Section 5 entities remain unchanged. Phase 2 supporting tables: `ingestion_checkpoints`, `adapter_health_snapshots`. Phase 3 tables: `mcie_screening_config`, `token_intelligence_reports`, `discovery_signals`. Phase 4 extends `wallets` and `wallet_performance` and adds `wallet_watchlists`, `wallet_watchlist_members`, and `htis_reconstruction_jobs`.
+Section 5 entities remain unchanged. Phase 2 supporting tables: `ingestion_checkpoints`, `adapter_health_snapshots`. Phase 3 tables: `mcie_screening_config`, `token_intelligence_reports`, `discovery_signals`. Phase 4 extends `wallets` and `wallet_performance` and adds `wallet_watchlists`, `wallet_watchlist_members`, and `htis_reconstruction_jobs`. Phase 5 extends `wallets`, `wallet_clusters`, and `wallet_cluster_members` and adds `wallet_funding_paths` and `wallet_token_links`.
 
 ## Event contract
 
-Every message is an `EventEnvelope`. HTIS publishes `htis.discovery.wallet`, `htis.wallet.reconstructed`, and `htis.wallet.classified` to `mtip.htis`. Publication retries with exponential backoff and jitter. Exhausted failures go to `mtip.dlq`.
+Every message is an `EventEnvelope`. WIE publishes `wie.graph.updated`, `wie.cluster.detected`, and `wie.relationship.recorded` to `mtip.wie`. Publication retries with exponential backoff and jitter. Exhausted failures go to `mtip.dlq`.
 
 ## Frontend
 
-Overview, MCIE sections, Smart-Money Tracker, Wallet Intelligence, and Trader Rankings read live APIs. Missing performance fields render as `unavailable`. Incomplete reconstructions stay labeled incomplete.
+Overview, MCIE sections, HTIS sections, Wallet Intelligence, and Wallet Relationship Graph read live APIs. The graph is interactive: operators can select nodes or edges and filter by confidence tier. Missing reputation stays `unscored`. Empty graphs stay empty.
 
-## Phase 5 readiness
+## Phase 6 readiness
 
-Phase 5 should build wallet clusters and relationship graphs from reconstructed HTIS wallets and live chain evidence. HTIS continues to refuse unrealized-only profitability.
+Phase 6 should build the Market & Strategy Engine on reconstructed HTIS wallets and WIE relationship evidence. WIE continues to refuse identity attribution without reliable public evidence.

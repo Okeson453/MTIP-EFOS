@@ -118,6 +118,11 @@ def _wallet_payload(
         "classifications": wallet.classifications or [],
         "classification": wallet.classification,
         "performance": _perf_payload(performance),
+        "reputation_score": str(wallet.reputation_score)
+        if wallet.reputation_score is not None
+        else None,
+        "fingerprint": wallet.fingerprint or {},
+        "identity_attribution": False,
     }
 
 

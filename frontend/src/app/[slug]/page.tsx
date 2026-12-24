@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { EmptyState } from "@/components/EmptyState";
+import { RelationshipGraph } from "@/components/RelationshipGraph";
 import {
   fetchAdapterHealth,
   fetchAgentStatus,
@@ -17,6 +18,8 @@ import {
   fetchPortfolio,
   fetchPublicConfig,
   fetchScreening,
+  fetchWieClusters,
+  fetchWieGraph,
   formatUsd,
   shortAddress,
   tokenLabel,
@@ -74,6 +77,7 @@ function WalletTable({ wallets, showRank = false }: { wallets: HtisWallet[]; sho
             <th>Win rate</th>
             <th>Trades</th>
             <th>Classifications</th>
+            <th>Reputation</th>
             <th>Profitable</th>
           </tr>
         </thead>
@@ -99,6 +103,7 @@ function WalletTable({ wallets, showRank = false }: { wallets: HtisWallet[]; sho
                 <td className="wrap font-mono text-xs">
                   {(wallet.classifications || []).join(", ") || "—"}
                 </td>
+                <td className="font-mono">{wallet.reputation_score ?? "unscored"}</td>
                 <td>{profitable}</td>
               </tr>
             );
@@ -302,11 +307,59 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "wallets") {
-      const data = await fetchHtisWallets();
+      const [data, clusters] = await Promise.all([fetchHtisWallets(), fetchWieClusters()]);
       if (data.wallets.length === 0) {
         return <EmptyState title="Wallet Intelligence" detail={data.empty_reason || emptyReason} />;
       }
-      return <WalletTable wallets={data.wallets} />;
+      return (
+        <div className="space-y-4">
+          <WalletTable wallets={data.wallets} />
+          {clusters.clusters.length === 0 ? (
+            <EmptyState
+              title="Wallet clusters"
+              detail={clusters.empty_reason || "No wallet clusters have been persisted yet."}
+            />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Cluster</th>
+                    <th>Type</th>
+                    <th>Confidence</th>
+                    <th>Members</th>
+                    <th>Fingerprint / method</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {clusters.clusters.map((cluster) => (
+                    <tr key={cluster.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2 font-mono text-xs">{cluster.name}</td>
+                      <td>{cluster.cluster_type}</td>
+                      <td>{cluster.confidence}</td>
+                      <td className="font-mono">{cluster.member_count}</td>
+                      <td className="text-terminal-muted">{cluster.method}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (slug === "graph") {
+      const [graph, clusters] = await Promise.all([fetchWieGraph("weak"), fetchWieClusters("weak")]);
+      if (graph.edges.length === 0 && clusters.clusters.length === 0) {
+        return (
+          <EmptyState
+            title="Wallet Relationship Graph"
+            detail={graph.empty_reason || emptyReason}
+          />
+        );
+      }
+      return <RelationshipGraph initialGraph={graph} clusters={clusters.clusters} />;
     }
 
     if (slug === "traders") {

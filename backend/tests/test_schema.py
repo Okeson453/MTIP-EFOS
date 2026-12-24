@@ -34,3 +34,5 @@ def test_solana_is_seeded_as_production_priority() -> None:
     assert "wallet_watchlists" in Base.metadata.tables
     assert "wallet_watchlist_members" in Base.metadata.tables
     assert "htis_reconstruction_jobs" in Base.metadata.tables
+    assert "wallet_funding_paths" in Base.metadata.tables
+    assert "wallet_token_links" in Base.metadata.tables

@@ -36,7 +36,7 @@ SUBSYSTEMS: tuple[Subsystem, ...] = (
         "WIE",
         "Wallet Intelligence Engine",
         5,
-        "pending",
+        "active",
         "Wallet clustering, relationship graphs, and behavioral fingerprints.",
     ),
     Subsystem(

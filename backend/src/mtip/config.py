@@ -92,6 +92,12 @@ class Settings(BaseSettings):
     htis_signature_page_size: int = 50
     htis_reassess_seconds: int = 1800
     htis_heartbeat_ttl_seconds: int = 180
+    wie_enabled: bool = True
+    wie_interval_seconds: int = 75
+    wie_tx_limit: int = 250
+    wie_launch_limit: int = 400
+    wie_holder_limit: int = 2000
+    wie_heartbeat_ttl_seconds: int = 180
 
     xai_api_key: SecretStr | None = None
     xai_base_url: str = "https://api.x.ai/v1"

@@ -339,8 +339,84 @@ export type HtisWallet = {
   classifications: string[];
   classification: string | null;
   performance: HtisPerformance | null;
+  reputation_score?: string | null;
+  fingerprint?: Record<string, unknown>;
+  identity_attribution?: boolean;
   rank?: number;
 };
+
+export type WieStatus = {
+  phase: number;
+  heartbeat_ok: boolean;
+  clusters: number;
+  relationships: number;
+  funding_paths: number;
+  token_links: number;
+  scored_wallets: number;
+  strengths: Record<string, number>;
+  identity_attribution: boolean;
+};
+
+export type WieNode = {
+  id: string;
+  chain: string;
+  address: string;
+  label: string | null;
+  classifications: string[];
+  reputation_score: string | null;
+  reputation: Record<string, unknown>;
+  fingerprint: Record<string, unknown>;
+};
+
+export type WieEdge = {
+  id: string;
+  source: string;
+  target: string;
+  relationship_type: string;
+  strength: string;
+  evidence: Record<string, unknown>;
+  identity_attribution: boolean;
+};
+
+export type WieGraph = {
+  nodes: WieNode[];
+  edges: WieEdge[];
+  count: number;
+  matched?: number;
+  truncated?: boolean;
+  min_strength: string;
+  identity_attribution: boolean;
+  empty_reason: string | null;
+};
+
+export type WieCluster = {
+  id: string;
+  chain: string;
+  name: string;
+  cluster_type: string;
+  confidence: string;
+  method: string;
+  member_count: number;
+  evidence: Record<string, unknown>;
+  members: { address: string; membership_confidence: string }[];
+};
+
+export async function fetchWieStatus(): Promise<WieStatus> {
+  return getJson<WieStatus>("/api/v1/wie/status");
+}
+
+export async function fetchWieGraph(minStrength = "weak"): Promise<WieGraph> {
+  return getJson<WieGraph>(
+    `/api/v1/wie/graph?min_strength=${encodeURIComponent(minStrength)}&limit=180`,
+  );
+}
+
+export async function fetchWieClusters(minStrength = "weak"): Promise<{
+  clusters: WieCluster[];
+  empty_reason: string | null;
+}> {
+  return getJson(`/api/v1/wie/clusters?min_strength=${encodeURIComponent(minStrength)}`);
+}
 
 export async function fetchHtisStatus(): Promise<{
   phase: number;

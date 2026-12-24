@@ -16,7 +16,7 @@ from mtip.core.subsystems import AGENT_HANDOFF, SUBSYSTEMS
 from mtip.db.models.chains import Chain
 from mtip.db.models.market import Token, TokenLaunch, TradingPair
 from mtip.db.models.trading import Order, Position
-from mtip.db.models.wallets import TokenHolder, Wallet
+from mtip.db.models.wallets import TokenHolder, Wallet, WalletCluster, WalletRelationship
 
 router = APIRouter(prefix="/api/v1/system", tags=["system"])
 
@@ -33,13 +33,15 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
     token_count = await session.scalar(select(func.count()).select_from(Token))
     pair_count = await session.scalar(select(func.count()).select_from(TradingPair))
     launch_count = await session.scalar(select(func.count()).select_from(TokenLaunch))
+    cluster_count = await session.scalar(select(func.count()).select_from(WalletCluster))
+    relationship_count = await session.scalar(select(func.count()).select_from(WalletRelationship))
     return {
         "service": settings.app_name,
         "version": __version__,
         "environment": settings.environment,
         "trading_mode": settings.trading_mode,
         "live_trading_enabled": settings.live_trading_enabled,
-        "phase": 4,
+        "phase": 5,
         "checks": checks,
         "counts": {
             "chains": int(chain_count or 0),
@@ -50,14 +52,17 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
             "tokens": int(token_count or 0),
             "pairs": int(pair_count or 0),
             "launches": int(launch_count or 0),
+            "wallet_clusters": int(cluster_count or 0),
+            "wallet_relationships": int(relationship_count or 0),
         },
         "agent_handoff": list(AGENT_HANDOFF),
         "notes": [
-            "Phase 4 reconstructs wallet history with FIFO lots and fee-aware realized PnL.",
+            "Phase 5 clusters wallets and records verified, probable, and weak relationships.",
             "Unverified security properties are never treated as safe.",
             "A wallet is never classified as profitable from unrealized gains alone.",
             "Incomplete history is marked incomplete. Missing fills and prices are never invented.",
-            "Grok agents are not invoked in Phase 4.",
+            "Wallet graph edges never claim real-world identity without reliable public evidence.",
+            "Grok agents are not invoked in Phase 5.",
             "If market-data integrity fails, new trade eligibility is blocked.",
         ],
     }

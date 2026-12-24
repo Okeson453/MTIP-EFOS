@@ -2,28 +2,30 @@
 
 Institutional-grade, multi-chain cryptocurrency intelligence and autonomous trading platform.
 
-This repository currently contains **Phase 4: HTIS trader intelligence and historical wallet reconstruction**. Later phases add wallet relationship graphs, six-agent orchestration, risk, execution, and live trading. The platform never fabricates market data, wallet performance, agent outputs, security verdicts, or PnL.
+This repository currently contains **Phase 5: WIE wallet clustering and relationship graphs**. Later phases add strategy research, six-agent orchestration, risk, execution, and live trading. The platform never fabricates market data, wallet performance, graph edges, agent outputs, security verdicts, or PnL.
 
-## What Phase 4 delivers
+## What Phase 5 delivers
 
-- Automatic wallet discovery from ingested launches, holders, and ledger wallets, plus manual registration, bulk import, monitoring, watchlists, and tagging
-- Historical reconstruction of up to 90 days of public Solana activity where provider data permits
-- FIFO / lot-accurate entry and exit accounting with fees, failed transactions, inventory gaps, and incomplete-history flags
-- Deterministic performance metrics: win rate, average and median ROI, realized PnL, profit factor, drawdown, Sharpe/Sortino, hold duration, early-entry accuracy, exit efficiency, and consistency
-- Classification into all 11 HTIS categories. A wallet is never marked profitable from unrealized gains alone
-- Persistence in PostgreSQL/TimescaleDB and typed HTIS events on Redpanda
-- Terminal sections for Smart-Money Tracker, Wallet Intelligence, and Trader Rankings wired to live HTIS APIs
+- Deterministic wallet clustering and connected-component detection over ingested transactions and HTIS wallet records
+- Common funding-source detection, including direct and multi-hop SOL, native, and stablecoin provenance
+- Shared transaction-pattern and temporal co-execution analysis
+- Wallet interaction graphs and wallet-to-token relationship mapping
+- Developer-to-insider, early-buyer, coordinated-trading, and repeated-launch relationship detection
+- Wallet reputation scoring and behavioral fingerprints from observed history
+- Every cluster and edge stores verified, probable, or weak confidence plus supporting evidence
+- Persistence in PostgreSQL/TimescaleDB and typed WIE events on Redpanda
+- Terminal sections for Wallet Relationship Graph and Wallet Intelligence wired to live WIE APIs
 
-Missing signatures, prices, or inventory stay `unavailable` or `incomplete`. The reconstructor never invents fills or historical marks.
+Truncated transaction payloads stay unused. Missing hops, holders, or identities are never invented. Graph correlation is never treated as real-world identity attribution.
 
-Phase 1–3 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, multi-chain adapters, MCIE fail-closed screening, and the 21-section terminal.
+Phase 1–4 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Redpanda, RBAC, audit trail, multi-chain adapters, MCIE fail-closed screening, HTIS reconstruction, and the 21-section terminal.
 
 ## Repository layout
 
 ```
-backend/                 FastAPI service, ingestion/MCIE/HTIS workers, Alembic migrations, tests
+backend/                 FastAPI service, ingestion/MCIE/HTIS/WIE workers, Alembic migrations, tests
 frontend/                Next.js App Router trading terminal
-docs/architecture.md     System layout, env vars, Phase 5 readiness
+docs/architecture.md     System layout, env vars, Phase 6 readiness
 docs/specs/              Master build prompt and Grok integration spec
 docker-compose.yml       Local infrastructure and services
 .env.example             Validated environment template
@@ -57,8 +59,9 @@ Services:
 | Ingestion  | `/api/v1/ingestion/status`   |
 | MCIE       | `/api/v1/mcie/status`        |
 | HTIS       | `/api/v1/htis/status`        |
+| WIE        | `/api/v1/wie/status`         |
 
-The backend container applies Alembic migrations on startup. The ingestion worker writes live provider data. The MCIE worker assesses ingested Solana tokens. The HTIS worker reconstructs discovered and registered wallets from public chain history.
+The backend container applies Alembic migrations on startup. The ingestion worker writes live provider data. The MCIE worker assesses ingested Solana tokens. The HTIS worker reconstructs wallets. The WIE worker builds clusters and relationship graphs from stored chain evidence.
 
 ### Backend without Docker (API only)
 
@@ -75,6 +78,7 @@ uvicorn mtip.main:app --reload --port 8000
 python -m mtip.workers.ingestion
 python -m mtip.workers.mcie
 python -m mtip.workers.htis
+python -m mtip.workers.wie
 ```
 
 ### Frontend without Docker
@@ -94,11 +98,12 @@ See `.env.example`. Required groups:
 - Public RPC and market-provider URLs (defaults work without keys)
 - MCIE screening defaults and worker interval
 - HTIS reconstruction bounds: history days, signature pages, and per-cycle wallet/transaction caps
+- WIE cycle bounds: transaction, launch, and holder limits
 - Optional paid keys: Helius, QuickNode, Triton, Birdeye, Bitquery, GoldRush, Toncenter, TronGrid, RugCheck, GoPlus, Solscan, Bubblemaps
 - Risk defaults
 - Optional `MTIP_XAI_API_KEY` (unused until Phase 7)
 
-Public Solana RPC rate limits mean a reconstruction cycle fetches a bounded signature and transaction window. If the 90-day walk cannot finish, the wallet is stored as incomplete. Optional Helius, QuickNode, or Triton endpoints increase historical coverage when configured.
+Public Solana RPC rate limits mean ingestion and HTIS store a bounded window of full transaction payloads. WIE ignores truncated payloads rather than inferring missing transfers. Optional Helius, QuickNode, or Triton endpoints increase historical coverage when configured.
 
 Never put private keys or seed phrases in environment files consumed by the API or agents. Signing stays in the isolated signer process introduced in Phase 8.
 
@@ -110,7 +115,7 @@ alembic upgrade head
 alembic downgrade -1
 ```
 
-Revision `0004_phase4_htis` extends `wallets` and `wallet_performance` and adds `wallet_watchlists`, `wallet_watchlist_members`, and `htis_reconstruction_jobs`.
+Revision `0005_phase5_wie` extends `wallets`, `wallet_clusters`, and `wallet_cluster_members` and adds `wallet_funding_paths` and `wallet_token_links`.
 
 ## Verification
 
@@ -125,9 +130,9 @@ docker compose config
 
 Integration tests expect TimescaleDB, Redis, and Redpanda on localhost. Live provider tests run only when `MTIP_LIVE_PROVIDER_TESTS=1`.
 
-## Phase 5 readiness
+## Phase 6 readiness
 
-Phase 5 implements WIE wallet clustering and relationship graphs from reconstructed HTIS wallets and live chain evidence. Relationship strength stays verified, probable, or weak. HTIS continues to refuse unrealized-only profitability.
+Phase 6 implements the Market & Strategy Engine. WIE continues to distinguish verified, probable, and weak relationships and never claims real-world identity from graph correlation alone.
 
 ## Specifications
 

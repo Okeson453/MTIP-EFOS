@@ -31,6 +31,7 @@ from mtip.db.models.wallets import (
     WalletPerformance,
     WalletRelationship,
 )
+from mtip.db.models.wie import WalletFundingPath, WalletTokenLink
 
 __all__ = [
     "AdapterHealthSnapshot",
@@ -80,4 +81,6 @@ __all__ = [
     "TokenIntelligenceReport",
     "WalletWatchlist",
     "WalletWatchlistMember",
+    "WalletFundingPath",
+    "WalletTokenLink",
 ]

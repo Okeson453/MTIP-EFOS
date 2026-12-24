@@ -52,8 +52,8 @@ export const NAV_SECTIONS: NavSection[] = [
     href: "/wallets",
     id: "wallets",
     label: "Wallet Intelligence",
-    phase: 4,
-    summary: "Wallet onboarding, classification, and historical performance.",
+    phase: 5,
+    summary: "Wallet onboarding, classification, historical performance, clusters, and reputation.",
     emptyReason: "No reconstructed wallet profiles yet. Incomplete history stays marked incomplete.",
   },
   {
@@ -61,8 +61,8 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "graph",
     label: "Wallet Relationship Graph",
     phase: 5,
-    summary: "Verified, probable, and weak wallet relationships.",
-    emptyReason: "Relationship graphs are built in Phase 5 from real chain data.",
+    summary: "Interactive wallet graph with verified, probable, and weak confidence filters.",
+    emptyReason: "No wallet relationships have been persisted from observed chain evidence yet.",
   },
   {
     href: "/traders",
@@ -86,7 +86,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Autonomous Trading",
     phase: 7,
     summary: "Operational mode, agent handoff, and execution status.",
-    emptyReason: "Autonomous agents are not started in Phase 4.",
+    emptyReason: "Autonomous agents are not started in Phase 5.",
   },
   {
     href: "/positions",
