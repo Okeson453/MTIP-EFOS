@@ -91,6 +91,17 @@ services:
       MTIP_LIVE_TRADING_ENABLED: ${MTIP_LIVE_TRADING_ENABLED:-false}
       MTIP_SIGNER_ENABLED: ${MTIP_SIGNER_ENABLED:-false}
       MTIP_XAI_API_KEY: ${MTIP_XAI_API_KEY:-}
+      MTIP_SOLANA_RPC_URLS: ${MTIP_SOLANA_RPC_URLS:-https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com}
+      MTIP_SOLANA_WS_URL: ${MTIP_SOLANA_WS_URL:-wss://api.mainnet-beta.solana.com}
+      MTIP_HELIUS_API_KEY: ${MTIP_HELIUS_API_KEY:-}
+      MTIP_QUICKNODE_SOLANA_URL: ${MTIP_QUICKNODE_SOLANA_URL:-}
+      MTIP_TRITON_SOLANA_URL: ${MTIP_TRITON_SOLANA_URL:-}
+      MTIP_BIRDEYE_API_KEY: ${MTIP_BIRDEYE_API_KEY:-}
+      MTIP_BITQUERY_API_KEY: ${MTIP_BITQUERY_API_KEY:-}
+      MTIP_GOLDRUSH_API_KEY: ${MTIP_GOLDRUSH_API_KEY:-}
+      MTIP_TON_API_KEY: ${MTIP_TON_API_KEY:-}
+      MTIP_TRON_API_KEY: ${MTIP_TRON_API_KEY:-}
+      MTIP_INGESTION_ENABLED: ${MTIP_INGESTION_ENABLED:-true}
     ports:
       - "8000:8000"
     healthcheck:
@@ -99,6 +110,53 @@ services:
       timeout: 5s
       retries: 8
       start_period: 40s
+    networks:
+      - mtip
+
+  ingestion:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    entrypoint: ["python", "-m", "mtip.workers.ingestion"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-development}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-ingestion
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_SOLANA_RPC_URLS: ${MTIP_SOLANA_RPC_URLS:-https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com}
+      MTIP_SOLANA_WS_URL: ${MTIP_SOLANA_WS_URL:-wss://api.mainnet-beta.solana.com}
+      MTIP_HELIUS_API_KEY: ${MTIP_HELIUS_API_KEY:-}
+      MTIP_QUICKNODE_SOLANA_URL: ${MTIP_QUICKNODE_SOLANA_URL:-}
+      MTIP_TRITON_SOLANA_URL: ${MTIP_TRITON_SOLANA_URL:-}
+      MTIP_BIRDEYE_API_KEY: ${MTIP_BIRDEYE_API_KEY:-}
+      MTIP_INGESTION_ENABLED: ${MTIP_INGESTION_ENABLED:-true}
+      MTIP_INGESTION_INTERVAL_SECONDS: ${MTIP_INGESTION_INTERVAL_SECONDS:-30}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-ingestion.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
     networks:
       - mtip
 

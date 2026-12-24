@@ -1,1 +1,5 @@
-"""EVM adapter package. Implementations land in Phase 2."""
+"""EVM adapter package."""
+
+from mtip.chains.evm.adapter import EvmAdapter
+
+__all__ = ["EvmAdapter"]

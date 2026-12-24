@@ -9,6 +9,16 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_OPTIONAL_SECRET_FIELDS = (
+    "xai_api_key",
+    "helius_api_key",
+    "birdeye_api_key",
+    "bitquery_api_key",
+    "goldrush_api_key",
+    "ton_api_key",
+    "tron_api_key",
+)
+
 
 class Settings(BaseSettings):
     """Validated runtime settings loaded from the environment."""
@@ -75,6 +85,74 @@ class Settings(BaseSettings):
     signer_enabled: bool = False
     signer_socket_path: str = "/run/mtip/signer.sock"
 
+    # --- Phase 2 public RPC defaults (comma-separated failover lists) ---
+    solana_rpc_urls: str = "https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com"
+    solana_ws_url: str = "wss://api.mainnet-beta.solana.com"
+    ethereum_rpc_urls: str = "https://ethereum-rpc.publicnode.com"
+    bnb_rpc_urls: str = "https://bsc-rpc.publicnode.com"
+    base_rpc_urls: str = "https://base-rpc.publicnode.com"
+    arbitrum_rpc_urls: str = "https://arbitrum-one-rpc.publicnode.com"
+    polygon_rpc_urls: str = "https://polygon-bor-rpc.publicnode.com"
+    avalanche_rpc_urls: str = "https://avalanche-c-chain-rpc.publicnode.com"
+    optimism_rpc_urls: str = "https://optimism-rpc.publicnode.com"
+    sui_graphql_url: str = "https://graphql.mainnet.sui.io/graphql"
+    aptos_rpc_url: str = "https://fullnode.mainnet.aptoslabs.com/v1"
+    ton_rpc_url: str = "https://toncenter.com/api/v2"
+    tron_rpc_url: str = "https://api.trongrid.io"
+
+    # Optional paid / keyed endpoints. Empty means public providers only.
+    helius_api_key: SecretStr | None = None
+    helius_rpc_url: str | None = None
+    quicknode_solana_url: str | None = None
+    triton_solana_url: str | None = None
+    quicknode_ethereum_url: str | None = None
+    birdeye_api_key: SecretStr | None = None
+    bitquery_api_key: SecretStr | None = None
+    goldrush_api_key: SecretStr | None = None
+    ton_api_key: SecretStr | None = None
+    tron_api_key: SecretStr | None = None
+
+    dexscreener_base_url: str = "https://api.dexscreener.com"
+    jupiter_base_url: str = "https://lite-api.jup.ag"
+    pumpfun_base_url: str = "https://frontend-api-v3.pump.fun"
+    raydium_base_url: str = "https://api-v3.raydium.io"
+    raydium_launch_base_url: str = "https://launch-mint-v1.raydium.io"
+    orca_base_url: str = "https://api.orca.so"
+    meteora_base_url: str = "https://dlmm.datapi.meteora.ag"
+
+    provider_timeout_seconds: float = 20.0
+    provider_max_retries: int = 3
+    provider_retry_base_ms: int = 250
+    provider_cache_ttl_seconds: int = 15
+    circuit_failure_threshold: int = 5
+    circuit_reset_seconds: int = 30
+    ingestion_enabled: bool = True
+    ingestion_interval_seconds: int = 30
+    ingestion_heartbeat_ttl_seconds: int = 90
+    ingestion_tx_limit: int = 4
+    ingestion_wallet_limit: int = 3
+    live_provider_tests: bool = False
+
+    @field_validator(*_OPTIONAL_SECRET_FIELDS, mode="before")
+    @classmethod
+    def empty_secret_to_none(cls, value: object) -> object:
+        if value is None or value == "":
+            return None
+        return value
+
+    @field_validator(
+        "helius_rpc_url",
+        "quicknode_solana_url",
+        "triton_solana_url",
+        "quicknode_ethereum_url",
+        mode="before",
+    )
+    @classmethod
+    def empty_url_to_none(cls, value: object) -> object:
+        if value is None or value == "":
+            return None
+        return value
+
     @field_validator("log_level")
     @classmethod
     def normalize_log_level(cls, value: str) -> str:
@@ -128,6 +206,50 @@ class Settings(BaseSettings):
     def grok_configured(self) -> bool:
         return bool(self.xai_api_key and self.xai_api_key.get_secret_value())
 
+    def split_urls(self, value: str) -> list[str]:
+        return [item.strip() for item in value.split(",") if item.strip()]
+
+    def solana_rpc_endpoints(self) -> list[str]:
+        urls: list[str] = []
+        if self.helius_rpc_url:
+            urls.append(self.helius_rpc_url)
+        elif self.helius_api_key and self.helius_api_key.get_secret_value():
+            key = self.helius_api_key.get_secret_value()
+            urls.append(f"https://mainnet.helius-rpc.com/?api-key={key}")
+        if self.quicknode_solana_url:
+            urls.append(self.quicknode_solana_url)
+        if self.triton_solana_url:
+            urls.append(self.triton_solana_url)
+        urls.extend(self.split_urls(self.solana_rpc_urls))
+        return _dedupe(urls)
+
+    def evm_rpc_endpoints(self, slug: str) -> list[str]:
+        mapping = {
+            "ethereum": self.ethereum_rpc_urls,
+            "bnb": self.bnb_rpc_urls,
+            "base": self.base_rpc_urls,
+            "arbitrum": self.arbitrum_rpc_urls,
+            "polygon": self.polygon_rpc_urls,
+            "avalanche": self.avalanche_rpc_urls,
+            "optimism": self.optimism_rpc_urls,
+        }
+        urls = self.split_urls(mapping[slug])
+        if slug == "ethereum" and self.quicknode_ethereum_url:
+            urls.insert(0, self.quicknode_ethereum_url)
+        return _dedupe(urls)
+
+    def keyed_providers(self) -> dict[str, bool]:
+        return {
+            "helius": bool(self.helius_api_key or self.helius_rpc_url),
+            "quicknode": bool(self.quicknode_solana_url or self.quicknode_ethereum_url),
+            "triton": bool(self.triton_solana_url),
+            "birdeye": bool(self.birdeye_api_key),
+            "bitquery": bool(self.bitquery_api_key),
+            "goldrush": bool(self.goldrush_api_key),
+            "toncenter": bool(self.ton_api_key),
+            "trongrid": bool(self.tron_api_key),
+        }
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
@@ -136,3 +258,13 @@ def get_settings() -> Settings:
 
 def reset_settings_cache() -> None:
     get_settings.cache_clear()
+
+
+def _dedupe(urls: list[str]) -> list[str]:
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for url in urls:
+        if url not in seen:
+            seen.add(url)
+            ordered.append(url)
+    return ordered

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mtip"
-version = "0.1.0"
+version = "0.2.0"
 description = "MTIP — Meme Trader Intelligence Platform backend"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -24,6 +24,7 @@ dependencies = [
   "PyJWT>=2.10.1",
   "argon2-cffi>=23.1.0",
   "orjson>=3.10.12",
+  "websockets>=14.1",
   "python-multipart>=0.0.20",
   "email-validator>=2.2.0",
   "cryptography>=44.0.0",
@@ -51,6 +52,7 @@ filterwarnings = [
 ]
 markers = [
   "integration: tests that require TimescaleDB, Redis, and Redpanda",
+  "live: tests that call real public provider endpoints",
 ]
 
 [tool.ruff]

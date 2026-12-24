@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mtip.api.deps import db_session
 from mtip.chains.registry import CHAIN_ADAPTER_FAMILIES
 from mtip.db.models.chains import Chain
+from mtip.db.models.ingestion import AdapterHealthSnapshot
 
 router = APIRouter(prefix="/api/v1/chains", tags=["chains"])
 
@@ -18,6 +19,9 @@ router = APIRouter(prefix="/api/v1/chains", tags=["chains"])
 @router.get("")
 async def list_chains(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
     rows = (await session.scalars(select(Chain).order_by(Chain.slug))).all()
+    snapshots = {
+        row.chain_slug: row for row in (await session.scalars(select(AdapterHealthSnapshot))).all()
+    }
     return {
         "chains": [
             {
@@ -32,7 +36,13 @@ async def list_chains(session: AsyncSession = Depends(db_session)) -> dict[str, 
                 "is_enabled": chain.is_enabled,
                 "is_production_priority": chain.is_production_priority,
                 "adapter_family": CHAIN_ADAPTER_FAMILIES.get(chain.slug),
-                "adapter_status": "interface_only",
+                "adapter_status": snapshots[chain.slug].status
+                if chain.slug in snapshots
+                else "pending",
+                "latest_ref": snapshots[chain.slug].latest_ref if chain.slug in snapshots else None,
+                "checked_at": snapshots[chain.slug].checked_at.isoformat()
+                if chain.slug in snapshots
+                else None,
             }
             for chain in rows
         ]

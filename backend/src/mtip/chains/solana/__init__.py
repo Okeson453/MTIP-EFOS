@@ -1,1 +1,5 @@
-"""Solana adapter package. RPC ingestion is implemented in Phase 2."""
+"""Solana adapter package."""
+
+from mtip.chains.solana.adapter import SolanaAdapter
+
+__all__ = ["SolanaAdapter"]

@@ -1,10 +1,10 @@
-"""Supported chain families and adapter placeholders for Phase 2."""
+"""Supported chain families and adapter registry."""
 
 from __future__ import annotations
 
 from mtip.chains.base import ChainFamily
 
-# Solana is the production priority. Other networks have adapter slots only.
+# Solana is the production priority. Every listed network has an independent adapter.
 CHAIN_ADAPTER_FAMILIES: dict[str, ChainFamily] = {
     "solana": ChainFamily.SOLANA,
     "ethereum": ChainFamily.EVM,

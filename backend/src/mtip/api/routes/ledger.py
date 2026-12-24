@@ -1,4 +1,4 @@
-"""Read-only ledger surfaces. Empty until later phases ingest real data."""
+"""Read-only ledger surfaces. Transaction rows appear after Phase 2 ingestion."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.api.deps import db_session
 from mtip.db.models.audit import AuditEvent, Notification
+from mtip.db.models.chains import Chain
 from mtip.db.models.trading import Order, Position
 from mtip.db.models.wallets import Transaction, Wallet
 
@@ -47,12 +48,38 @@ async def list_orders(session: AsyncSession = Depends(db_session)) -> dict[str, 
 
 
 @router.get("/transactions")
-async def list_transactions(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+async def list_transactions(
+    session: AsyncSession = Depends(db_session),
+    limit: int = 50,
+) -> dict[str, Any]:
+    limit = max(1, min(limit, 200))
     count = await session.scalar(select(func.count()).select_from(Transaction))
+    rows = (
+        await session.execute(
+            select(Transaction, Chain.slug)
+            .join(Chain, Chain.id == Transaction.chain_id)
+            .order_by(Transaction.block_time.desc())
+            .limit(limit)
+        )
+    ).all()
+    transactions = [
+        {
+            "id": str(tx.id),
+            "chain": slug,
+            "tx_hash": tx.tx_hash,
+            "block_number": tx.block_number,
+            "block_time": tx.block_time.isoformat(),
+            "status": tx.status,
+            "fee_native": str(tx.fee_native) if tx.fee_native is not None else None,
+        }
+        for tx, slug in rows
+    ]
     return {
-        "transactions": [],
+        "transactions": transactions,
         "count": int(count or 0),
-        "empty_reason": "Canonical ledger ingestion begins in Phase 2.",
+        "empty_reason": None
+        if transactions
+        else "No canonical transactions have been ingested yet.",
     }
 
 

@@ -31,3 +31,9 @@ class ChainAdapter(Protocol):
 
     async def get_token_metadata(self, address: str) -> dict[str, Any] | None:
         """Fetch token/mint metadata from chain state."""
+
+    async def get_native_balance(self, address: str) -> dict[str, Any] | None:
+        """Fetch the native-asset balance for an account."""
+
+    async def health(self) -> dict[str, Any]:
+        """Return a structured health snapshot for API and worker reporting."""

@@ -111,13 +111,26 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 1
+            assert body["phase"] == 2
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
             chains = await client.get("/api/v1/chains")
             assert chains.status_code == 200
             assert len(chains.json()["chains"]) == 12
+
+            ingestion = await client.get("/api/v1/ingestion/status")
+            assert ingestion.status_code == 200
+            assert "integrity" in ingestion.json()
+            assert ingestion.json()["integrity"]["new_trades_eligible"] in {True, False}
+
+            tokens = await client.get("/api/v1/tokens")
+            assert tokens.status_code == 200
+            assert "tokens" in tokens.json()
+
+            adapters = await client.get("/api/v1/adapters/health")
+            assert adapters.status_code == 200
+            assert len(adapters.json()["adapters"]) == 12
 
             portfolio = await client.get("/api/v1/portfolio")
             assert portfolio.status_code == 200

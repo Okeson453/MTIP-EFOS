@@ -50,7 +50,7 @@ def configure_logging(settings: Settings) -> None:
     root.addHandler(handler)
     root.setLevel(settings.log_level)
 
-    for noisy in ("uvicorn.access", "aiokafka", "asyncio"):
+    for noisy in ("uvicorn.access", "aiokafka", "asyncio", "httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 

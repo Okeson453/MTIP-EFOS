@@ -40,6 +40,75 @@ export type ChainRow = {
   is_enabled: boolean;
   is_production_priority: boolean;
   adapter_status: string;
+  latest_ref?: string | null;
+  checked_at?: string | null;
+};
+
+export type IntegrityStatus = {
+  market_data_reliable: boolean;
+  new_trades_eligible: boolean;
+  reasons: string[];
+  checked_at: string;
+  feeds: Record<string, string>;
+  heartbeat_ok?: boolean;
+};
+
+export type IngestionStatus = {
+  phase: number;
+  ingestion_enabled: boolean;
+  heartbeat_ok: boolean;
+  integrity: IntegrityStatus;
+  counts: Record<string, number>;
+  keyed_providers: Record<string, boolean>;
+};
+
+export type TokenRow = {
+  id: string;
+  chain: string;
+  address: string;
+  symbol: string | null;
+  name: string | null;
+  decimals: number | null;
+  mint_authority_revoked: boolean | null;
+  freeze_authority_revoked: boolean | null;
+  price_usd: string | null;
+  liquidity_usd: string | null;
+  volume_60m_usd: string | null;
+  performance_source: string | null;
+};
+
+export type PairRow = {
+  id: string;
+  chain: string;
+  pair_address: string;
+  venue: string;
+  base_symbol: string | null;
+  quote_symbol: string | null;
+  base_address: string;
+  quote_address: string;
+};
+
+export type LaunchRow = {
+  id: string;
+  chain: string;
+  launchpad: string;
+  token_address: string;
+  symbol: string | null;
+  name: string | null;
+  deployer: string | null;
+  launched_at: string | null;
+  mint_authority_revoked: boolean | null;
+  freeze_authority_revoked: boolean | null;
+};
+
+export type AdapterHealthRow = {
+  slug: string;
+  name: string;
+  family: string;
+  status: string;
+  latest_ref: string | null;
+  checked_at: string | null;
+  is_production_priority: boolean;
 };
 
 export type AuditEventRow = {
@@ -52,6 +121,21 @@ export type AuditEventRow = {
   event_hash: string;
   prev_hash: string;
 };
+
+export function formatUsd(value: string | null | undefined): string {
+  if (value === null || value === undefined || value === "") {
+    return "unavailable";
+  }
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return value;
+  }
+  return numeric.toLocaleString("en-US", { maximumFractionDigits: 8 });
+}
+
+export function tokenLabel(symbol: string | null, name: string | null, address: string): string {
+  return symbol || name || address.slice(0, 8);
+}
 
 function apiBase(): string {
   if (typeof window === "undefined") {
@@ -114,4 +198,48 @@ export async function fetchAgentStatus(): Promise<{
   empty_reason: string;
 }> {
   return getJson("/api/v1/agents/status");
+}
+
+export async function fetchIngestionStatus(): Promise<IngestionStatus> {
+  return getJson<IngestionStatus>("/api/v1/ingestion/status");
+}
+
+export async function fetchIntegrity(): Promise<IntegrityStatus> {
+  return getJson<IntegrityStatus>("/api/v1/integrity");
+}
+
+export async function fetchTokens(): Promise<{
+  tokens: TokenRow[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/tokens");
+}
+
+export async function fetchPairs(): Promise<{
+  pairs: PairRow[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/pairs");
+}
+
+export async function fetchLaunches(): Promise<{
+  launches: LaunchRow[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/launches");
+}
+
+export async function fetchAdapterHealth(): Promise<{ adapters: AdapterHealthRow[] }> {
+  return getJson("/api/v1/adapters/health");
+}
+
+export async function fetchCheckpoints(): Promise<{
+  checkpoints: {
+    worker_name: string;
+    chain_slug: string;
+    cursor: string;
+    heartbeat_at: string | null;
+  }[];
+}> {
+  return getJson("/api/v1/ingestion/checkpoints");
 }

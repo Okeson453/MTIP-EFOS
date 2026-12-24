@@ -14,6 +14,7 @@ from mtip.api.routes.health import _check_dependencies
 from mtip.config import get_settings
 from mtip.core.subsystems import AGENT_HANDOFF, SUBSYSTEMS
 from mtip.db.models.chains import Chain
+from mtip.db.models.market import Token, TokenLaunch, TradingPair
 from mtip.db.models.trading import Order, Position
 from mtip.db.models.wallets import TokenHolder, Wallet
 
@@ -29,13 +30,16 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
     holder_count = await session.scalar(select(func.count()).select_from(TokenHolder))
     position_count = await session.scalar(select(func.count()).select_from(Position))
     order_count = await session.scalar(select(func.count()).select_from(Order))
+    token_count = await session.scalar(select(func.count()).select_from(Token))
+    pair_count = await session.scalar(select(func.count()).select_from(TradingPair))
+    launch_count = await session.scalar(select(func.count()).select_from(TokenLaunch))
     return {
         "service": settings.app_name,
         "version": __version__,
         "environment": settings.environment,
         "trading_mode": settings.trading_mode,
         "live_trading_enabled": settings.live_trading_enabled,
-        "phase": 1,
+        "phase": 2,
         "checks": checks,
         "counts": {
             "chains": int(chain_count or 0),
@@ -43,12 +47,16 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
             "token_holders": int(holder_count or 0),
             "positions": int(position_count or 0),
             "orders": int(order_count or 0),
+            "tokens": int(token_count or 0),
+            "pairs": int(pair_count or 0),
+            "launches": int(launch_count or 0),
         },
         "agent_handoff": list(AGENT_HANDOFF),
         "notes": [
-            "Market data ingestion begins in Phase 2.",
+            "Phase 2 ingests live chain and market data from public providers.",
             "PnL is omitted until deterministic accounting is implemented.",
-            "Grok agents are not invoked in Phase 1.",
+            "Grok agents are not invoked in Phase 2.",
+            "If market-data integrity fails, new trade eligibility is blocked.",
         ],
     }
 

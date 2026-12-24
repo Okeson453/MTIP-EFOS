@@ -38,3 +38,8 @@ test("navigation source contains no fabricated market figures", () => {
   assert.doesNotMatch(navSource, /\$[0-9]/);
   assert.doesNotMatch(navSource, /PnL\s*[:=]\s*[0-9]/i);
 });
+
+test("scanner and launches stay wired to live ingestion copy", () => {
+  assert.match(navSource, /only live persisted records/);
+  assert.match(navSource, /Adapter health appears after the ingestion worker/);
+});

@@ -6,7 +6,10 @@ type Props = {
 export function StatusPill({ label, status }: Props) {
   const normalized = status.toLowerCase();
   const tone =
-    normalized === "up" || normalized === "ok" || normalized === "ready"
+    normalized === "up" ||
+    normalized === "ok" ||
+    normalized === "ready" ||
+    normalized === "reliable"
       ? "text-terminal-up border-terminal-up/40"
       : normalized === "not_configured" || normalized === "disabled" || normalized === "not_started"
         ? "text-terminal-muted border-terminal-line"

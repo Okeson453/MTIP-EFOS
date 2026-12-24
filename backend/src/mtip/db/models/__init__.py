@@ -5,6 +5,7 @@ from mtip.db.models.audit import AuditEvent, Notification
 from mtip.db.models.chains import Chain
 from mtip.db.models.identity import ApiKey, Role, User, UserRole
 from mtip.db.models.infra import OutboxEvent, ProcessedEvent, SigningKeyRef, TransactionLedgerKey
+from mtip.db.models.ingestion import AdapterHealthSnapshot, IngestionCheckpoint
 from mtip.db.models.market import LiquidityPool, Token, TokenLaunch, TokenPerformance, TradingPair
 from mtip.db.models.research import HistoricalBacktest, PaperTrade
 from mtip.db.models.risk import RiskAssessment, StopLossEvent, TrailingStopEvent
@@ -30,6 +31,7 @@ from mtip.db.models.wallets import (
 )
 
 __all__ = [
+    "AdapterHealthSnapshot",
     "AgentDecision",
     "AgentExecution",
     "ApiKey",
@@ -37,6 +39,7 @@ __all__ = [
     "Chain",
     "HistoricalBacktest",
     "HistoricalBalance",
+    "IngestionCheckpoint",
     "LiquidityPool",
     "Notification",
     "Order",

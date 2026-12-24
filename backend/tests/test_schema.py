@@ -26,3 +26,5 @@ def test_solana_is_seeded_as_production_priority() -> None:
     assert solana["is_production_priority"] is True
     assert solana["is_enabled"] is True
     assert len(CHAIN_SEEDS) == 12
+    assert "ingestion_checkpoints" in Base.metadata.tables
+    assert "adapter_health_snapshots" in Base.metadata.tables

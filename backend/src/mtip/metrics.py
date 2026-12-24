@@ -40,6 +40,29 @@ AUDIT_EVENTS = Counter(
     "Audit events recorded.",
     ["action"],
 )
+PROVIDER_REQUESTS = Counter(
+    "mtip_provider_requests_total",
+    "Outbound provider HTTP/RPC requests.",
+    ["provider", "outcome"],
+)
+PROVIDER_CIRCUIT = Gauge(
+    "mtip_provider_circuit_open",
+    "Circuit breaker state (1 = open).",
+    ["provider"],
+)
+INGESTION_RECORDS = Counter(
+    "mtip_ingestion_records_total",
+    "Records persisted by the ingestion worker.",
+    ["entity"],
+)
+MARKET_DATA_RELIABLE = Gauge(
+    "mtip_market_data_reliable",
+    "1 when market-data integrity checks pass.",
+)
+NEW_TRADES_ELIGIBLE = Gauge(
+    "mtip_new_trades_eligible",
+    "1 when new trades are allowed by the data-integrity gate.",
+)
 
 
 def metrics_payload() -> tuple[bytes, str]:

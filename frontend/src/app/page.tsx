@@ -1,6 +1,14 @@
 import { EmptyState } from "@/components/EmptyState";
 import { StatusPill } from "@/components/StatusPill";
-import { fetchReady, fetchSubsystems, fetchSystemStatus } from "@/lib/api";
+import {
+  fetchIngestionStatus,
+  fetchReady,
+  fetchSubsystems,
+  fetchSystemStatus,
+  fetchTokens,
+  formatUsd,
+  tokenLabel,
+} from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -9,12 +17,16 @@ export default async function OverviewPage() {
   let system: Awaited<ReturnType<typeof fetchSystemStatus>> | null = null;
   let ready: Awaited<ReturnType<typeof fetchReady>> | null = null;
   let subsystems: Awaited<ReturnType<typeof fetchSubsystems>> | null = null;
+  let ingestion: Awaited<ReturnType<typeof fetchIngestionStatus>> | null = null;
+  let tokens: Awaited<ReturnType<typeof fetchTokens>> | null = null;
 
   try {
-    [system, ready, subsystems] = await Promise.all([
+    [system, ready, subsystems, ingestion, tokens] = await Promise.all([
       fetchSystemStatus(),
       fetchReady(),
       fetchSubsystems(),
+      fetchIngestionStatus(),
+      fetchTokens(),
     ]);
   } catch (error) {
     statusError = error instanceof Error ? error.message : "Unable to reach the API";
@@ -26,8 +38,8 @@ export default async function OverviewPage() {
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-terminal-accent">01</p>
         <h2 className="mt-1 text-2xl font-semibold">Overview Dashboard</h2>
         <p className="mt-2 max-w-3xl text-sm text-terminal-muted">
-          Live backend health and Phase 1 infrastructure status. Market activity, wallet scores, and
-          PnL stay blank until later phases ingest and compute real data.
+          Live backend health, adapter integrity, and ingested market records. PnL stays blank until
+          deterministic accounting exists. Missing prices are shown as unavailable.
         </p>
       </div>
 
@@ -41,16 +53,20 @@ export default async function OverviewPage() {
               <p className="mt-2 text-lg">{system?.trading_mode}</p>
             </div>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">
-              <p className="font-mono text-xs text-terminal-muted">Live trading</p>
-              <p className="mt-2 text-lg">{system?.live_trading_enabled ? "enabled" : "disabled"}</p>
+              <p className="font-mono text-xs text-terminal-muted">Market data</p>
+              <p className="mt-2 text-lg">
+                {ingestion?.integrity.market_data_reliable ? "reliable" : "unreliable"}
+              </p>
             </div>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">
-              <p className="font-mono text-xs text-terminal-muted">Registered chains</p>
-              <p className="mt-2 text-lg">{system?.counts.chains ?? "—"}</p>
+              <p className="font-mono text-xs text-terminal-muted">New trades eligible</p>
+              <p className="mt-2 text-lg">
+                {ingestion?.integrity.new_trades_eligible ? "yes" : "blocked"}
+              </p>
             </div>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">
-              <p className="font-mono text-xs text-terminal-muted">Recorded positions</p>
-              <p className="mt-2 text-lg">{system?.counts.positions ?? "—"}</p>
+              <p className="font-mono text-xs text-terminal-muted">Ingested tokens</p>
+              <p className="mt-2 text-lg">{ingestion?.counts.tokens ?? system?.counts.tokens ?? "—"}</p>
             </div>
           </section>
 
@@ -62,7 +78,19 @@ export default async function OverviewPage() {
                     <StatusPill key={name} label={name} status={check.status} />
                   ))
                 : null}
+              {ingestion
+                ? Object.entries(ingestion.integrity.feeds).map(([name, status]) => (
+                    <StatusPill key={name} label={name} status={status} />
+                  ))
+                : null}
             </div>
+            {ingestion && ingestion.integrity.reasons.length > 0 ? (
+              <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-terminal-muted">
+                {ingestion.integrity.reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            ) : null}
           </section>
 
           <section className="rounded border border-terminal-line bg-terminal-panel p-4">
@@ -90,13 +118,45 @@ export default async function OverviewPage() {
               </table>
             </div>
           </section>
+
+          {tokens && tokens.tokens.length > 0 ? (
+            <section className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Token</th>
+                    <th>Chain</th>
+                    <th>Price USD</th>
+                    <th>Liquidity USD</th>
+                    <th>Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tokens.tokens.slice(0, 12).map((token) => (
+                    <tr key={token.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2">
+                        {tokenLabel(token.symbol, token.name, token.address)}
+                      </td>
+                      <td>{token.chain}</td>
+                      <td className="font-mono">{formatUsd(token.price_usd)}</td>
+                      <td className="font-mono">{formatUsd(token.liquidity_usd)}</td>
+                      <td className="text-terminal-muted">{token.performance_source ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          ) : (
+            <EmptyState
+              title="Market activity"
+              detail={
+                tokens?.empty_reason ||
+                "No live token records are available yet. The ingestion worker writes only real provider data."
+              }
+            />
+          )}
         </>
       )}
-
-      <EmptyState
-        title="Market activity"
-        detail="No live token, wallet, or PnL data is displayed. Phase 1 reports infrastructure status only."
-      />
     </div>
   );
 }

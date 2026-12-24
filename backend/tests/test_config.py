@@ -16,6 +16,10 @@ def test_default_settings_are_paper_mode() -> None:
     assert settings.live_trading_enabled is False
     assert settings.signer_enabled is False
     assert str(settings.max_position_pct) == "0.10"
+    assert "mainnet-beta.solana.com" in settings.solana_rpc_urls
+    assert settings.keyed_providers()["helius"] is False
+    endpoints = settings.solana_rpc_endpoints()
+    assert endpoints[0].startswith("https://")
 
 
 def test_rejects_non_async_database_url() -> None:
