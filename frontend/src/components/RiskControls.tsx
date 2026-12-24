@@ -10,11 +10,13 @@ export function RiskControls({ mode }: { mode: string }) {
   const [email, setEmail] = useState("owner@localhost");
   const [password, setPassword] = useState("");
   const [reason, setReason] = useState("owner operational control");
+  const [mfaCode, setMfaCode] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function authorizedPost(path: string) {
+  async function authorizedPost(path: string, extra: Record<string, string> = {}) {
     setLoading(true);
     setError(null);
     setMessage(null);
@@ -35,11 +37,20 @@ export function RiskControls({ mode }: { mode: string }) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token.access_token}`,
         },
-        body: JSON.stringify({ reason }),
+        body: JSON.stringify({ reason, mfa_code: mfaCode || undefined, ...extra }),
       });
-      const payload = (await response.json()) as { detail?: string; mode?: string };
+      const payload = (await response.json()) as {
+        detail?: string | { message?: string; blocked_reasons?: string[] };
+        mode?: string;
+      };
       if (!response.ok) {
-        throw new Error(payload.detail || `Request failed with ${response.status}`);
+        const detail =
+          typeof payload.detail === "string"
+            ? payload.detail
+            : payload.detail?.blocked_reasons?.join(", ") ||
+              payload.detail?.message ||
+              `Request failed with ${response.status}`;
+        throw new Error(detail);
       }
       setMessage(`Operational mode is now ${payload.mode ?? "updated"}.`);
     } catch (caught) {
@@ -58,9 +69,9 @@ export function RiskControls({ mode }: { mode: string }) {
     <section className="rounded border border-terminal-line bg-terminal-panel p-4">
       <h3 className="text-sm font-semibold">Operational mode controls</h3>
       <p className="mt-2 text-sm text-terminal-muted">
-        Paper trading is the default safe mode. Live mode stays blocked until the owner activates it
-        with RBAC, live-trading enablement, and a ready isolated signer. Emergency suspension halts
-        new entries immediately.
+        Paper trading is the default safe mode. Live mode stays blocked until the owner completes
+        the readiness gate, MFA, confirmation phrase, and wallet authorization. Emergency suspension
+        halts new entries immediately.
       </p>
       <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={onEmergency}>
         <label className="text-sm">
@@ -88,6 +99,23 @@ export function RiskControls({ mode }: { mode: string }) {
             onChange={(event) => setReason(event.target.value)}
           />
         </label>
+        <label className="text-sm">
+          MFA code
+          <input
+            className="mt-1 w-full rounded border border-terminal-line bg-terminal-bg px-3 py-2"
+            value={mfaCode}
+            onChange={(event) => setMfaCode(event.target.value)}
+          />
+        </label>
+        <label className="text-sm">
+          Live confirmation phrase
+          <input
+            className="mt-1 w-full rounded border border-terminal-line bg-terminal-bg px-3 py-2"
+            value={confirmation}
+            onChange={(event) => setConfirmation(event.target.value)}
+            placeholder="ACTIVATE LIVE TRADING"
+          />
+        </label>
         <div className="flex flex-wrap gap-2 md:col-span-2">
           <button
             className="rounded border border-terminal-line px-3 py-2 text-sm"
@@ -108,7 +136,9 @@ export function RiskControls({ mode }: { mode: string }) {
             className="rounded border border-terminal-line px-3 py-2 text-sm"
             type="button"
             disabled={loading}
-            onClick={() => authorizedPost("/api/v1/rme/mode/live")}
+            onClick={() =>
+              authorizedPost("/api/v1/deployment/activate-live", { confirmation })
+            }
           >
             Request live activation
           </button>

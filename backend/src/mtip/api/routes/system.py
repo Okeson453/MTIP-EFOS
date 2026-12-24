@@ -47,7 +47,7 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         "environment": settings.environment,
         "trading_mode": trading_mode,
         "live_trading_enabled": settings.live_trading_enabled,
-        "phase": 14,
+        "phase": 15,
         "checks": checks,
         "counts": {
             "chains": int(chain_count or 0),
@@ -63,6 +63,7 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         },
         "agent_handoff": list(AGENT_HANDOFF),
         "notes": [
+            "Phase 15 delivers live deployment controls while paper remains the safe default.",
             "Phase 14 validates the end-to-end pipeline and paper trading.",
             "Phase 13 completes dashboard integration across the institutional terminal.",
             "Phase 12 delivers alerts, tamper-evident audit verification, and monitoring.",
@@ -81,7 +82,8 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
             "Grok agents never receive private keys and never sign transactions.",
             "When Grok is unavailable, monitoring continues and new proposals stay suspended.",
             "If market-data integrity fails, new trade eligibility is blocked.",
-            "Live mode requires explicit owner activation, RBAC, and a ready isolated signer.",
+            "Live mode requires explicit owner activation, MFA, RBAC, and a ready isolated signer.",
+            "AI agents never receive private keys or unrestricted treasury withdrawals.",
             "Emergency suspension halts new entries and preserves the audit trail.",
         ],
     }

@@ -1,8 +1,8 @@
-# MTIP architecture — Phase 14
+# MTIP architecture — Phase 15
 
 ## Purpose
 
-Phase 14 validates the end-to-end pipeline and paper trading on top of Phase 2 ingestion, Phase 3 MCIE, Phase 4 HTIS, Phase 5 WIE, Phase 6 MSE, Phase 7 MAE, Phase 8 RME, Phase 9 HRE, Phase 10 MLE, Phase 11 TAE, Phase 12 AAL, and Phase 13 dashboard integration. Empty, `unavailable`, `unverified`, `incomplete`, `blocked`, `not_ready`, `degraded_no_xai_key`, `fallback_suspended`, or `unconfigured` fields mean the source did not return a verified value. Missing prices, fills, security checks, opportunity scores, strategy performance, agent decisions, exposure, PnL, signatures, historical candles, backtest results, paper fills, shadow PnL, quotes, on-chain receipts, and Telegram delivery receipts are never fabricated.
+Phase 15 delivers live autonomous trading deployment on top of Phase 2 ingestion, Phase 3 MCIE, Phase 4 HTIS, Phase 5 WIE, Phase 6 MSE, Phase 7 MAE, Phase 8 RME, Phase 9 HRE, Phase 10 MLE, Phase 11 TAE, Phase 12 AAL, Phase 13 dashboard integration, and Phase 14 paper-trading validation. Empty, `unavailable`, `unverified`, `incomplete`, `blocked`, `not_ready`, `degraded_no_xai_key`, `fallback_suspended`, or `unconfigured` fields mean the source did not return a verified value. Missing prices, fills, security checks, opportunity scores, strategy performance, agent decisions, exposure, PnL, signatures, historical candles, backtest results, paper fills, shadow PnL, quotes, on-chain receipts, and Telegram delivery receipts are never fabricated.
 
 ## Runtime topology
 
@@ -27,7 +27,7 @@ Phase 14 validates the end-to-end pipeline and paper trading on top of Phase 2 i
      └───────────┴──────┴─────┴─────┴─────┴─────┴─────┴────────────┴──────────────────┘
 ```
 
-Docker Compose starts TimescaleDB, Redis, Redpanda, the API, the ingestion worker, the MCIE worker, the HTIS worker, the WIE worker, the MSE worker, the MAE worker, the RME worker, the HRE worker, the MLE worker, the TAE worker, the AAL worker, the isolated signer, and the terminal.
+Docker Compose starts TimescaleDB, Redis, Redpanda, the API, the ingestion worker, the MCIE worker, the HTIS worker, the WIE worker, the MSE worker, the MAE worker, the RME worker, the HRE worker, the MLE worker, the TAE worker, the AAL worker, the deployment worker, the isolated signer, and the terminal.
 
 ## Historical replay and anti-bias
 
@@ -57,7 +57,7 @@ All 21 specified terminal sections, plus Performance Analytics and System Health
 
 ## Execution gates
 
-Default mode remains paper trading. Live broadcasting stays blocked unless the owner activates live mode, `MTIP_LIVE_TRADING_ENABLED` is true, and the isolated signer is ready. MLE never loads private keys. Emergency suspension blocks new broadcasts. Unsupported chains report readiness only.
+Default mode remains paper trading. Live broadcasting stays blocked unless the owner completes MFA, the readiness gate, `MTIP_LIVE_TRADING_ENABLED`, and a ready isolated signer. MLE never loads private keys. Agents cannot withdraw treasury funds. Emergency suspension blocks new broadcasts. Unsupported chains report readiness only.
 
 ## Trading analytics
 
@@ -75,6 +75,10 @@ AAL evaluates persisted MCIE, MAE, RME, MLE, signer, and heartbeat state into de
 
 `POST /api/v1/hre/paper/validation` runs an owner-authenticated Mode 1 validation against persisted observations. Fills use later prices, fees, slippage, and delay. Paper stop-loss and trailing-stop exits close or reduce paper positions only. The live order book, live positions, and live realized PnL stay untouched. Paper broadcast remains blocked.
 
-## Phase 14 readiness
+## Live deployment
 
-Phase 14 records end-to-end and paper-trading evidence in `docs/verification/phase-14-e2e-paper-validation-report.md`. Live autonomous deployment remains Phase 15.
+`GET /api/v1/deployment/readiness` reports signer, capital, RME, integrity, heartbeat, MFA, treasury, and chain checks. Live activation requires owner authentication, TOTP MFA, and the confirmation phrase `ACTIVATE LIVE TRADING`. Production topology lives in `docker-compose.prod.yml`.
+
+## Phase 15 readiness
+
+Phase 15 ships the live deployment layer at version `1.0.0`. Paper mode remains the safe default on fresh deployments. Live keys, fills, and PnL are never fabricated.

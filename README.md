@@ -2,7 +2,15 @@
 
 Institutional-grade, multi-chain cryptocurrency intelligence and autonomous trading platform.
 
-This repository currently contains **Phase 14: End-to-end testing and paper-trading validation**. Phase 15 covers live autonomous deployment. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, exposure, PnL, signed transactions, historical prices, backtest results, paper fills, shadow PnL, on-chain fills, or Telegram delivery receipts.
+This repository currently contains **Phase 15: Live autonomous trading deployment**. Paper mode remains the safe default. Live broadcast stays fail-closed until the owner completes MFA, wallet authorization, and the readiness gate. The platform never fabricates market data, wallet performance, graph edges, strategy results, agent outputs, security verdicts, exposure, PnL, signed transactions, historical prices, backtest results, paper fills, shadow PnL, on-chain fills, live keys, or Telegram delivery receipts.
+
+## What Phase 15 delivers
+
+- Explicit live-readiness gate and owner activation ceremony with MFA confirmation
+- TOTP MFA, encrypted credential vault, secrets rotation, withdrawal restrictions, and treasury separation
+- Production Compose, overnight reconciliation, DLQ inspection/replay, RPC failover status, and automatic resumption after restart
+- Terminal surfaces for live readiness, security hardening, treasury policy, and production deployment status
+- Platform version `1.0.0`. Fresh deployments stay in paper mode and never invent live keys or fills
 
 ## What Phase 14 delivers
 
@@ -76,10 +84,13 @@ Phase 1–12 foundations remain in place: FastAPI, TimescaleDB schema, Redis, Re
 ```
 backend/                 FastAPI service, ingestion/MCIE/HTIS/WIE/MSE/MAE/RME/HRE/MLE/TAE/AAL/signer workers, Alembic migrations, tests
 frontend/                Next.js App Router trading terminal
-docs/architecture.md     System layout, env vars, Phase 14 readiness
+docs/architecture.md     System layout, env vars, Phase 15 readiness
+docs/deployment/         Production deployment runbook
 docs/specs/              Master build prompt and Grok integration spec
 docker-compose.yml       Local infrastructure and services
+docker-compose.prod.yml  Production restart, resource, and health configuration
 .env.example             Validated environment template
+.env.production.example  Production environment template
 ```
 
 ## Prerequisites
@@ -200,9 +211,9 @@ docker compose config
 
 Integration tests expect TimescaleDB, Redis, and Redpanda on localhost. Live provider tests run only when `MTIP_LIVE_PROVIDER_TESTS=1`.
 
-## Phase 14 readiness
+## Phase 15 readiness
 
-Phase 14 validates the live pipeline and Mode 1 paper trading against persisted market data. Paper capital is isolated from the live book. Live signing, broadcasting, and realized live PnL remain Phase 15 work and stay blocked until the owner activates live mode with a ready isolated signer.
+Phase 15 delivers the live deployment layer, security hardening, and overnight reliability. Paper mode remains the default. Live signing and broadcasting stay blocked until the owner enrolls MFA, configures live capital, provisions a ready isolated signer, and completes the activation ceremony. See `docs/deployment/production-deployment-runbook.md`.
 
 ## Specifications
 

@@ -10,6 +10,14 @@ from mtip.db.models.alerts import AalDeliveryAttempt, AalEvent, AalReport
 from mtip.db.models.analytics import TaeAttribution, TaeRollup, TaeSnapshot
 from mtip.db.models.audit import AuditEvent, Notification
 from mtip.db.models.chains import Chain
+from mtip.db.models.deployment import (
+    DeadLetterRecord,
+    DeploymentState,
+    EncryptedSecret,
+    MfaCredential,
+    ReconciliationRun,
+    SecretRotationEvent,
+)
 from mtip.db.models.execution import ChainNonce, ExecutionAttempt, ExecutionChainStatus
 from mtip.db.models.htis import HtisReconstructionJob, WalletWatchlist, WalletWatchlistMember
 from mtip.db.models.identity import ApiKey, Role, User, UserRole
@@ -128,4 +136,10 @@ __all__ = [
     "AalDeliveryAttempt",
     "AalEvent",
     "AalReport",
+    "DeadLetterRecord",
+    "DeploymentState",
+    "EncryptedSecret",
+    "MfaCredential",
+    "ReconciliationRun",
+    "SecretRotationEvent",
 ]

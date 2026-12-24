@@ -114,7 +114,7 @@ async def collect_dashboard_snapshot(session: AsyncSession) -> dict[str, Any]:
     paper_value = _metric_from_rollup(paper_payload, "total_portfolio_value")
 
     return {
-        "phase": 14,
+        "phase": 15,
         "trading_mode": mode_row.mode if mode_row is not None else "paper",
         "market": {
             "reliable": integrity.market_data_reliable,

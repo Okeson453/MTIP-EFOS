@@ -85,7 +85,8 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "trading",
     label: "Autonomous Trading",
     phase: 10,
-    summary: "Operational mode, emergency suspension, agent handoff, and MLE execution status.",
+    summary:
+      "Operational mode, live-readiness gate, emergency suspension, agent handoff, and MLE execution status.",
     emptyReason:
       "Trade proposals appear only after a live MAE handoff. Suspended proposals are not fabricated. Live broadcast stays blocked in paper mode.",
   },
@@ -130,7 +131,8 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "risk",
     label: "Risk Management",
     phase: 8,
-    summary: "Deterministic limits, live exposure, stop rules, signer readiness, and emergency suspension.",
+    summary:
+      "Deterministic limits, live-readiness gate, exposure, stop rules, signer readiness, and emergency suspension.",
     emptyReason: "Risk assessments appear after the RME worker records a deterministic decision. Exposure is never fabricated.",
   },
   {
@@ -197,7 +199,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "System Configuration",
     phase: 3,
     summary:
-      "Live trading mode, risk defaults, screening thresholds, and masked integration status.",
+      "Live trading mode, MFA, treasury policy, deployment readiness, risk defaults, and masked integration status.",
     emptyReason: "Configuration is loaded from live operational settings. Secrets stay masked.",
   },
 ];

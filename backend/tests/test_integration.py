@@ -14,6 +14,7 @@ from mtip.db.schema import (
     PHASE_10_TABLES,
     PHASE_11_TABLES,
     PHASE_12_TABLES,
+    PHASE_15_TABLES,
     SECTION_5_ENTITIES,
 )
 from mtip.main import create_app
@@ -66,6 +67,8 @@ async def test_migrations_created_entities_and_hypertables(require_stack: None) 
         assert missing_phase11 == []
         missing_phase12 = [name for name in PHASE_12_TABLES if name not in tables]
         assert missing_phase12 == []
+        missing_phase15 = [name for name in PHASE_15_TABLES if name not in tables]
+        assert missing_phase15 == []
         hypertables = {
             row[0]
             for row in (
@@ -126,7 +129,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 14
+            assert body["phase"] == 15
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -372,7 +375,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             dashboard = await client.get("/api/v1/dashboard/status")
             assert dashboard.status_code == 200
             dashboard_body = dashboard.json()
-            assert dashboard_body["phase"] == 14
+            assert dashboard_body["phase"] == 15
             assert dashboard_body["portfolio"]["live_label"] == "live"
             assert dashboard_body["portfolio"]["paper_label"] == "paper"
             assert "value" in dashboard_body["portfolio"]["live_pnl"]

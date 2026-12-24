@@ -21,7 +21,7 @@ test.describe("Phase 14 operator journeys", () => {
   test("overview, scanner, and token detail stay live and fail-closed", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Overview Dashboard" })).toBeVisible();
-    await expect(page.getByText("Phase 14")).toBeVisible();
+    await expect(page.getByText("Phase 15 · Live autonomous trading deployment")).toBeVisible();
     await expect(page.getByText(/ws (live|connecting|retrying)/)).toBeVisible();
 
     await page.goto("/scanner");

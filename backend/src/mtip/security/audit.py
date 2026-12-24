@@ -7,7 +7,7 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.core.time import utcnow
@@ -15,6 +15,8 @@ from mtip.db.models.audit import AuditEvent
 from mtip.metrics import AUDIT_EVENTS
 
 GENESIS_HASH = "0" * 64
+# Stable transaction-scoped lock so concurrent writers cannot fork prev_hash.
+AUDIT_CHAIN_LOCK_KEY = 1_347_269_001
 
 
 def canonical_payload(payload: dict[str, Any]) -> str:
@@ -49,12 +51,28 @@ def compute_event_hash(
     return sha256_hex(material)
 
 
+async def lock_audit_chain(session: AsyncSession) -> None:
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(:lock_key)"),
+        {"lock_key": AUDIT_CHAIN_LOCK_KEY},
+    )
+
+
 async def latest_event_hash(session: AsyncSession) -> str:
-    result = await session.execute(
+    referenced = select(AuditEvent.prev_hash)
+    tip = await session.execute(
+        select(AuditEvent.event_hash)
+        .where(AuditEvent.event_hash.notin_(referenced))
+        .order_by(AuditEvent.occurred_at.desc(), AuditEvent.id.desc())
+        .limit(1)
+    )
+    current = tip.scalar_one_or_none()
+    if current:
+        return current
+    fallback = await session.execute(
         select(AuditEvent.event_hash).order_by(AuditEvent.occurred_at.desc()).limit(1)
     )
-    current = result.scalar_one_or_none()
-    return current or GENESIS_HASH
+    return fallback.scalar_one_or_none() or GENESIS_HASH
 
 
 async def record_audit_event(
@@ -68,6 +86,7 @@ async def record_audit_event(
     payload: dict[str, Any] | None = None,
 ) -> AuditEvent:
     body = payload or {}
+    await lock_audit_chain(session)
     occurred_at = utcnow()
     payload_hash = sha256_hex(canonical_payload(body))
     prev_hash = await latest_event_hash(session)

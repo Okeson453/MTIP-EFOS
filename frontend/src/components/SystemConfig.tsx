@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { RiskControls } from "@/components/RiskControls";
+import { SecurityPanel } from "@/components/SecurityPanel";
 import type { PublicConfig } from "@/lib/api";
 
 function apiBase(): string {
@@ -77,6 +78,19 @@ export function SystemConfig({ config }: { config: PublicConfig }) {
           <p className="mt-2 text-lg">{config.paper_capital_usd ?? config.paper_capital_state}</p>
         </div>
         <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+          <p className="font-mono text-xs text-terminal-muted">Live capital</p>
+          <p className="mt-2 text-lg">{config.live_capital_usd ?? config.live_capital_state}</p>
+        </div>
+        <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+          <p className="font-mono text-xs text-terminal-muted">Production deployment</p>
+          <p className="mt-2 text-lg">
+            {config.deployment.live_activation_confirmed ? "live confirmed" : "paper default"}
+          </p>
+          <p className="mt-1 font-mono text-xs text-terminal-muted">
+            heartbeat {config.deployment.heartbeat_ok ? "fresh" : "stale"}
+          </p>
+        </div>
+        <div className="rounded border border-terminal-line bg-terminal-panel p-4">
           <p className="font-mono text-xs text-terminal-muted">Grok</p>
           <p className="mt-2 text-lg">{config.grok.status}</p>
           <p className="mt-1 font-mono text-xs text-terminal-muted">
@@ -90,6 +104,7 @@ export function SystemConfig({ config }: { config: PublicConfig }) {
         </div>
       </section>
       <p className="text-sm text-terminal-muted">{config.note}</p>
+      <SecurityPanel config={config} />
       <RiskControls mode={config.trading_mode} />
       <section className="rounded border border-terminal-line bg-terminal-panel p-4">
         <h3 className="text-sm font-semibold">Live risk defaults</h3>

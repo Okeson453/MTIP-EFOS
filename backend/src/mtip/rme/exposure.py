@@ -104,9 +104,11 @@ async def _capital(store: RmeStore, *, mode: str, limits: RiskLimits) -> tuple[D
         return None, "paper_capital_unconfigured"
     balances = await store.latest_balances("live")
     usd = await _usd_from_balances(store, balances)
-    if usd is None:
-        return None, "live_ledger_balances_unavailable"
-    return usd, "ledger"
+    if usd is not None:
+        return usd, "ledger"
+    if limits.live_capital_usd is not None and limits.live_capital_usd > 0:
+        return limits.live_capital_usd, "owner_configured_live_capital"
+    return None, "live_capital_unconfigured"
 
 
 _STABLES = {"USD", "USDC", "USDT"}

@@ -59,7 +59,7 @@ async def test_end_to_end_pipeline_reads_live_subsystem_state(require_stack: Non
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
-            assert status.json()["phase"] == 14
+            assert status.json()["phase"] == 15
             assert status.json()["trading_mode"] in {"paper", "live", "emergency_suspension"}
 
             tokens = await client.get("/api/v1/tokens?limit=5")

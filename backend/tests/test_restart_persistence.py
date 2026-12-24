@@ -84,6 +84,7 @@ def test_state_survives_api_and_worker_restart() -> None:
         "mle",
         "tae",
         "aal",
+        "deployment",
     )
     _wait_ready()
 

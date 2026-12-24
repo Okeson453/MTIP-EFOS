@@ -128,6 +128,13 @@ export default async function OverviewPage() {
               </p>
             </div>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Platform version</p>
+              <p className="mt-2 text-lg">{system?.version ?? "unavailable"}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                phase {system?.phase ?? "—"} · paper remains the safe default
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
               <p className="font-mono text-xs text-terminal-muted">Market data</p>
               <p className="mt-2 text-lg">
                 {ingestion?.integrity.market_data_reliable ? "reliable" : "unreliable"}

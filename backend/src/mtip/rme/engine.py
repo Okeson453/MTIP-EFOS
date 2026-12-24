@@ -110,6 +110,23 @@ class RmeEngine:
         signer_ready = await self.redis.get("mtip:signer:ready")
         if signer_ready != "ready":
             raise ValueError("isolated signer is not ready; live mode stays blocked")
+        if await self.redis.get("mtip:signer:heartbeat") is None:
+            raise ValueError("isolated signer heartbeat is stale; live mode stays blocked")
+        limits = await self.store.load_limits(self.settings)
+        if limits.live_capital_usd is None or limits.live_capital_usd <= 0:
+            raise ValueError("live trading requires owner-configured live capital")
+        if limits.max_position_pct <= 0 or limits.max_daily_loss_pct <= 0:
+            raise ValueError("live trading requires active RME limits")
+        integrity = await IntegrityStore(self.redis).load()
+        if integrity is None or not integrity.market_data_reliable:
+            raise ValueError("live trading requires reliable market-data integrity")
+        for name, key in (
+            ("ingestion", "mtip:ingestion:heartbeat"),
+            ("rme", "mtip:rme:heartbeat"),
+            ("mle", "mtip:mle:heartbeat"),
+        ):
+            if await self.redis.get(key) is None:
+                raise ValueError(f"{name} heartbeat is stale; live mode stays blocked")
         mode_row.previous_mode = mode_row.mode
         mode_row.mode = "live"
         mode_row.live_activated_at = utcnow()

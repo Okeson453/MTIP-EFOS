@@ -1,0 +1,882 @@
+# Production Compose for MTIP Phase 15.
+# Paper mode remains the default. Live broadcast stays fail-closed.
+# Usage: docker compose -f docker-compose.prod.yml --env-file .env.production config
+name: mtip-prod
+
+services:
+  postgres:
+    image: timescale/timescaledb:2.17.2-pg16
+    restart: always
+    stop_grace_period: 30s
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mtip}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mtip_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-mtip}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1g
+    networks:
+      - mtip
+
+  redis:
+    image: redis:7.4-alpine
+    restart: always
+    stop_grace_period: 30s
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  redpanda:
+    image: redpandadata/redpanda:v24.3.6
+    restart: always
+    stop_grace_period: 30s
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp=1
+      - --memory=512M
+      - --reserve-memory=0M
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=PLAINTEXT://0.0.0.0:9092,OUTSIDE://0.0.0.0:19092
+      - --advertise-kafka-addr=PLAINTEXT://redpanda:9092,OUTSIDE://localhost:19092
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1g
+    networks:
+      - mtip
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_CORS_ORIGINS: ${MTIP_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_EMAIL: ${MTIP_BOOTSTRAP_OWNER_EMAIL:-owner@localhost}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_API_RATE_LIMIT_PER_MINUTE: ${MTIP_API_RATE_LIMIT_PER_MINUTE:-600}
+      MTIP_TRADING_MODE: ${MTIP_TRADING_MODE:-paper}
+      MTIP_LIVE_TRADING_ENABLED: ${MTIP_LIVE_TRADING_ENABLED:-false}
+      MTIP_SIGNER_ENABLED: ${MTIP_SIGNER_ENABLED:-false}
+      MTIP_SIGNER_URL: ${MTIP_SIGNER_URL:-http://signer:8010}
+      MTIP_SIGNER_INTERNAL_TOKEN: ${MTIP_SIGNER_INTERNAL_TOKEN:-dev-only-signer-internal-token}
+      MTIP_PAPER_CAPITAL_USD: ${MTIP_PAPER_CAPITAL_USD:-}
+      MTIP_XAI_API_KEY: ${MTIP_XAI_API_KEY:-}
+      MTIP_TELEGRAM_BOT_TOKEN: ${MTIP_TELEGRAM_BOT_TOKEN:-${TELEGRAM_BOT_TOKEN:-}}
+      MTIP_TELEGRAM_CHAT_ID: ${MTIP_TELEGRAM_CHAT_ID:-${TELEGRAM_CHAT_ID:-}}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      MTIP_AAL_ENABLED: ${MTIP_AAL_ENABLED:-true}
+      MTIP_AAL_INTERVAL_SECONDS: ${MTIP_AAL_INTERVAL_SECONDS:-20}
+      MTIP_DEPLOYMENT_ENABLED: ${MTIP_DEPLOYMENT_ENABLED:-true}
+      MTIP_DEPLOYMENT_INTERVAL_SECONDS: ${MTIP_DEPLOYMENT_INTERVAL_SECONDS:-30}
+      MTIP_SOLANA_RPC_URLS: ${MTIP_SOLANA_RPC_URLS:-https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com}
+      MTIP_SOLANA_WS_URL: ${MTIP_SOLANA_WS_URL:-wss://api.mainnet-beta.solana.com}
+      MTIP_HELIUS_API_KEY: ${MTIP_HELIUS_API_KEY:-}
+      MTIP_QUICKNODE_SOLANA_URL: ${MTIP_QUICKNODE_SOLANA_URL:-}
+      MTIP_TRITON_SOLANA_URL: ${MTIP_TRITON_SOLANA_URL:-}
+      MTIP_BIRDEYE_API_KEY: ${MTIP_BIRDEYE_API_KEY:-}
+      MTIP_BITQUERY_API_KEY: ${MTIP_BITQUERY_API_KEY:-}
+      MTIP_GOLDRUSH_API_KEY: ${MTIP_GOLDRUSH_API_KEY:-}
+      MTIP_TON_API_KEY: ${MTIP_TON_API_KEY:-}
+      MTIP_TRON_API_KEY: ${MTIP_TRON_API_KEY:-}
+      MTIP_INGESTION_ENABLED: ${MTIP_INGESTION_ENABLED:-true}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1g
+    networks:
+      - mtip
+
+  ingestion:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.ingestion"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-ingestion
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_SOLANA_RPC_URLS: ${MTIP_SOLANA_RPC_URLS:-https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com}
+      MTIP_SOLANA_WS_URL: ${MTIP_SOLANA_WS_URL:-wss://api.mainnet-beta.solana.com}
+      MTIP_HELIUS_API_KEY: ${MTIP_HELIUS_API_KEY:-}
+      MTIP_QUICKNODE_SOLANA_URL: ${MTIP_QUICKNODE_SOLANA_URL:-}
+      MTIP_TRITON_SOLANA_URL: ${MTIP_TRITON_SOLANA_URL:-}
+      MTIP_BIRDEYE_API_KEY: ${MTIP_BIRDEYE_API_KEY:-}
+      MTIP_INGESTION_ENABLED: ${MTIP_INGESTION_ENABLED:-true}
+      MTIP_INGESTION_INTERVAL_SECONDS: ${MTIP_INGESTION_INTERVAL_SECONDS:-30}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-ingestion.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  mcie:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.mcie"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      ingestion:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-mcie
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_SOLANA_RPC_URLS: ${MTIP_SOLANA_RPC_URLS:-https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com}
+      MTIP_SOLANA_WS_URL: ${MTIP_SOLANA_WS_URL:-wss://api.mainnet-beta.solana.com}
+      MTIP_HELIUS_API_KEY: ${MTIP_HELIUS_API_KEY:-}
+      MTIP_QUICKNODE_SOLANA_URL: ${MTIP_QUICKNODE_SOLANA_URL:-}
+      MTIP_TRITON_SOLANA_URL: ${MTIP_TRITON_SOLANA_URL:-}
+      MTIP_RUGCHECK_API_KEY: ${MTIP_RUGCHECK_API_KEY:-}
+      MTIP_GOPLUS_API_KEY: ${MTIP_GOPLUS_API_KEY:-}
+      MTIP_SOLSCAN_API_KEY: ${MTIP_SOLSCAN_API_KEY:-}
+      MTIP_BUBBLEMAPS_API_KEY: ${MTIP_BUBBLEMAPS_API_KEY:-}
+      MTIP_BUBBLEMAPS_BASE_URL: ${MTIP_BUBBLEMAPS_BASE_URL:-}
+      MTIP_MCIE_ENABLED: ${MTIP_MCIE_ENABLED:-true}
+      MTIP_MCIE_INTERVAL_SECONDS: ${MTIP_MCIE_INTERVAL_SECONDS:-45}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-mcie.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  htis:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.htis"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      mcie:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-htis
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_SOLANA_RPC_URLS: ${MTIP_SOLANA_RPC_URLS:-https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com}
+      MTIP_SOLANA_WS_URL: ${MTIP_SOLANA_WS_URL:-wss://api.mainnet-beta.solana.com}
+      MTIP_HELIUS_API_KEY: ${MTIP_HELIUS_API_KEY:-}
+      MTIP_QUICKNODE_SOLANA_URL: ${MTIP_QUICKNODE_SOLANA_URL:-}
+      MTIP_TRITON_SOLANA_URL: ${MTIP_TRITON_SOLANA_URL:-}
+      MTIP_HTIS_ENABLED: ${MTIP_HTIS_ENABLED:-true}
+      MTIP_HTIS_INTERVAL_SECONDS: ${MTIP_HTIS_INTERVAL_SECONDS:-60}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-htis.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  wie:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.wie"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      htis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-wie
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_WIE_ENABLED: ${MTIP_WIE_ENABLED:-true}
+      MTIP_WIE_INTERVAL_SECONDS: ${MTIP_WIE_INTERVAL_SECONDS:-75}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-wie.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  mse:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.mse"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      wie:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-mse
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_MSE_ENABLED: ${MTIP_MSE_ENABLED:-true}
+      MTIP_MSE_INTERVAL_SECONDS: ${MTIP_MSE_INTERVAL_SECONDS:-90}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-mse.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  mae:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.mae"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      mse:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-mae
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_MAE_ENABLED: ${MTIP_MAE_ENABLED:-true}
+      MTIP_MAE_INTERVAL_SECONDS: ${MTIP_MAE_INTERVAL_SECONDS:-60}
+      MTIP_MAE_TOKEN_LIMIT: ${MTIP_MAE_TOKEN_LIMIT:-8}
+      MTIP_XAI_API_KEY: ${MTIP_XAI_API_KEY:-}
+      MTIP_XAI_BASE_URL: ${MTIP_XAI_BASE_URL:-https://api.x.ai/v1}
+      MTIP_XAI_CLASSIFIER_MODEL: ${MTIP_XAI_CLASSIFIER_MODEL:-grok-3-mini}
+      MTIP_XAI_REASONING_MODEL: ${MTIP_XAI_REASONING_MODEL:-grok-4}
+      MTIP_XAI_FALLBACK_MODEL: ${MTIP_XAI_FALLBACK_MODEL:-grok-3-mini}
+      MTIP_TRADING_MODE: ${MTIP_TRADING_MODE:-paper}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-mae.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  rme:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.rme"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      mae:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-rme
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_RME_ENABLED: ${MTIP_RME_ENABLED:-true}
+      MTIP_RME_INTERVAL_SECONDS: ${MTIP_RME_INTERVAL_SECONDS:-30}
+      MTIP_PAPER_CAPITAL_USD: ${MTIP_PAPER_CAPITAL_USD:-}
+      MTIP_TRADING_MODE: ${MTIP_TRADING_MODE:-paper}
+      MTIP_LIVE_TRADING_ENABLED: ${MTIP_LIVE_TRADING_ENABLED:-false}
+      MTIP_SIGNER_ENABLED: ${MTIP_SIGNER_ENABLED:-false}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-rme.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  hre:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.hre"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      rme:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-hre
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_HRE_ENABLED: ${MTIP_HRE_ENABLED:-true}
+      MTIP_HRE_INTERVAL_SECONDS: ${MTIP_HRE_INTERVAL_SECONDS:-60}
+      MTIP_HRE_TOKEN_LIMIT: ${MTIP_HRE_TOKEN_LIMIT:-12}
+      MTIP_PAPER_CAPITAL_USD: ${MTIP_PAPER_CAPITAL_USD:-}
+      MTIP_TRADING_MODE: ${MTIP_TRADING_MODE:-paper}
+      MTIP_MAX_POSITION_PCT: ${MTIP_MAX_POSITION_PCT:-0.10}
+      MTIP_MAX_SLIPPAGE_BPS: ${MTIP_MAX_SLIPPAGE_BPS:-150}
+      MTIP_INITIAL_STOP_LOSS_PCT: ${MTIP_INITIAL_STOP_LOSS_PCT:--0.08}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-hre.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 300s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  mle:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.mle"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      hre:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-mle
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_MLE_ENABLED: ${MTIP_MLE_ENABLED:-true}
+      MTIP_MLE_INTERVAL_SECONDS: ${MTIP_MLE_INTERVAL_SECONDS:-45}
+      MTIP_TRADING_MODE: ${MTIP_TRADING_MODE:-paper}
+      MTIP_LIVE_TRADING_ENABLED: ${MTIP_LIVE_TRADING_ENABLED:-false}
+      MTIP_SIGNER_ENABLED: ${MTIP_SIGNER_ENABLED:-false}
+      MTIP_SIGNER_URL: ${MTIP_SIGNER_URL:-http://signer:8010}
+      MTIP_SIGNER_INTERNAL_TOKEN: ${MTIP_SIGNER_INTERNAL_TOKEN:-dev-only-signer-internal-token}
+      MTIP_SOLANA_RPC_URLS: ${MTIP_SOLANA_RPC_URLS:-https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com}
+      MTIP_JUPITER_BASE_URL: ${MTIP_JUPITER_BASE_URL:-https://lite-api.jup.ag}
+      MTIP_MAX_SLIPPAGE_BPS: ${MTIP_MAX_SLIPPAGE_BPS:-150}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-mle.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 300s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  tae:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.tae"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      mle:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-tae
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_TAE_ENABLED: ${MTIP_TAE_ENABLED:-true}
+      MTIP_TAE_INTERVAL_SECONDS: ${MTIP_TAE_INTERVAL_SECONDS:-45}
+      MTIP_PAPER_CAPITAL_USD: ${MTIP_PAPER_CAPITAL_USD:-}
+      MTIP_TRADING_MODE: ${MTIP_TRADING_MODE:-paper}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-tae.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  aal:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.aal"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      tae:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-aal
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_AAL_ENABLED: ${MTIP_AAL_ENABLED:-true}
+      MTIP_AAL_INTERVAL_SECONDS: ${MTIP_AAL_INTERVAL_SECONDS:-20}
+      MTIP_DEPLOYMENT_ENABLED: ${MTIP_DEPLOYMENT_ENABLED:-true}
+      MTIP_XAI_API_KEY: ${MTIP_XAI_API_KEY:-}
+      MTIP_SIGNER_ENABLED: ${MTIP_SIGNER_ENABLED:-false}
+      MTIP_PAPER_CAPITAL_USD: ${MTIP_PAPER_CAPITAL_USD:-}
+      MTIP_TRADING_MODE: ${MTIP_TRADING_MODE:-paper}
+      MTIP_MAX_SLIPPAGE_BPS: ${MTIP_MAX_SLIPPAGE_BPS:-150}
+      MTIP_TELEGRAM_BOT_TOKEN: ${MTIP_TELEGRAM_BOT_TOKEN:-${TELEGRAM_BOT_TOKEN:-}}
+      MTIP_TELEGRAM_CHAT_ID: ${MTIP_TELEGRAM_CHAT_ID:-${TELEGRAM_CHAT_ID:-}}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-aal.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  deployment:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.deployment"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      aal:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-deployment
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_DEPLOYMENT_ENABLED: ${MTIP_DEPLOYMENT_ENABLED:-true}
+      MTIP_DEPLOYMENT_INTERVAL_SECONDS: ${MTIP_DEPLOYMENT_INTERVAL_SECONDS:-30}
+      MTIP_TRADING_MODE: ${MTIP_TRADING_MODE:-paper}
+      MTIP_LIVE_TRADING_ENABLED: ${MTIP_LIVE_TRADING_ENABLED:-false}
+      MTIP_SIGNER_ENABLED: ${MTIP_SIGNER_ENABLED:-false}
+      MTIP_SIGNER_URL: ${MTIP_SIGNER_URL:-http://signer:8010}
+      MTIP_SOLANA_RPC_URLS: ${MTIP_SOLANA_RPC_URLS:-https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-deployment.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  signer:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.signer"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:-mtip_dev_password}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:-dev-only-change-me-not-for-production}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:-dev-only-owner-password}
+      MTIP_SIGNER_ENABLED: ${MTIP_SIGNER_ENABLED:-false}
+      MTIP_SIGNER_INTERNAL_TOKEN: ${MTIP_SIGNER_INTERNAL_TOKEN:-dev-only-signer-internal-token}
+      MTIP_SIGNER_SOLANA_KEY: ${MTIP_SIGNER_SOLANA_KEY:-}
+      MTIP_SIGNER_EVM_KEY: ${MTIP_SIGNER_EVM_KEY:-}
+      MTIP_SIGNER_KEYSTORE_SECRET: ${MTIP_SIGNER_KEYSTORE_SECRET:-}
+      MTIP_LIVE_TRADING_ENABLED: ${MTIP_LIVE_TRADING_ENABLED:-false}
+      MTIP_SOLANA_RPC_URLS: ${MTIP_SOLANA_RPC_URLS:-https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-signer.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    restart: always
+    stop_grace_period: 30s
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      API_INTERNAL_URL: http://backend:8000
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
+volumes:
+  postgres_data:
+  redis_data:
+  redpanda_data:
+
+networks:
+  mtip:
+    driver: bridge

@@ -37,6 +37,7 @@ class RiskLimits:
     max_cluster_exposure_pct: Decimal
     max_strategy_exposure_pct: Decimal
     paper_capital_usd: Decimal | None
+    live_capital_usd: Decimal | None
     emergency_policy: EmergencyPolicy
     order_failure_timeout_seconds: int
 
@@ -56,6 +57,9 @@ class RiskLimits:
             "max_strategy_exposure_pct": str(self.max_strategy_exposure_pct),
             "paper_capital_usd": (
                 str(self.paper_capital_usd) if self.paper_capital_usd is not None else None
+            ),
+            "live_capital_usd": (
+                str(self.live_capital_usd) if self.live_capital_usd is not None else None
             ),
             "emergency_policy": self.emergency_policy,
             "order_failure_timeout_seconds": self.order_failure_timeout_seconds,

@@ -32,6 +32,7 @@ def limits_from_settings(settings: Settings) -> RiskLimits:
         max_cluster_exposure_pct=DEFAULT_MAX_CLUSTER_EXPOSURE_PCT,
         max_strategy_exposure_pct=DEFAULT_MAX_STRATEGY_EXPOSURE_PCT,
         paper_capital_usd=settings.paper_capital_usd,
+        live_capital_usd=None,
         emergency_policy="hold",
         order_failure_timeout_seconds=settings.rme_order_failure_timeout_seconds,
     )
@@ -54,6 +55,9 @@ def limits_from_row(row: RiskConfig) -> RiskLimits:
         max_strategy_exposure_pct=Decimal(row.max_strategy_exposure_pct),
         paper_capital_usd=(
             Decimal(row.paper_capital_usd) if row.paper_capital_usd is not None else None
+        ),
+        live_capital_usd=(
+            Decimal(row.live_capital_usd) if row.live_capital_usd is not None else None
         ),
         emergency_policy=policy,  # type: ignore[arg-type]
         order_failure_timeout_seconds=int(row.order_failure_timeout_seconds),

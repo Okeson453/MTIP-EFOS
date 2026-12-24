@@ -36,4 +36,5 @@ WORKER_HEARTBEATS: tuple[tuple[str, str], ...] = (
     ("tae", "mtip:tae:heartbeat"),
     ("aal", HEARTBEAT_KEY),
     ("signer", "mtip:signer:heartbeat"),
+    ("deployment", "mtip:deployment:heartbeat"),
 )

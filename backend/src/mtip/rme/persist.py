@@ -71,6 +71,7 @@ class RmeStore:
                 max_cluster_exposure_pct=defaults.max_cluster_exposure_pct,
                 max_strategy_exposure_pct=defaults.max_strategy_exposure_pct,
                 paper_capital_usd=defaults.paper_capital_usd,
+                live_capital_usd=defaults.live_capital_usd,
                 emergency_policy=defaults.emergency_policy,
                 order_failure_timeout_seconds=defaults.order_failure_timeout_seconds,
             )

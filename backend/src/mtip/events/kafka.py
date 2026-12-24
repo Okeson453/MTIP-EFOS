@@ -95,6 +95,14 @@ class KafkaEventBus:
             key=envelope.idempotency_key,
         )
         EVENTS_DLQ.labels(event_type=envelope.event_type).inc()
+        try:
+            from mtip.cache.redis import get_redis
+
+            redis = get_redis()
+            await redis.raw.lpush("mtip:dlq", orjson.dumps(body).decode())
+            await redis.raw.ltrim("mtip:dlq", 0, 499)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("dlq_redis_persist_failed", error=str(exc))
         logger.warning(
             "event_routed_to_dlq",
             event_type=envelope.event_type,

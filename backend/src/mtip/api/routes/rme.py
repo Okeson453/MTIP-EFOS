@@ -21,12 +21,14 @@ from mtip.db.models.risk import (
     StopLossEvent,
     TrailingStopEvent,
 )
+from mtip.deployment.types import ACTIVATION_CONFIRMATION
 from mtip.events.runtime import get_event_bus
 from mtip.ingestion.publisher import IngestionPublisher
 from mtip.rme.engine import RmeEngine
 from mtip.rme.exposure import measure_exposure
 from mtip.rme.persist import RmeStore
 from mtip.security.audit import record_audit_event
+from mtip.security.mfa import require_mfa_if_enrolled, verify_mfa_code
 from mtip.security.rbac import Permission, RoleName, has_permission
 
 router = APIRouter(prefix="/api/v1/rme", tags=["rme"])
@@ -49,12 +51,16 @@ class RiskConfigUpdate(BaseModel):
     max_cluster_exposure_pct: str | None = None
     max_strategy_exposure_pct: str | None = None
     paper_capital_usd: str | None = None
+    live_capital_usd: str | None = None
     emergency_policy: str | None = None
     order_failure_timeout_seconds: int | None = Field(default=None, ge=15, le=3600)
+    mfa_code: str | None = Field(default=None, min_length=6, max_length=8)
 
 
 class ModeRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=1024)
+    mfa_code: str | None = Field(default=None, min_length=6, max_length=8)
+    confirmation: str | None = Field(default=None, max_length=64)
 
 
 class SignProxyRequest(BaseModel):
@@ -149,9 +155,17 @@ async def update_rme_config(
     principal.require(Permission.CONFIG_WRITE)
     _require_owner(principal)
     settings = get_settings()
+    await require_mfa_if_enrolled(
+        session,
+        settings=settings,
+        redis=get_redis(),
+        user=principal.user,
+        code=body.mfa_code,
+    )
     store = RmeStore(session)
     _mode, config = await store.ensure_defaults(settings)
     updates = body.model_dump(exclude_unset=True)
+    updates.pop("mfa_code", None)
     for field, value in updates.items():
         if field == "emergency_policy":
             if value not in {"hold", "flatten"}:
@@ -170,6 +184,9 @@ async def update_rme_config(
             continue
         if field == "paper_capital_usd":
             config.paper_capital_usd = None if value in {None, ""} else _decimal(value)
+            continue
+        if field == "live_capital_usd":
+            config.live_capital_usd = None if value in {None, ""} else _decimal(value)
             continue
         setattr(config, field, _decimal(value))
     await record_audit_event(
@@ -318,6 +335,18 @@ async def activate_live(
 ) -> dict[str, Any]:
     principal.require(Permission.RISK_OVERRIDE)
     _require_owner(principal)
+    if body.confirmation != ACTIVATION_CONFIRMATION:
+        raise HTTPException(
+            status_code=409,
+            detail="live activation requires the deployment ceremony and confirmation phrase",
+        )
+    await verify_mfa_code(
+        session,
+        settings=get_settings(),
+        redis=get_redis(),
+        user=principal.user,
+        code=body.mfa_code,
+    )
     engine = _engine(session)
     try:
         mode = await engine.activate_live(actor=principal.user.email, reason=body.reason)
@@ -352,6 +381,13 @@ async def trigger_emergency(
 ) -> dict[str, Any]:
     principal.require(Permission.RISK_OVERRIDE)
     _require_owner(principal)
+    await require_mfa_if_enrolled(
+        session,
+        settings=get_settings(),
+        redis=get_redis(),
+        user=principal.user,
+        code=body.mfa_code,
+    )
     engine = _engine(session)
     mode = await engine.trigger_emergency(actor=principal.user.email, reason=body.reason)
     await session.commit()
@@ -370,6 +406,13 @@ async def reset_emergency(
 ) -> dict[str, Any]:
     principal.require(Permission.RISK_OVERRIDE)
     _require_owner(principal)
+    await require_mfa_if_enrolled(
+        session,
+        settings=get_settings(),
+        redis=get_redis(),
+        user=principal.user,
+        code=body.mfa_code,
+    )
     engine = _engine(session)
     try:
         mode = await engine.reset_emergency(actor=principal.user.email, reason=body.reason)

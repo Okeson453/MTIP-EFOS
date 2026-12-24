@@ -96,6 +96,9 @@ class Settings(BaseSettings):
     aal_interval_seconds: int = 20
     aal_heartbeat_ttl_seconds: int = 180
     aal_telegram_max_attempts: int = 5
+    deployment_enabled: bool = True
+    deployment_interval_seconds: int = 30
+    deployment_heartbeat_ttl_seconds: int = 180
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None
 

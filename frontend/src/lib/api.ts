@@ -220,6 +220,27 @@ export type PublicConfig = {
   signer_enabled: boolean;
   paper_capital_usd: string | null;
   paper_capital_state: string;
+  live_capital_usd: string | null;
+  live_capital_state: string;
+  mfa_enrolled: boolean;
+  vault_records: number;
+  treasury: {
+    withdrawals_allowed: boolean;
+    treasury_signing_allowed: boolean;
+    treasury_separation_enforced: boolean;
+    agents_can_withdraw: boolean;
+    agents_can_read_private_keys: boolean;
+  };
+  deployment: {
+    live_activation_confirmed: boolean;
+    supported_chains: string[];
+    rpc: {
+      failover_configured: boolean;
+      chains: Record<string, { endpoints: number; primary_configured: boolean; failover: boolean }>;
+      note: string;
+    };
+    heartbeat_ok: boolean;
+  };
   telegram: {
     configured: boolean;
     status: string;
@@ -426,6 +447,55 @@ export type WieWalletDetail = {
 
 export async function fetchPublicConfig(): Promise<PublicConfig> {
   return getJson<PublicConfig>("/api/v1/system/config");
+}
+
+export type DeploymentReadiness = {
+  phase: number;
+  ready: boolean;
+  mode: string;
+  live_trading_enabled: boolean;
+  live_broadcast_allowed: boolean;
+  blocked_reasons: string[];
+  checks: Record<string, { ok: boolean; detail: string }>;
+  live_capital_usd: string | null;
+  emergency_policy: string;
+  mfa: { enrolled: boolean; pending_confirmation?: boolean };
+  keys_exposed: boolean;
+  note: string;
+};
+
+export type DeploymentStatus = {
+  phase: number;
+  environment: string;
+  production: boolean;
+  trading_mode: string;
+  paper_default: boolean;
+  live_trading_enabled: boolean;
+  live_activation_confirmed: boolean;
+  restart_policy: string;
+  graceful_shutdown: boolean;
+  automatic_resumption: boolean;
+  heartbeat_ok: boolean;
+  live_capital_usd: string | null;
+  paper_capital_usd: string | null;
+  emergency_policy: string;
+  supported_chains: string[];
+  last_reconciled_at: string | null;
+  last_reconciliation_balanced: boolean | null;
+  treasury: {
+    withdrawals_allowed: boolean;
+    treasury_signing_allowed: boolean;
+    treasury_separation_enforced: boolean;
+  };
+  note: string;
+};
+
+export async function fetchDeploymentReadiness(): Promise<DeploymentReadiness> {
+  return getJson<DeploymentReadiness>("/api/v1/deployment/readiness");
+}
+
+export async function fetchDeploymentStatus(): Promise<DeploymentStatus> {
+  return getJson<DeploymentStatus>("/api/v1/deployment/status");
 }
 
 export async function fetchDashboardStatus(): Promise<DashboardStatus> {

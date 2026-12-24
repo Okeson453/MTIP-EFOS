@@ -65,6 +65,15 @@ PHASE_12_TABLES: tuple[str, ...] = (
     "aal_reports",
 )
 
+PHASE_15_TABLES: tuple[str, ...] = (
+    "mfa_credentials",
+    "encrypted_secrets",
+    "secret_rotation_events",
+    "deployment_state",
+    "dead_letter_records",
+    "reconciliation_runs",
+)
+
 HYPERTABLES: tuple[tuple[str, str], ...] = (
     ("transactions", "block_time"),
     ("historical_balances", "as_of"),

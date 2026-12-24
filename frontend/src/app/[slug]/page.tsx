@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { SystemHealth } from "@/components/SystemHealth";
 import { RelationshipGraph } from "@/components/RelationshipGraph";
 import { HreControls } from "@/components/HreControls";
+import { LiveReadinessGate } from "@/components/LiveReadinessGate";
 import { RiskControls } from "@/components/RiskControls";
 import { SystemConfig } from "@/components/SystemConfig";
 import {
@@ -48,6 +49,8 @@ import {
   fetchMleStatus,
   fetchPairs,
   fetchPortfolio,
+  fetchDeploymentReadiness,
+  fetchDeploymentStatus,
   fetchPublicConfig,
   fetchTaeAgents,
   fetchTaeAttribution,
@@ -1039,16 +1042,50 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "settings") {
-      const config = await fetchPublicConfig();
-      return <SystemConfig config={config} />;
+      const [config, readiness, deployment] = await Promise.all([
+        fetchPublicConfig(),
+        fetchDeploymentReadiness(),
+        fetchDeploymentStatus(),
+      ]);
+      return (
+        <div className="space-y-4">
+          <SystemConfig config={config} />
+          <LiveReadinessGate readiness={readiness} />
+          <section className="rounded border border-terminal-line bg-terminal-panel p-4">
+            <h3 className="text-sm font-semibold">Production deployment status</h3>
+            <p className="mt-2 text-sm text-terminal-muted">{deployment.note}</p>
+            <dl className="mt-3 grid gap-2 md:grid-cols-3">
+              <div>
+                <dt className="font-mono text-xs text-terminal-muted">Environment</dt>
+                <dd className="text-sm">{deployment.environment}</dd>
+              </div>
+              <div>
+                <dt className="font-mono text-xs text-terminal-muted">Restart policy</dt>
+                <dd className="text-sm">{deployment.restart_policy}</dd>
+              </div>
+              <div>
+                <dt className="font-mono text-xs text-terminal-muted">Reconciliation</dt>
+                <dd className="text-sm">
+                  {deployment.last_reconciliation_balanced === null
+                    ? "unavailable"
+                    : deployment.last_reconciliation_balanced
+                      ? "balanced"
+                      : "mismatched"}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+      );
     }
 
     if (slug === "trading") {
-      const [status, proposals, rme, mle] = await Promise.all([
+      const [status, proposals, rme, mle, readiness] = await Promise.all([
         fetchMaeStatus(),
         fetchMaeProposals(),
         fetchRmeStatus(),
         fetchMleStatus(),
+        fetchDeploymentReadiness(),
       ]);
       return (
         <div className="space-y-4">
@@ -1090,6 +1127,7 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
           {mle.gate_reasons.length > 0 ? (
             <p className="font-mono text-xs text-terminal-muted">{mle.gate_reasons.join(" · ")}</p>
           ) : null}
+          <LiveReadinessGate readiness={readiness} />
           <RiskControls mode={rme.mode} />
           {proposals.proposals.length === 0 ? (
             <EmptyState
@@ -1241,12 +1279,13 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "risk") {
-      const [status, assessments, stops, trailing, signer] = await Promise.all([
+      const [status, assessments, stops, trailing, signer, readiness] = await Promise.all([
         fetchRmeStatus(),
         fetchRmeAssessments(),
         fetchRmeStops(),
         fetchRmeTrailing(),
         fetchRmeSigner(),
+        fetchDeploymentReadiness(),
       ]);
       return (
         <div className="space-y-4">
@@ -1278,6 +1317,7 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
           </div>
           <p className="text-sm text-terminal-muted">{status.note}</p>
           <p className="text-sm text-terminal-muted">{signer.note}</p>
+          <LiveReadinessGate readiness={readiness} />
           <RiskControls mode={status.mode} />
           <section className="rounded border border-terminal-line bg-terminal-panel p-4">
             <h3 className="text-sm font-semibold">Deterministic limits</h3>

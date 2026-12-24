@@ -177,6 +177,7 @@ class RiskConfig(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     max_cluster_exposure_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
     max_strategy_exposure_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
     paper_capital_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    live_capital_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
     emergency_policy: Mapped[str] = mapped_column(String(16), nullable=False, default="hold")
     order_failure_timeout_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=120)
 
