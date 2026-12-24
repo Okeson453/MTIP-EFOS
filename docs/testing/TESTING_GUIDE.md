@@ -55,6 +55,8 @@ Playwright uses `channel: "chrome"` and `baseURL` `http://localhost:3000` unless
 - Do not require `MTIP_XAI_API_KEY`
 - Live provider tests stay opt-in
 - Paper, shadow, and simulated assertions must keep book labels
+- Phase 14 live-row assertions skip when a fresh database has no ingested tokens, pairs, or launches
+- Restart persistence skips when the Compose API is not reachable
 
 ## CI
 

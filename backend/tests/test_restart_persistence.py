@@ -50,7 +50,10 @@ def _wait_ready(timeout_seconds: int = 90) -> None:
 def test_state_survives_api_and_worker_restart() -> None:
     if os.getenv("MTIP_SKIP_RESTART") == "1":
         pytest.skip("restart persistence disabled")
-    before_status = httpx.get(f"{API}/api/v1/system/status", timeout=10.0)
+    try:
+        before_status = httpx.get(f"{API}/api/v1/system/status", timeout=10.0)
+    except httpx.HTTPError:
+        pytest.skip("compose API is not available")
     if before_status.status_code != 200:
         pytest.skip("compose API is not available")
     before = before_status.json()
