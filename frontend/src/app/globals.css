@@ -2,19 +2,51 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+:root,
+[data-appearance="dark"] {
+  --background: oklch(0.12 0.018 255);
+  --sidebar: oklch(0.105 0.018 255);
+  --card: oklch(0.16 0.019 255);
+  --popover: oklch(0.18 0.02 255);
+  --foreground: oklch(0.94 0.012 245);
+  --secondary: oklch(0.22 0.02 255);
+  --muted: oklch(0.205 0.02 255);
+  --muted-foreground: oklch(0.72 0.018 250);
+  --primary: oklch(0.76 0.13 215);
+  --primary-foreground: oklch(0.16 0.025 250);
+  --accent: oklch(0.24 0.04 225);
+  --accent-foreground: oklch(0.91 0.025 220);
+  --destructive: oklch(0.68 0.17 25);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.76 0.13 215);
+  --chart-1: oklch(0.76 0.13 215);
+  --chart-2: oklch(0.74 0.15 155);
+  --chart-3: oklch(0.81 0.15 78);
+  --chart-4: oklch(0.74 0.15 290);
+  --chart-5: oklch(0.72 0.17 25);
+  --radius: 0.25rem;
+  --spacing: 0.2rem;
+  --up: oklch(0.74 0.15 155);
+  --warn: oklch(0.81 0.15 78);
   color-scheme: dark;
+}
+
+* {
+  border-color: var(--border);
 }
 
 html,
 body {
   min-height: 100%;
-  background: #07090c;
-  color: #e6edf5;
+  max-width: 100%;
+  overflow-x: hidden;
+  background: var(--background);
+  color: var(--foreground);
 }
 
 body {
-  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  font-family: var(--font-sans), "Segoe UI", sans-serif;
 }
 
 a {
@@ -22,14 +54,43 @@ a {
   text-decoration: none;
 }
 
-.terminal-table th,
-.terminal-table td {
-  padding: 0.5rem 0.6rem;
-  vertical-align: top;
-  white-space: nowrap;
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
-.terminal-table .wrap {
-  white-space: normal;
-  min-width: 12rem;
+.font-mono,
+.tabular {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.terminal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.terminal-table th,
+.terminal-table td {
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid var(--border);
+}
+
+.terminal-table th {
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-top: 0;
+}
+
+.terminal-table td.num,
+.terminal-table th.num {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }

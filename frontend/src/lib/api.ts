@@ -534,10 +534,10 @@ export async function fetchMcieSecurityMint(mint: string): Promise<McieReport | 
 
 export function alertSectionHref(category: string): string {
   if (category === "security") {
-    return "/security";
+    return "/market/security";
   }
   if (category === "trading") {
-    return "/trading";
+    return "/execution";
   }
   if (category === "agent") {
     return "/agents";
@@ -546,14 +546,18 @@ export function alertSectionHref(category: string): string {
     return "/risk";
   }
   if (category === "transaction") {
-    return "/history";
+    return "/execution";
   }
-  return "/monitoring";
+  return "/infrastructure/health";
 }
 
 export function formatDashboardMetric(metric: DashboardMetric | null | undefined): string {
   if (!metric || !metric.available || metric.value === null) {
     return metric?.state || "unavailable";
+  }
+  const numeric = Number(metric.value);
+  if (Number.isFinite(numeric)) {
+    return numeric.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
   return metric.value;
 }
@@ -1037,6 +1041,7 @@ export type McieReport = {
   mint_authority_revoked: boolean | null;
   freeze_authority_revoked: boolean | null;
   holder_distribution: Record<string, unknown>;
+  wallet_activity?: Record<string, unknown>;
   security_assessment: { checks?: Record<string, { status?: string; passed?: boolean | null; reason?: string | null }> };
   screening: { verdict?: string; reasons?: string[]; unverified?: string[]; failed?: string[] };
   discovery: { narratives?: string[]; migration?: { status?: string } };
@@ -1316,12 +1321,12 @@ export async function fetchMseRegime(): Promise<{
   return getJson("/api/v1/mse/regime");
 }
 
-export async function fetchMseOpportunities(): Promise<{
+export async function fetchMseOpportunities(limit = 50): Promise<{
   opportunities: MseOpportunity[];
   empty_reason: string | null;
   note: string;
 }> {
-  return getJson("/api/v1/mse/opportunities");
+  return getJson(`/api/v1/mse/opportunities?limit=${limit}`);
 }
 
 export async function fetchMseComparison(): Promise<{

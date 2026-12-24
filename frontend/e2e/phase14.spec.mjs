@@ -20,16 +20,15 @@ async function ownerLogin(request) {
 test.describe("Phase 14 operator journeys", () => {
   test("overview, scanner, and token detail stay live and fail-closed", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Overview Dashboard" })).toBeVisible();
-    await expect(page.getByText("Phase 15 · Live autonomous trading deployment")).toBeVisible();
-    await expect(page.getByText(/ws (live|connecting|retrying)/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Executive Overview" })).toBeVisible();
+    await expect(page.getByText(/CONNECTED|DEGRADED|DISCONNECTED/)).toBeVisible();
 
     await page.goto("/scanner");
     await expect(page.getByRole("heading", { name: "Live Token Scanner" })).toBeVisible();
-    const tokenLink = page.locator('a[href^="/tokens/"]').first();
+    const tokenLink = page.locator('a[href^="/market/tokens/"]').first();
     await expect(tokenLink).toBeVisible();
     await tokenLink.click();
-    await expect(page.getByText("Token", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "MCIE risk panel" })).toBeVisible();
     await expect(page.getByText(/unverified|verified|pass|reject|quarantine/i).first()).toBeVisible();
   });
 
@@ -46,24 +45,23 @@ test.describe("Phase 14 operator journeys", () => {
 
     await page.goto("/paper");
     await expect(page.getByRole("heading", { name: "Paper Trading" })).toBeVisible();
-    await expect(page.getByText("never live profit")).toBeVisible();
+    await expect(page.getByText("never live profit").first()).toBeVisible();
     await expect(page.getByText("label paper").first()).toBeVisible();
-    await expect(page.getByText("paper").first()).toBeVisible();
     await page.screenshot({ path: `${ARTIFACTS}/phase14_paper_trading.png`, fullPage: true });
   });
 
   test("autonomous trading keeps live broadcast blocked in paper mode", async ({ page }) => {
     await page.goto("/trading");
-    await expect(page.getByRole("heading", { name: "Autonomous Trading" })).toBeVisible();
-    await expect(page.getByText("paper").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Live Execution and Orders" })).toBeVisible();
     await expect(page.getByText(/broadcast/i).first()).toBeVisible();
+    await expect(page.getByText(/LIVE EXECUTION BLOCKED/)).toBeVisible();
   });
 
   test("risk emergency suspension can be triggered and reset", async ({ page }) => {
     await page.goto("/risk");
-    await expect(page.getByRole("heading", { name: "Risk Management" })).toBeVisible();
-    await page.getByLabel("Owner password").fill(OWNER_PASSWORD);
-    await page.getByLabel("Reason").fill("phase 14 browser emergency validation");
+    await expect(page.getByRole("heading", { name: "Risk Console RME" })).toBeVisible();
+    await page.getByLabel("Owner password").first().fill(OWNER_PASSWORD);
+    await page.getByLabel("Reason").first().fill("phase 14 browser emergency validation");
     await page.getByRole("button", { name: "Trigger emergency suspension" }).click();
     await expect(page.getByText("Operational mode is now emergency_suspension.")).toBeVisible();
     await page.screenshot({ path: `${ARTIFACTS}/phase14_risk_emergency.png`, fullPage: true });
@@ -75,14 +73,13 @@ test.describe("Phase 14 operator journeys", () => {
 
   test("portfolio and performance analytics keep books separate", async ({ page }) => {
     await page.goto("/portfolio");
-    await expect(page.getByRole("heading", { name: "Portfolio Management" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Portfolio and Accounting TAE" })).toBeVisible();
     await page.goto("/analytics");
-    await expect(page.getByRole("heading", { name: "Performance Analytics" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Live book" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Paper book" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Shadow book" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Simulated book" })).toBeVisible();
-    await expect(page.getByText(/live PnL unavailable/)).toBeVisible();
+    await expect(page.getByText(/Live PnL unavailable|live PnL unavailable/i)).toBeVisible();
     await page.screenshot({ path: `${ARTIFACTS}/phase14_performance_analytics.png`, fullPage: true });
   });
 

@@ -219,7 +219,7 @@ docs/database/           Schema, dictionary, migrations, backup
 docs/operations/         Deployment, environment, monitoring, incidents
 docs/testing/            Testing guide
 docs/audits/             Repository hygiene audit
-docs/ui-redesign/        Phase 1 UI audit, endpoint matrix, screen register
+docs/ui-redesign/        UI audit, endpoint matrix, screen register, redesign verification
 docs/verification/       Phase and final acceptance reports
 docs/deployment/         Production runbook
 docs/specs/              Master build prompt and Grok integration spec
@@ -446,3 +446,4 @@ The platform as a whole is **not** production-ready for live autonomous trading.
 - Verification reports: [`docs/verification/`](docs/verification/)
 - Final acceptance report: [`docs/verification/final-platform-acceptance-report.md`](docs/verification/final-platform-acceptance-report.md)
 - UI redesign baseline: [`docs/ui-redesign/existing-application-audit.md`](docs/ui-redesign/existing-application-audit.md)
+- UI redesign verification: [`docs/ui-redesign/ui-redesign-verification-report.md`](docs/ui-redesign/ui-redesign-verification-report.md)

@@ -1,0 +1,119 @@
+import Link from "next/link";
+import { Banner, EmptyState, ErrorState, Kpi, PageHeader, StatusBadge } from "@/components/ui/states";
+import { fetchMcieSecurityMint, fetchTokenDetail, formatUsd, shortAddress, tokenLabel } from "@/lib/api";
+import { loadPage } from "@/lib/page-load";
+import { ScannerActions } from "@/components/market/ScannerActions";
+
+export const dynamic = "force-dynamic";
+
+export default async function TokenDetailPage({
+  params,
+}: {
+  params: Promise<{ chain: string; address: string }>;
+}) {
+  const { chain, address } = await params;
+  const loaded = await loadPage(async () => {
+    const [token, security] = await Promise.all([fetchTokenDetail(address), fetchMcieSecurityMint(address)]);
+    return { token, security };
+  });
+  if (loaded.error) {
+    return <ErrorState title="Token detail" detail={loaded.error} retryHref={`/market/tokens/${chain}/${address}`} />;
+  }
+  const token = loaded.data?.token;
+  if (!token) {
+    return <EmptyState title="Token detail" detail="No ingested token matches this address. Missing tokens are never invented." />;
+  }
+  const report = loaded.data?.security;
+  const checks = token.security?.security_assessment?.checks ?? report?.security_assessment?.checks ?? {};
+  const holders = report?.holder_distribution ?? {};
+  const activity = report?.wallet_activity ?? {};
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        kicker={`${token.chain} token`}
+        title={tokenLabel(token.symbol, token.name, token.address)}
+        detail={token.note}
+      />
+      {token.chain !== chain ? (
+        <Banner tone="warn">Requested chain {chain} differs from persisted chain {token.chain}.</Banner>
+      ) : null}
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi label="Price USD" value={formatUsd(token.price_usd)} hint={token.price_state} />
+        <Kpi label="Volume 60m" value={formatUsd(token.volume_60m_usd)} />
+        <Kpi label="Liquidity" value={formatUsd(token.liquidity_usd)} />
+        <Kpi label="Verdict" value={token.verdict} />
+      </section>
+      <section className="rounded border border-border bg-card p-4">
+        <h2 className="text-sm font-medium">MCIE risk panel</h2>
+        <p className="mt-1 font-mono text-xs text-muted-foreground">{token.address}</p>
+        <dl className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {Object.entries(checks).map(([key, check]) => (
+            <div key={key}>
+              <dt className="font-mono text-xs text-muted-foreground">{key}</dt>
+              <dd>{check.status ?? "unverified"}</dd>
+              {check.reason ? <p className="text-xs text-muted-foreground">{check.reason}</p> : null}
+            </div>
+          ))}
+        </dl>
+        <div className="mt-4">
+          <ScannerActions address={token.address} chain={token.chain} />
+        </div>
+      </section>
+      <section className="grid gap-3 lg:grid-cols-2">
+        <div className="rounded border border-border bg-card p-4">
+          <h2 className="text-sm font-medium">Price and volume</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            No historical price or volume series is stored for this token. The figures above are the latest persisted snapshot.
+          </p>
+        </div>
+        <div className="rounded border border-border bg-card p-4">
+          <h2 className="text-sm font-medium">Holder concentration</h2>
+          {Object.keys(holders).length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">Holder distribution is unverified for this token.</p>
+          ) : (
+            <pre className="mt-2 overflow-x-auto font-mono text-xs text-muted-foreground">{JSON.stringify(holders, null, 2)}</pre>
+          )}
+        </div>
+      </section>
+      <section className="rounded border border-border bg-card p-4">
+        <h2 className="text-sm font-medium">Recent wallet activity</h2>
+        {Object.keys(activity).length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No recent swap sample is persisted for this token.</p>
+        ) : (
+          <pre className="mt-2 overflow-x-auto font-mono text-xs text-muted-foreground">{JSON.stringify(activity, null, 2)}</pre>
+        )}
+      </section>
+      {token.pairs.length === 0 ? (
+        <EmptyState title="Trading pairs" detail="No ingested pairs reference this token." />
+      ) : (
+        <div className="overflow-x-auto rounded border border-border bg-card">
+          <table className="terminal-table">
+            <thead>
+              <tr>
+                <th>Pair</th>
+                <th>Venue</th>
+                <th>Base</th>
+                <th>Quote</th>
+              </tr>
+            </thead>
+            <tbody>
+              {token.pairs.map((pair) => (
+                <tr key={pair.id}>
+                  <td>
+                    <Link href={`/market/pairs/${pair.pair_address}`} className="font-mono text-xs text-primary">
+                      {shortAddress(pair.pair_address)}
+                    </Link>
+                  </td>
+                  <td>{pair.venue}</td>
+                  <td>{pair.base_symbol || shortAddress(pair.base_address)}</td>
+                  <td>{pair.quote_symbol || shortAddress(pair.quote_address)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <StatusBadge label={token.security?.risk_classification || "unverified"} />
+    </div>
+  );
+}

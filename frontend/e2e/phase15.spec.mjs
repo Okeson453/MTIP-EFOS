@@ -16,16 +16,15 @@ test.describe("Phase 15 live deployment surfaces", () => {
     expect(body.trading_mode).toBe("paper");
 
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Overview Dashboard" })).toBeVisible();
-    await expect(page.getByText("Phase 15 · Live autonomous trading deployment")).toBeVisible();
-    await expect(page.getByText("1.0.0", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Executive Overview" })).toBeVisible();
+    await expect(page.getByText(/PAPER MODE/)).toBeVisible();
     await page.screenshot({ path: `${ARTIFACTS}/phase15_overview.png`, fullPage: true });
   });
 
   test("autonomous trading shows the live-readiness gate", async ({ page }) => {
     await page.goto("/trading");
-    await expect(page.getByRole("heading", { name: "Autonomous Trading" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Live readiness gate" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Live Execution and Orders" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Five-gate readiness checklist" })).toBeVisible();
     await expect(page.getByText(/blocked/i).first()).toBeVisible();
     await page.screenshot({ path: `${ARTIFACTS}/phase15_live_readiness.png`, fullPage: true });
   });
@@ -45,8 +44,8 @@ test.describe("Phase 15 live deployment surfaces", () => {
     expect((await readiness.json()).ready).toBeFalsy();
 
     await page.goto("/risk");
-    await expect(page.getByRole("heading", { name: "Risk Management" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Live readiness gate" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Risk Console RME" })).toBeVisible();
+    await expect(page.getByText(/live readiness blocked/i).first()).toBeVisible();
     await page.screenshot({ path: `${ARTIFACTS}/phase15_risk_management.png`, fullPage: true });
   });
 });
