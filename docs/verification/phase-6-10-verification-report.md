@@ -326,7 +326,34 @@ GitHub commit parents confirm that order: Phase 6 follows `9d9ebde`, Phase 7 fol
 
 Pre-audit local `HEAD` matched `github/main` at `10c8e61e378adacd8086d01731d82bd479c5c5fd`. The working tree contained only the audit remediations listed in section 8.
 
-Delivery commit after remediation and this report is recorded after push. `git ls-remote github main` must match local `HEAD`.
+Delivery commit after remediation and this report:
+
+```
+0249f14825b065f121243710faad953a39c8cadf
+```
+
+`git push -u github main` updated `10c8e61..0249f14`.  
+`git ls-remote github main` returned:
+
+```
+0249f14825b065f121243710faad953a39c8cadf	refs/heads/main
+```
+
+Local `HEAD` matched remote `main`.
+
+Verified commit history after that push:
+
+```
+0249f14825b065f121243710faad953a39c8cadf Remediate Phase 6-10 audit findings and add the verification report.
+10c8e61e378adacd8086d01731d82bd479c5c5fd Implement Phase 10 MLE multi-chain liquidity and execution.
+27106191a98f20f2b82f27902e54e64e9daa923c Implement Phase 9 HRE historical replay, backtesting, paper trading, and shadow portfolios.
+f03b7a15b1fdcc73f89043cdab9c8ec38ecd0268 Implement Phase 8 RME deterministic risk management and isolated signing.
+c141d6eb80683ef1272b4deb0450a555d2ca7ead Implement Phase 7 MAE six-agent orchestration with official xAI Grok.
+f4754ebc845fa3c2319d362f26295e860748fda9 Implement Phase 6 MSE quantitative strategies and opportunity scoring.
+9d9ebde24d28e387d183cc94643bc4656587fdec Record GitHub verification of the Phase 1-5 audit delivery.
+```
+
+This verification block is part of the audit delivery on `main`. After the report update is pushed, `git ls-remote github main` must match local `HEAD`.
 
 ## 10. Outstanding issues and technical limitations
 
