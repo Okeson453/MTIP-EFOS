@@ -111,7 +111,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             status = await client.get("/api/v1/system/status")
             assert status.status_code == 200
             body = status.json()
-            assert body["phase"] == 7
+            assert body["phase"] == 8
             assert body["counts"]["chains"] == 12
             assert "pnl" not in body
 
@@ -240,6 +240,26 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             assert costs.status_code == 200
             denied_run = await client.post("/api/v1/mae/runs")
             assert denied_run.status_code == 401
+
+            rme = await client.get("/api/v1/rme/status")
+            assert rme.status_code == 200
+            rme_body = rme.json()
+            assert rme_body["phase"] == 8
+            assert rme_body["mode"] in {"paper", "live", "emergency_suspension"}
+            assert rme_body["exposure"]["pnl_available"] is False
+            assessments = await client.get("/api/v1/rme/assessments")
+            assert assessments.status_code == 200
+            signer = await client.get("/api/v1/rme/signer")
+            assert signer.status_code == 200
+            assert signer.json()["keys_exposed"] is False
+            denied_emergency = await client.post(
+                "/api/v1/rme/emergency", json={"reason": "integration halt"}
+            )
+            assert denied_emergency.status_code == 401
+            denied_live = await client.post(
+                "/api/v1/rme/mode/live", json={"reason": "should stay blocked"}
+            )
+            assert denied_live.status_code == 401
 
             settings = get_settings()
             login = await client.post(

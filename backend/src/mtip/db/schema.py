@@ -33,6 +33,13 @@ SECTION_5_ENTITIES: tuple[str, ...] = (
     "notifications",
 )
 
+PHASE_8_TABLES: tuple[str, ...] = (
+    "operational_mode_state",
+    "risk_config",
+    "risk_authorizations",
+    "signing_attempts",
+)
+
 HYPERTABLES: tuple[tuple[str, str], ...] = (
     ("transactions", "block_time"),
     ("historical_balances", "as_of"),

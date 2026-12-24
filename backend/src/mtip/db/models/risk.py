@@ -1,4 +1,4 @@
-"""Risk assessments and stop events."""
+"""Risk assessments, stop events, operational mode, and signer ledgers."""
 
 from __future__ import annotations
 
@@ -7,7 +7,16 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Numeric, String
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -21,17 +30,41 @@ class RiskAssessment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "decision IN ('approve', 'reject', 'suspend')",
             name="decision",
         ),
+        CheckConstraint(
+            "phase IN ('pre', 'during', 'post')",
+            name="phase",
+        ),
     )
 
-    proposal_id: Mapped[uuid.UUID] = mapped_column(
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("trade_proposals.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
+    token_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tokens.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    position_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("positions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    order_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("orders.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    phase: Mapped[str] = mapped_column(String(16), nullable=False, default="pre")
     decision: Mapped[str] = mapped_column(String(16), nullable=False)
     reasons: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     limits_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    sized_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
     assessed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     deterministic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
@@ -87,3 +120,123 @@ class TrailingStopEvent(Base):
     trail_pct: Mapped[Decimal | None] = mapped_column(Numeric(8, 6), nullable=True)
     high_water_mark_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 18), nullable=True)
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class OperationalModeState(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Persisted operational mode. Live mode is never implied by process start."""
+
+    __tablename__ = "operational_mode_state"
+    __table_args__ = (
+        UniqueConstraint("profile", name="uq_operational_mode_state_profile"),
+        CheckConstraint(
+            "mode IN ('paper', 'live', 'emergency_suspension')",
+            name="mode",
+        ),
+        CheckConstraint(
+            "previous_mode IS NULL OR previous_mode IN ('paper', 'live', 'emergency_suspension')",
+            name="previous_mode",
+        ),
+        CheckConstraint(
+            "emergency_policy IN ('hold', 'flatten')",
+            name="emergency_policy",
+        ),
+    )
+
+    profile: Mapped[str] = mapped_column(String(64), nullable=False, default="default")
+    mode: Mapped[str] = mapped_column(String(32), nullable=False, default="paper")
+    previous_mode: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    live_activated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    live_activated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    emergency_triggered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    emergency_triggered_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    emergency_policy: Mapped[str] = mapped_column(String(16), nullable=False, default="hold")
+    reason: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+
+
+class RiskConfig(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Owner-controlled deterministic risk limits. Agents cannot mutate these."""
+
+    __tablename__ = "risk_config"
+    __table_args__ = (UniqueConstraint("profile", name="uq_risk_config_profile"),)
+
+    profile: Mapped[str] = mapped_column(String(64), nullable=False, default="default")
+    max_position_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
+    initial_stop_loss_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
+    trailing_activation_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
+    trailing_stop_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
+    max_daily_loss_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
+    max_drawdown_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
+    max_slippage_bps: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_concurrent_positions: Mapped[int] = mapped_column(Integer, nullable=False)
+    min_liquidity_usd: Mapped[Decimal] = mapped_column(Numeric(38, 8), nullable=False)
+    max_chain_exposure_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
+    max_cluster_exposure_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
+    max_strategy_exposure_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
+    paper_capital_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    emergency_policy: Mapped[str] = mapped_column(String(16), nullable=False, default="hold")
+    order_failure_timeout_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=120)
+
+
+class RiskAuthorization(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """RME authorization record required before the isolated signer may sign."""
+
+    __tablename__ = "risk_authorizations"
+    __table_args__ = (
+        UniqueConstraint("token", name="uq_risk_authorizations_token"),
+        UniqueConstraint("idempotency_key", name="uq_risk_authorizations_idempotency_key"),
+        CheckConstraint(
+            "status IN ('issued', 'consumed', 'revoked', 'expired')",
+            name="status",
+        ),
+    )
+
+    proposal_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("trade_proposals.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    assessment_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("risk_assessments.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    token: Mapped[str] = mapped_column(String(128), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="issued", index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SigningAttempt(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Idempotent signing ledger. Signatures are stored only after a real sign."""
+
+    __tablename__ = "signing_attempts"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_signing_attempts_idempotency_key"),
+        CheckConstraint(
+            "status IN ('rejected', 'signed', 'failed')",
+            name="status",
+        ),
+    )
+
+    authorization_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("risk_authorizations.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    chain_slug: Mapped[str] = mapped_column(String(32), nullable=False)
+    key_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    nonce: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    signature: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    broadcast: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

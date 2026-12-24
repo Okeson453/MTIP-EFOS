@@ -46,7 +46,7 @@ export function TerminalShell({ children, healthLabel }: Props) {
         <header className="flex items-center justify-between border-b border-terminal-line px-4 py-3 md:px-6">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.24em] text-terminal-muted">
-              Phase 7 · MAE agent orchestration
+              Phase 8 · RME risk and isolated signing
             </p>
             <p className="text-sm text-terminal-text">Institutional trading terminal</p>
           </div>

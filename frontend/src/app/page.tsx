@@ -1,4 +1,5 @@
 import { EmptyState } from "@/components/EmptyState";
+import { RiskControls } from "@/components/RiskControls";
 import { StatusPill } from "@/components/StatusPill";
 import {
   fetchHtisStatus,
@@ -8,6 +9,7 @@ import {
   fetchMaeStatus,
   fetchMseStatus,
   fetchReady,
+  fetchRmeStatus,
   fetchSubsystems,
   fetchSystemStatus,
   fetchWieStatus,
@@ -29,20 +31,23 @@ export default async function OverviewPage() {
   let wie: Awaited<ReturnType<typeof fetchWieStatus>> | null = null;
   let mse: Awaited<ReturnType<typeof fetchMseStatus>> | null = null;
   let mae: Awaited<ReturnType<typeof fetchMaeStatus>> | null = null;
+  let rme: Awaited<ReturnType<typeof fetchRmeStatus>> | null = null;
 
   try {
-    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae] = await Promise.all([
-      fetchSystemStatus(),
-      fetchReady(),
-      fetchSubsystems(),
-      fetchIngestionStatus(),
-      fetchMcieStatus(),
-      fetchMcieScanner(),
-      fetchHtisStatus(),
-      fetchWieStatus(),
-      fetchMseStatus(),
-      fetchMaeStatus(),
-    ]);
+    [system, ready, subsystems, ingestion, mcie, scanner, htis, wie, mse, mae, rme] =
+      await Promise.all([
+        fetchSystemStatus(),
+        fetchReady(),
+        fetchSubsystems(),
+        fetchIngestionStatus(),
+        fetchMcieStatus(),
+        fetchMcieScanner(),
+        fetchHtisStatus(),
+        fetchWieStatus(),
+        fetchMseStatus(),
+        fetchMaeStatus(),
+        fetchRmeStatus(),
+      ]);
   } catch (error) {
     statusError = error instanceof Error ? error.message : "Unable to reach the API";
   }
@@ -54,9 +59,10 @@ export default async function OverviewPage() {
         <h2 className="mt-1 text-2xl font-semibold">Overview Dashboard</h2>
         <p className="mt-2 max-w-3xl text-sm text-terminal-muted">
           Live backend health, adapter integrity, MCIE screening, HTIS reconstruction, WIE
-          relationship graphs, MSE opportunity scores, and MAE agent status. Wallet profit is shown
-          only from realized reconstruction. Opportunity scores stay blocked when security or
-          market-data integrity fails. Agent decisions are never fabricated.
+          relationship graphs, MSE opportunity scores, MAE agent status, and deterministic RME
+          controls. Wallet profit is shown only from realized reconstruction. Opportunity scores
+          stay blocked when security or market-data integrity fails. Agent decisions, exposure, and
+          signed transactions are never fabricated.
         </p>
       </div>
 
@@ -67,7 +73,10 @@ export default async function OverviewPage() {
           <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">
               <p className="font-mono text-xs text-terminal-muted">Trading mode</p>
-              <p className="mt-2 text-lg">{system?.trading_mode}</p>
+              <p className="mt-2 text-lg">{rme?.mode ?? system?.trading_mode}</p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                signer {rme?.signer.status ?? "not_ready"}
+              </p>
             </div>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">
               <p className="font-mono text-xs text-terminal-muted">Market data</p>
@@ -118,7 +127,21 @@ export default async function OverviewPage() {
                 heartbeat {mae?.heartbeat_ok ? "fresh" : "stale"}
               </p>
             </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">RME exposure</p>
+              <p className="mt-2 text-lg">
+                {rme?.exposure.exposure_available
+                  ? (rme.exposure.exposure_usd ?? "0")
+                  : "unavailable"}
+              </p>
+              <p className="mt-1 font-mono text-xs text-terminal-muted">
+                capital {rme?.exposure.capital_available ? rme.exposure.capital_usd : "unavailable"} ·
+                heartbeat {rme?.heartbeat_ok ? "fresh" : "stale"}
+              </p>
+            </div>
           </section>
+
+          {rme ? <RiskControls mode={rme.mode} /> : null}
 
           <section className="rounded border border-terminal-line bg-terminal-panel p-4">
             <h3 className="text-sm font-semibold">Dependency readiness</h3>

@@ -314,6 +314,113 @@ export async function fetchMaeCosts(): Promise<MaeStatus["costs"] & { by_agent?:
   return getJson("/api/v1/mae/costs");
 }
 
+export type RmeStatus = {
+  phase: number;
+  heartbeat_ok: boolean;
+  mode: string;
+  previous_mode: string | null;
+  live_activated_at: string | null;
+  emergency_triggered_at: string | null;
+  emergency_policy: string;
+  reason: string | null;
+  limits: Record<string, string | number | null>;
+  exposure: {
+    mode: string;
+    capital_usd: string | null;
+    capital_source: string;
+    capital_available: boolean;
+    exposure_usd: string | null;
+    exposure_available: boolean;
+    open_positions: number;
+    daily_loss_pct: string | null;
+    daily_loss_source: string;
+    drawdown_pct: string | null;
+    drawdown_source: string;
+    chain_exposure_usd: Record<string, string>;
+    prices_missing: number;
+    pnl_available: boolean;
+  };
+  counts: Record<string, number>;
+  signer: {
+    enabled: boolean;
+    ready: boolean;
+    status: string;
+    heartbeat_ok: boolean;
+  };
+  new_entries_allowed: boolean;
+  note: string;
+};
+
+export type RmeAssessment = {
+  id: string;
+  proposal_id: string | null;
+  token_id: string | null;
+  symbol: string | null;
+  address: string | null;
+  phase: string;
+  decision: string;
+  reasons: Record<string, unknown>;
+  sized_usd: string | null;
+  deterministic: boolean;
+  assessed_at: string;
+};
+
+export type RmeStopEvent = {
+  id: string;
+  position_id: string;
+  triggered_at: string;
+  trigger_price_usd: string | null;
+  status: string;
+  details: Record<string, unknown>;
+};
+
+export type RmeTrailingEvent = {
+  id: string;
+  position_id: string;
+  occurred_at: string;
+  event_type: string;
+  trail_pct: string | null;
+  high_water_mark_usd: string | null;
+  details: Record<string, unknown>;
+};
+
+export async function fetchRmeStatus(): Promise<RmeStatus> {
+  return getJson("/api/v1/rme/status");
+}
+
+export async function fetchRmeAssessments(): Promise<{
+  assessments: RmeAssessment[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/rme/assessments");
+}
+
+export async function fetchRmeStops(): Promise<{
+  events: RmeStopEvent[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/rme/stops");
+}
+
+export async function fetchRmeTrailing(): Promise<{
+  events: RmeTrailingEvent[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/rme/trailing");
+}
+
+export async function fetchRmeSigner(): Promise<{
+  enabled: boolean;
+  heartbeat_ok: boolean;
+  ready: boolean;
+  status: string;
+  keys_exposed: boolean;
+  broadcasts_mainnet: boolean;
+  note: string;
+}> {
+  return getJson("/api/v1/rme/signer");
+}
+
 export async function fetchIngestionStatus(): Promise<IngestionStatus> {
   return getJson<IngestionStatus>("/api/v1/ingestion/status");
 }

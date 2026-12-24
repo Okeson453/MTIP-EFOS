@@ -1,0 +1,155 @@
+"""Deterministic pre-, during-, and post-execution risk checks."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Literal
+
+from mtip.rme.sizing import size_position
+from mtip.rme.types import CheckResult, PreTradeContext, RiskLimits
+
+
+def evaluate_pre_trade(context: PreTradeContext, limits: RiskLimits) -> CheckResult:
+    reasons: list[str] = []
+    details: dict[str, object] = {
+        "mode": context.mode,
+        "capital_source": context.capital_source,
+        "daily_loss_source": context.daily_loss_source,
+        "drawdown_source": context.drawdown_source,
+        "correlation_status": context.correlation_status,
+        "mcie_verdict": context.mcie_verdict,
+    }
+
+    if context.mode == "emergency_suspension":
+        return CheckResult(
+            decision="suspend",
+            reasons=["emergency_suspension_blocks_new_entries"],
+            details=details,
+        )
+    if context.mode == "live" and context.capital_source != "ledger":
+        reasons.append("live_capital_unavailable")
+    if not context.integrity_reliable:
+        reasons.append("market_data_integrity_failed")
+        reasons.extend(context.integrity_reasons)
+    if context.mcie_verdict != "pass":
+        reasons.append("mcie_screening_not_passed")
+    if context.strategy_enabled is False:
+        reasons.append("strategy_disabled")
+    if context.open_position_count >= limits.max_concurrent_positions:
+        reasons.append("max_concurrent_positions_reached")
+    if context.liquidity_usd is None:
+        reasons.append("liquidity_unavailable")
+    elif context.liquidity_usd < limits.min_liquidity_usd:
+        reasons.append("liquidity_below_minimum")
+    if context.slippage_bps is not None and context.slippage_bps > limits.max_slippage_bps:
+        reasons.append("slippage_exceeds_limit")
+    if context.daily_loss_pct is None:
+        reasons.append("daily_loss_unavailable")
+    elif context.daily_loss_pct >= limits.max_daily_loss_pct:
+        reasons.append("daily_loss_limit_breached")
+    if context.drawdown_pct is None:
+        reasons.append("drawdown_unavailable")
+    elif context.drawdown_pct >= limits.max_drawdown_pct:
+        reasons.append("drawdown_limit_breached")
+
+    sized, size_reason = size_position(
+        capital_usd=context.capital_usd,
+        requested_size_usd=context.requested_size_usd,
+        limits=limits,
+    )
+    if size_reason is not None:
+        reasons.append(size_reason)
+    elif sized is not None and context.capital_usd is not None:
+        projected_chain = context.chain_exposure_usd + sized
+        projected_strategy = context.strategy_exposure_usd + sized
+        projected_cluster = context.cluster_exposure_usd + sized
+        if projected_chain > context.capital_usd * limits.max_chain_exposure_pct:
+            reasons.append("chain_exposure_limit_breached")
+        if (
+            context.strategy_enabled is not None
+            and projected_strategy > context.capital_usd * limits.max_strategy_exposure_pct
+        ):
+            reasons.append("strategy_exposure_limit_breached")
+        if (
+            context.correlation_status == "verified"
+            and projected_cluster > context.capital_usd * limits.max_cluster_exposure_pct
+        ):
+            reasons.append("correlated_cluster_exposure_limit_breached")
+        details["projected_chain_exposure_usd"] = str(projected_chain)
+        details["projected_strategy_exposure_usd"] = str(projected_strategy)
+        details["projected_cluster_exposure_usd"] = str(projected_cluster)
+
+    if reasons:
+        decision: Literal["approve", "reject", "suspend"] = (
+            "suspend" if "emergency_suspension_blocks_new_entries" in reasons else "reject"
+        )
+        return CheckResult(decision=decision, reasons=reasons, sized_usd=None, details=details)
+    return CheckResult(decision="approve", reasons=["deterministic_checks_passed"], sized_usd=sized)
+
+
+def evaluate_during_execution(
+    *,
+    mode: str,
+    order_status: str,
+    observed_slippage_bps: int | None,
+    limits: RiskLimits,
+    integrity_reliable: bool,
+) -> CheckResult:
+    reasons: list[str] = []
+    if mode == "emergency_suspension" and order_status in {"pending", "submitted", "partial"}:
+        reasons.append("emergency_suspension_cancels_pending_order")
+    if not integrity_reliable:
+        reasons.append("market_data_integrity_failed")
+    if order_status == "failed":
+        reasons.append("execution_failure_detected")
+    if observed_slippage_bps is not None and observed_slippage_bps > limits.max_slippage_bps:
+        reasons.append("slippage_exceeds_limit")
+    if reasons:
+        return CheckResult(decision="reject", reasons=reasons)
+    return CheckResult(decision="approve", reasons=["during_execution_checks_passed"])
+
+
+def evaluate_post_execution(
+    *,
+    filled: bool,
+    expected_price_usd: Decimal | None,
+    fill_price_usd: Decimal | None,
+    limits: RiskLimits,
+) -> CheckResult:
+    reasons: list[str] = []
+    if not filled:
+        reasons.append("execution_not_filled")
+    if fill_price_usd is None:
+        reasons.append("fill_price_unavailable")
+    elif expected_price_usd is not None and expected_price_usd > 0:
+        slip = abs(fill_price_usd - expected_price_usd) / expected_price_usd * Decimal(10000)
+        if slip > Decimal(limits.max_slippage_bps):
+            reasons.append("post_trade_slippage_exceeds_limit")
+    if reasons:
+        return CheckResult(decision="reject", reasons=reasons)
+    return CheckResult(decision="approve", reasons=["post_execution_checks_passed"])
+
+
+def stop_price(entry_price_usd: Decimal, stop_loss_pct: Decimal) -> Decimal:
+    return (entry_price_usd * (Decimal("1") + stop_loss_pct)).quantize(
+        Decimal("0.000000000000000001")
+    )
+
+
+def should_trigger_stop(*, current_price_usd: Decimal, stop_price_usd: Decimal) -> bool:
+    return current_price_usd <= stop_price_usd
+
+
+def trailing_activated(
+    *,
+    entry_price_usd: Decimal,
+    current_price_usd: Decimal,
+    activation_pct: Decimal,
+) -> bool:
+    return current_price_usd >= entry_price_usd * (Decimal("1") + activation_pct)
+
+
+def trailing_stop_price(*, high_water_mark_usd: Decimal, trail_pct: Decimal) -> Decimal:
+    return (high_water_mark_usd * (Decimal("1") - trail_pct)).quantize(
+        Decimal("0.000000000000000001")
+    )

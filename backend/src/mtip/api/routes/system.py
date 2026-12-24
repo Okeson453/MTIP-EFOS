@@ -15,6 +15,7 @@ from mtip.config import get_settings
 from mtip.core.subsystems import AGENT_HANDOFF, SUBSYSTEMS
 from mtip.db.models.chains import Chain
 from mtip.db.models.market import Token, TokenLaunch, TradingPair
+from mtip.db.models.risk import OperationalModeState
 from mtip.db.models.trading import Order, Position
 from mtip.db.models.wallets import TokenHolder, Wallet, WalletCluster, WalletRelationship
 
@@ -35,13 +36,17 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
     launch_count = await session.scalar(select(func.count()).select_from(TokenLaunch))
     cluster_count = await session.scalar(select(func.count()).select_from(WalletCluster))
     relationship_count = await session.scalar(select(func.count()).select_from(WalletRelationship))
+    mode_row = await session.scalar(
+        select(OperationalModeState).where(OperationalModeState.profile == "default")
+    )
+    trading_mode = mode_row.mode if mode_row is not None else "paper"
     return {
         "service": settings.app_name,
         "version": __version__,
         "environment": settings.environment,
-        "trading_mode": settings.trading_mode,
+        "trading_mode": trading_mode,
         "live_trading_enabled": settings.live_trading_enabled,
-        "phase": 7,
+        "phase": 8,
         "checks": checks,
         "counts": {
             "chains": int(chain_count or 0),
@@ -57,6 +62,7 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
         },
         "agent_handoff": list(AGENT_HANDOFF),
         "notes": [
+            "Phase 8 enforces deterministic RME checks and isolated transaction signing.",
             "Phase 7 orchestrates Scout, Filter, Analyst, Risk, Executor, and Logger.",
             "Unverified security properties are never treated as safe.",
             "A wallet is never classified as profitable from unrealized gains alone.",
@@ -67,6 +73,8 @@ async def system_status(session: AsyncSession = Depends(db_session)) -> dict[str
             "Grok agents never receive private keys and never sign transactions.",
             "When Grok is unavailable, monitoring continues and new proposals stay suspended.",
             "If market-data integrity fails, new trade eligibility is blocked.",
+            "Live mode requires explicit owner activation, RBAC, and a ready isolated signer.",
+            "Emergency suspension halts new entries and preserves the audit trail.",
         ],
     }
 
@@ -111,4 +119,7 @@ async def public_config() -> dict[str, Any]:
             "reasoning_model": settings.xai_reasoning_model,
         },
         "signer_enabled": settings.signer_enabled,
+        "paper_capital_usd": (
+            str(settings.paper_capital_usd) if settings.paper_capital_usd is not None else None
+        ),
     }

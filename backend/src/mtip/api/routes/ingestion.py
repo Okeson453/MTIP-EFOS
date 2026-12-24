@@ -48,7 +48,7 @@ async def ingestion_status(session: AsyncSession = Depends(db_session)) -> dict[
     tx_count = await session.scalar(select(func.count()).select_from(Transaction))
     wallet_count = await session.scalar(select(func.count()).select_from(Wallet))
     return {
-        "phase": 7,
+        "phase": 8,
         "ingestion_enabled": settings.ingestion_enabled,
         "heartbeat_ok": heartbeat_ok,
         "integrity": integrity.as_dict(),

@@ -63,3 +63,8 @@ test("MAE monitoring refuses placeholder agent outputs", () => {
   assert.match(navSource, /Placeholder outputs are never shown/);
   assert.match(navSource, /Suspended proposals are not fabricated/);
 });
+
+test("RME risk management refuses fabricated exposure", () => {
+  assert.match(navSource, /Exposure is never fabricated/);
+  assert.match(navSource, /signer readiness/);
+});

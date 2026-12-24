@@ -26,6 +26,7 @@ from mtip.mae.types import (
     HANDOFF_PREDECESSOR,
 )
 from mtip.providers.integrity import IntegrityStore
+from mtip.rme.persist import RmeStore
 from mtip.security.audit import record_audit_event
 
 logger = get_logger(__name__)
@@ -196,8 +197,13 @@ class MaeOrchestrator:
         executor = history.get("executor") or {}
         analyst = history.get("analyst") or {}
         grok_available = grok_available and self._grok_runtime_ok
+        mode_row = await RmeStore(self.session).load_mode()
+        operational_mode = mode_row.mode if mode_row is not None else "paper"
+        emergency = operational_mode == "emergency_suspension"
+        proposal_mode = "live" if operational_mode == "live" else "paper"
         if (
             grok_available
+            and not emergency
             and executor.get("decision") == "propose"
             and (history.get("filter") or {}).get("decision") == "pass"
             and (history.get("risk") or {}).get("decision") == "approve"
@@ -207,7 +213,7 @@ class MaeOrchestrator:
                 correlation_id=correlation_id,
                 token_id=token.id,
                 analyst_score=Decimal(str(score)) if score is not None else None,
-                mode=self.settings.trading_mode,
+                mode=proposal_mode,
             )
             proposal_created = True
             proposal_suspended = False
@@ -227,9 +233,15 @@ class MaeOrchestrator:
                 "mae.proposal.suspended",
                 {
                     "token_id": str(token.id),
-                    "reason": "required_intelligence_or_risk_authorization_unavailable"
-                    if not grok_available
-                    else "deterministic_gates_blocked_proposal",
+                    "reason": (
+                        "emergency_suspension_blocks_new_entries"
+                        if emergency
+                        else (
+                            "required_intelligence_or_risk_authorization_unavailable"
+                            if not grok_available
+                            else "deterministic_gates_blocked_proposal"
+                        )
+                    ),
                     "executor": executor.get("decision"),
                 },
                 idempotency_key=f"mae.proposal.suspended:{token.id}:{input_hash}",

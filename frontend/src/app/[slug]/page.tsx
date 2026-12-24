@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { AuditLog } from "@/components/AuditLog";
 import { EmptyState } from "@/components/EmptyState";
 import { RelationshipGraph } from "@/components/RelationshipGraph";
+import { RiskControls } from "@/components/RiskControls";
 import {
   fetchAdapterHealth,
   fetchChains,
@@ -22,6 +23,11 @@ import {
   fetchMaeExecutions,
   fetchMaeProposals,
   fetchMaeStatus,
+  fetchRmeAssessments,
+  fetchRmeSigner,
+  fetchRmeStatus,
+  fetchRmeStops,
+  fetchRmeTrailing,
   fetchPairs,
   fetchPortfolio,
   fetchPublicConfig,
@@ -646,10 +652,18 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
     }
 
     if (slug === "trading") {
-      const [status, proposals] = await Promise.all([fetchMaeStatus(), fetchMaeProposals()]);
+      const [status, proposals, rme] = await Promise.all([
+        fetchMaeStatus(),
+        fetchMaeProposals(),
+        fetchRmeStatus(),
+      ]);
       return (
         <div className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-4">
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Operational mode</p>
+              <p className="mt-2 text-lg">{rme.mode}</p>
+            </div>
             <div className="rounded border border-terminal-line bg-terminal-panel p-4">
               <p className="font-mono text-xs text-terminal-muted">MAE runtime</p>
               <p className="mt-2 text-lg">{status.runtime_status}</p>
@@ -664,6 +678,8 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
             </div>
           </div>
           <p className="text-sm text-terminal-muted">{status.note}</p>
+          <p className="text-sm text-terminal-muted">{rme.note}</p>
+          <RiskControls mode={rme.mode} />
           {proposals.proposals.length === 0 ? (
             <EmptyState
               title="Trade proposals"
@@ -809,6 +825,145 @@ async function SectionBody({ slug, emptyReason }: { slug: string; emptyReason: s
               </table>
             </div>
           ) : null}
+        </div>
+      );
+    }
+
+    if (slug === "risk") {
+      const [status, assessments, stops, trailing, signer] = await Promise.all([
+        fetchRmeStatus(),
+        fetchRmeAssessments(),
+        fetchRmeStops(),
+        fetchRmeTrailing(),
+        fetchRmeSigner(),
+      ]);
+      return (
+        <div className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-4">
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Mode</p>
+              <p className="mt-2 text-lg">{status.mode}</p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Exposure USD</p>
+              <p className="mt-2 text-lg">
+                {status.exposure.exposure_available
+                  ? (status.exposure.exposure_usd ?? "0")
+                  : "unavailable"}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Capital USD</p>
+              <p className="mt-2 text-lg">
+                {status.exposure.capital_available
+                  ? status.exposure.capital_usd
+                  : "unavailable"}
+              </p>
+            </div>
+            <div className="rounded border border-terminal-line bg-terminal-panel p-4">
+              <p className="font-mono text-xs text-terminal-muted">Signer</p>
+              <p className="mt-2 text-lg">{signer.status}</p>
+            </div>
+          </div>
+          <p className="text-sm text-terminal-muted">{status.note}</p>
+          <p className="text-sm text-terminal-muted">{signer.note}</p>
+          <RiskControls mode={status.mode} />
+          <section className="rounded border border-terminal-line bg-terminal-panel p-4">
+            <h3 className="text-sm font-semibold">Deterministic limits</h3>
+            <pre className="mt-3 overflow-x-auto font-mono text-xs text-terminal-muted">
+              {JSON.stringify(status.limits, null, 2)}
+            </pre>
+          </section>
+          {assessments.assessments.length === 0 ? (
+            <EmptyState
+              title="Risk assessments"
+              detail={assessments.empty_reason || emptyReason}
+            />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Token</th>
+                    <th>Phase</th>
+                    <th>Decision</th>
+                    <th>Size USD</th>
+                    <th>Assessed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {assessments.assessments.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2">
+                        {row.address
+                          ? tokenLabel(row.symbol, null, row.address)
+                          : (row.token_id ?? "unscoped")}
+                      </td>
+                      <td className="font-mono">{row.phase}</td>
+                      <td>{row.decision}</td>
+                      <td className="font-mono">{row.sized_usd ?? "—"}</td>
+                      <td className="font-mono text-xs">{row.assessed_at}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {stops.events.length === 0 ? (
+            <EmptyState title="Stop-loss events" detail={stops.empty_reason || "No stop-loss events are recorded."} />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Position</th>
+                    <th>Status</th>
+                    <th>Trigger price</th>
+                    <th>Triggered</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stops.events.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2 font-mono text-xs">{row.position_id}</td>
+                      <td>{row.status}</td>
+                      <td className="font-mono">{row.trigger_price_usd ?? "unavailable"}</td>
+                      <td className="font-mono text-xs">{row.triggered_at}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {trailing.events.length === 0 ? (
+            <EmptyState
+              title="Trailing-stop events"
+              detail={trailing.empty_reason || "No trailing-stop events are recorded."}
+            />
+          ) : (
+            <div className="overflow-x-auto rounded border border-terminal-line bg-terminal-panel">
+              <table className="terminal-table w-full text-left text-sm">
+                <thead className="font-mono text-xs uppercase text-terminal-muted">
+                  <tr>
+                    <th className="px-4 py-3">Position</th>
+                    <th>Event</th>
+                    <th>Trail</th>
+                    <th>High water</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trailing.events.map((row) => (
+                    <tr key={row.id} className="border-t border-terminal-line">
+                      <td className="px-4 py-2 font-mono text-xs">{row.position_id}</td>
+                      <td>{row.event_type}</td>
+                      <td className="font-mono">{row.trail_pct ?? "—"}</td>
+                      <td className="font-mono">{row.high_water_mark_usd ?? "unavailable"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       );
     }

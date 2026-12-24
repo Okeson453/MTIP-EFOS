@@ -16,7 +16,15 @@ from mtip.db.models.market import LiquidityPool, Token, TokenLaunch, TokenPerfor
 from mtip.db.models.mcie import DiscoverySignal, McieScreeningConfig, TokenIntelligenceReport
 from mtip.db.models.mse import MarketRegimeSnapshot, OpportunityScoreHistory
 from mtip.db.models.research import HistoricalBacktest, PaperTrade
-from mtip.db.models.risk import RiskAssessment, StopLossEvent, TrailingStopEvent
+from mtip.db.models.risk import (
+    OperationalModeState,
+    RiskAssessment,
+    RiskAuthorization,
+    RiskConfig,
+    SigningAttempt,
+    StopLossEvent,
+    TrailingStopEvent,
+)
 from mtip.db.models.trading import (
     Order,
     PortfolioBalance,
@@ -59,8 +67,12 @@ __all__ = [
     "PortfolioBalance",
     "Position",
     "ProcessedEvent",
+    "OperationalModeState",
     "RiskAssessment",
+    "RiskAuthorization",
+    "RiskConfig",
     "Role",
+    "SigningAttempt",
     "SigningKeyRef",
     "StopLossEvent",
     "StrategySignal",

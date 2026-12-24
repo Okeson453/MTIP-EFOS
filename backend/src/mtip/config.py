@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _OPTIONAL_SECRET_FIELDS = (
     "xai_api_key",
+    "signer_internal_token",
     "helius_api_key",
     "birdeye_api_key",
     "bitquery_api_key",
@@ -75,6 +76,11 @@ class Settings(BaseSettings):
     max_daily_loss_pct: Decimal = Decimal("0.05")
     max_slippage_bps: int = 150
     max_concurrent_positions: int = 5
+    paper_capital_usd: Decimal | None = None
+    rme_enabled: bool = True
+    rme_interval_seconds: int = 30
+    rme_heartbeat_ttl_seconds: int = 180
+    rme_order_failure_timeout_seconds: int = 120
 
     screen_top10_holder_max_pct: Decimal = Decimal("0.25")
     screen_min_volume_60m_usd: Decimal = Decimal("40000")
@@ -124,6 +130,9 @@ class Settings(BaseSettings):
 
     signer_enabled: bool = False
     signer_socket_path: str = "/run/mtip/signer.sock"
+    signer_url: str = "http://signer:8010"
+    signer_internal_token: SecretStr = SecretStr("dev-only-signer-internal-token")
+    signer_heartbeat_ttl_seconds: int = 180
 
     # --- Phase 2 public RPC defaults (comma-separated failover lists) ---
     solana_rpc_urls: str = "https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com"
@@ -219,7 +228,12 @@ class Settings(BaseSettings):
             raise ValueError("database_url must use the postgresql+asyncpg:// scheme")
         return value
 
-    @field_validator("xai_input_cost_per_million", "xai_output_cost_per_million", mode="before")
+    @field_validator(
+        "xai_input_cost_per_million",
+        "xai_output_cost_per_million",
+        "paper_capital_usd",
+        mode="before",
+    )
     @classmethod
     def empty_cost_to_none(cls, value: object) -> object:
         if value is None or value == "":

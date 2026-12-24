@@ -59,8 +59,19 @@ async def _check_dependencies() -> dict[str, Any]:
         "status": "configured" if settings.grok_configured else "not_configured",
         "required_for_readiness": False,
     }
+    signer_ready = None
+    try:
+        signer_ready = await get_redis().get("mtip:signer:ready")
+    except Exception:  # noqa: BLE001
+        signer_ready = None
+    if not settings.signer_enabled:
+        signer_status = "disabled"
+    elif signer_ready == "ready":
+        signer_status = "ready"
+    else:
+        signer_status = "not_ready"
     checks["signer"] = {
-        "status": "enabled" if settings.signer_enabled else "disabled",
+        "status": signer_status,
         "required_for_readiness": False,
     }
     return checks

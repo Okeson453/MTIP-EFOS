@@ -57,7 +57,7 @@ SUBSYSTEMS: tuple[Subsystem, ...] = (
         "RME",
         "Risk Management Engine",
         8,
-        "pending",
+        "active",
         "Deterministic portfolio, position, and emergency-shutdown controls.",
     ),
     Subsystem(

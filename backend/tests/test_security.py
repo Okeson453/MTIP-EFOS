@@ -34,7 +34,7 @@ def test_signer_rejects_key_material() -> None:
 
 
 @pytest.mark.asyncio
-async def test_signer_disabled_in_phase_1() -> None:
+async def test_signer_disabled_by_default() -> None:
     settings = Settings(
         _env_file=None,
         database_url="postgresql+asyncpg://mtip:mtip@localhost:5432/mtip",

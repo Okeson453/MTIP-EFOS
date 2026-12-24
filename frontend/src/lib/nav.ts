@@ -84,8 +84,8 @@ export const NAV_SECTIONS: NavSection[] = [
     href: "/trading",
     id: "trading",
     label: "Autonomous Trading",
-    phase: 7,
-    summary: "Operational mode, agent handoff, and execution status.",
+    phase: 8,
+    summary: "Operational mode, emergency suspension, agent handoff, and execution status.",
     emptyReason: "Trade proposals appear only after a live MAE handoff. Suspended proposals are not fabricated.",
   },
   {
@@ -117,8 +117,8 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "risk",
     label: "Risk Management",
     phase: 8,
-    summary: "Deterministic limits, circuit breakers, and emergency suspension.",
-    emptyReason: "Risk assessments appear after the RME is implemented.",
+    summary: "Deterministic limits, live exposure, stop rules, signer readiness, and emergency suspension.",
+    emptyReason: "Risk assessments appear after the RME worker records a deterministic decision. Exposure is never fabricated.",
   },
   {
     href: "/backtesting",
