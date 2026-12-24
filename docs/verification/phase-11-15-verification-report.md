@@ -241,7 +241,20 @@ Remediation commit:
 134b66882fe5923219d127bd53ba99b4fe5b6cee Remediate Phase 11-15 audit findings and add the verification report.
 ```
 
-The report-hash update that follows this paragraph is the final delivery commit. After push, `git ls-remote github main` must match local `HEAD`.
+Final delivery commit after the report-hash update:
+
+```
+838af148af8749559946b3f5d55ff07395a6f237 Record the Phase 11-15 audit delivery commit hash in the verification report.
+```
+
+`git push github HEAD:main` updated `0875957..838af14`.  
+`git ls-remote github main` returned:
+
+```
+838af148af8749559946b3f5d55ff07395a6f237	refs/heads/main
+```
+
+Local `HEAD` matched remote `main`. A later report-only correction, if present, must keep that same remote match after its own push.
 
 ## 10. Outstanding issues and technical limitations
 
