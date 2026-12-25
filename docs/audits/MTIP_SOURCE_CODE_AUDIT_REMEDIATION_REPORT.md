@@ -17,7 +17,7 @@ Performance work after the original findings is recorded in [MTIP_PERFORMANCE_OP
 | `mypy src` | passed |
 | Backend pytest before remediation | 177 passed, 2 skipped, 97.58s, coverage 49% (17,165 statements, 8,811 missed) |
 | Backend pytest on `e170396` | 222 passed, 2 skipped, coverage 59% (18,185 statements, 7,541 missed) |
-| Backend pytest after this continuation | 228 passed, 2 skipped, 188.47s, coverage 59% (18,278 statements, 7,552 missed) |
+| Backend pytest after this continuation | 228 passed, 2 skipped, coverage 59% (18,278 statements, 7,552 missed). After the AAL advisory-lock fix, a full rerun passed 228, 2 skipped, 239.50s |
 | Restart persistence | 1 passed as part of the full pytest run |
 | Signer engine / signer app coverage | 84% / 97% (were 0% / 0% before the original remediation) |
 | Frontend lint, typecheck, unit tests, build | passed; 15 unit tests |
@@ -134,7 +134,7 @@ Performance work after the original findings is recorded in [MTIP_PERFORMANCE_OP
 - Status: FIXED AND VERIFIED
 - Root cause: unpatched `orjson` 3.13.0 and Next.js nested `postcss` 8.4.31 were present. Verification also required a single Alembic head, secret scan, and the full lint/test/build set.
 - Files: `backend/pyproject.toml`, JSON import sites, `frontend/package.json`, `frontend/package-lock.json`, `SECURITY.md`
-- Implementation: runtime JSON uses `meteorjson` 3.13.0, the API-compatible maintained replacement for unpatched `orjson`. Next.js 15.5.31 keeps patched `postcss` 8.5.35 through `overrides.next.postcss`. Next.js 16 was not taken because that advertised fix is a major upgrade. Lockfiles were regenerated. Migrations `0014` through `0016` keep a single head. This continuation also made opportunity detail load by token id instead of the latest 200-row board, and made concurrent AAL alert inserts idempotent so a unique `dedupe_key` race cannot 500 an alert cycle.
+- Implementation: runtime JSON uses `meteorjson` 3.13.0, the API-compatible maintained replacement for unpatched `orjson`. Next.js 15.5.31 keeps patched `postcss` 8.5.35 through `overrides.next.postcss`. Next.js 16 was not taken because that advertised fix is a major upgrade. Lockfiles were regenerated. Migrations `0014` through `0016` keep a single head. This continuation also made opportunity detail load by token id instead of the latest 200-row board, and made concurrent AAL alert inserts idempotent. Each raise takes a transaction-scoped advisory lock on the dedupe key, then inserts or reuses the existing notification, so a unique `dedupe_key` race cannot 500 an alert cycle.
 - Tests and scans: ruff, mypy, pytest with coverage, frontend lint/typecheck/test/build, Playwright, dependency scan, secret scan, markdown link check, Alembic upgrade/downgrade
 - Remaining risk: `pip-audit` skips the local `mtip` package because it is not published on PyPI. Next.js 16 remains an optional future major upgrade.
 

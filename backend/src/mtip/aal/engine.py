@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -96,6 +97,10 @@ class AalEngine:
         return summary
 
     async def _raise(self, candidate: AlertCandidate) -> bool:
+        await self.session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:dedupe_key))"),
+            {"dedupe_key": candidate.dedupe_key},
+        )
         existing = await self.store.alert_by_dedupe(candidate.dedupe_key)
         if existing is not None and existing.status in OPEN_STATUSES:
             return False
