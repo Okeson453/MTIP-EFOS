@@ -74,6 +74,13 @@ PHASE_15_TABLES: tuple[str, ...] = (
     "reconciliation_runs",
 )
 
+AUDIT_REMEDIATION_TABLES: tuple[str, ...] = (
+    "auth_sessions",
+    "risk_reservations",
+    "portfolio_equity_snapshots",
+    "chain_nonce_reservations",
+)
+
 HYPERTABLES: tuple[tuple[str, str], ...] = (
     ("transactions", "block_time"),
     ("historical_balances", "as_of"),

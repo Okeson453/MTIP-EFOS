@@ -1,30 +1,66 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { clientJson } from "@/lib/client-api";
 import { useSession } from "@/lib/session";
 
 export function LoginForm({ mfaEnrolled }: { mfaEnrolled: boolean }) {
   const { session, signIn, signOut } = useSession();
-  const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("owner@localhost");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [identity, setIdentity] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  async function finishLogin(token: string) {
+    const me = await clientJson<{ email: string; roles: string[] }>("/api/v1/auth/me", { token });
+    setIdentity(`${me.email} · ${me.roles.join(", ")}`);
+    const next = searchParams.get("next") || "/";
+    window.location.assign(next.startsWith("/") ? next : "/");
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
     try {
       const next = await signIn(email, password);
-      const me = await clientJson<{ email: string; roles: string[] }>("/api/v1/auth/me", { token: next.token });
-      setIdentity(`${me.email} · ${me.roles.join(", ")}`);
-      router.refresh();
+      await finishLogin(next.token);
     } catch (caught) {
+      const mfa = caught as Error & { mfaToken?: string };
+      if (mfa.mfaToken) {
+        setMfaToken(mfa.mfaToken);
+        setError(null);
+        setMessage("Enter the TOTP code to finish signing in.");
+        return;
+      }
       setError(caught instanceof Error ? caught.message : "Sign-in failed");
+    }
+  }
+
+  async function onMfaLogin(event: FormEvent) {
+    event.preventDefault();
+    if (!mfaToken) {
+      return;
+    }
+    setError(null);
+    try {
+      const payload = await clientJson<{ access_token: string; roles?: string[] }>("/api/v1/auth/mfa/verify", {
+        method: "POST",
+        token: null,
+        body: JSON.stringify({ mfa_token: mfaToken, code }),
+      });
+      sessionStorage.setItem(
+        "mtip.session",
+        JSON.stringify({ token: payload.access_token, email, roles: payload.roles ?? [] }),
+      );
+      document.cookie = `mtip_session=${payload.access_token}; Path=/; SameSite=Lax`;
+      window.location.assign(searchParams.get("next") || "/");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "MFA verification failed");
     }
   }
 
@@ -61,6 +97,17 @@ export function LoginForm({ mfaEnrolled }: { mfaEnrolled: boolean }) {
           Sign in
         </button>
       </form>
+      {mfaToken ? (
+        <form onSubmit={onMfaLogin} className="space-y-2">
+          <label className="block text-sm">
+            Login TOTP code
+            <input className="mt-1 w-full rounded border border-input bg-background px-3 py-2 font-mono" value={code} onChange={(event) => setCode(event.target.value)} />
+          </label>
+          <button type="submit" className="rounded border border-border px-3 py-2 text-sm">
+            Verify login MFA
+          </button>
+        </form>
+      ) : null}
       {session ? (
         <div className="space-y-3">
           <p className="text-sm">{identity || session.email}</p>

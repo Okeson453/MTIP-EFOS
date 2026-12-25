@@ -50,6 +50,7 @@ export default async function ChainsPage({
               <th>Latest ref</th>
               <th>RPC</th>
               <th>Execution</th>
+              <th>Capabilities</th>
               <th>Tokens</th>
             </tr>
           </thead>
@@ -63,6 +64,14 @@ export default async function ChainsPage({
                 <td className="num">{chain.latest_ref ?? "unavailable"}</td>
                 <td>{chain.rpc_ok ? "ok" : "down"}</td>
                 <td>{chain.execution_supported ? "full execution adapter" : "reachability-only"}</td>
+                <td className="font-mono text-xs">
+                  {chain.capabilities
+                    ? Object.entries(chain.capabilities)
+                        .filter(([, enabled]) => enabled)
+                        .map(([name]) => name)
+                        .join(", ") || "none"
+                    : "unreported"}
+                </td>
                 <td className="num">{chain.token_count}</td>
               </tr>
             ))}

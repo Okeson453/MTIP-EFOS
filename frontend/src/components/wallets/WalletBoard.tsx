@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { EmptyState, StatusBadge } from "@/components/ui/states";
 import { SortableTable } from "@/components/ui/SortableTable";
-import { formatUsd, shortAddress, type HtisWallet } from "@/lib/api";
+import type { HtisWallet } from "@/lib/api";
+import { formatUsd, shortAddress } from "@/lib/format";
 import { useChainFilter } from "@/lib/chain-filter";
 import { filterByChain } from "@/lib/ui-logic";
 

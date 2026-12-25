@@ -12,8 +12,10 @@ from mtip.config import Settings
 async def collect_health(redis: RedisClient, settings: Settings) -> dict[str, Any]:
     workers: list[dict[str, Any]] = []
     stale: list[str] = []
+    values = await redis.mget([key for _name, key in WORKER_HEARTBEATS])
+    heartbeats = dict(zip((name for name, _key in WORKER_HEARTBEATS), values, strict=True))
     for name, key in WORKER_HEARTBEATS:
-        value = await redis.get(key)
+        value = heartbeats.get(name)
         required = True
         if name == "signer" and not settings.signer_enabled:
             status = "disabled"

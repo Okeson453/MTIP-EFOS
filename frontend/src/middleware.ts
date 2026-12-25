@@ -4,7 +4,14 @@ import type { NextRequest } from "next/server";
 const RESERVED = new Set(["new", "clusters", "watchlists", "import"]);
 
 export function middleware(request: NextRequest) {
-  const match = request.nextUrl.pathname.match(/^\/wallets\/([^/]+)$/);
+  const path = request.nextUrl.pathname;
+  if (path !== "/login" && !request.cookies.get("mtip_session")?.value) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.searchParams.set("next", path);
+    return NextResponse.redirect(url);
+  }
+  const match = path.match(/^\/wallets\/([^/]+)$/);
   if (!match) {
     return NextResponse.next();
   }
@@ -18,5 +25,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/wallets/:address"],
+  matcher: ["/((?!_next/static|_next/image|favicon.svg|login).*)"],
 };

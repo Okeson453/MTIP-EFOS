@@ -16,7 +16,7 @@ from mtip.db.models.deployment import EncryptedSecret, SecretRotationEvent
 from mtip.deployment.store import DeploymentStore
 from mtip.security.audit import record_audit_event
 from mtip.security.crypto import decrypt_secret, encrypt_secret
-from mtip.security.mfa import confirm_mfa, enroll_mfa, mfa_status, verify_mfa_code
+from mtip.security.mfa import confirm_mfa, enroll_mfa, mfa_status
 from mtip.security.rbac import Permission, RoleName
 
 router = APIRouter(prefix="/api/v1/security", tags=["security"])
@@ -128,12 +128,16 @@ async def write_vault(
     principal.require(Permission.CONFIG_WRITE)
     _require_owner(principal)
     settings = get_settings()
-    await verify_mfa_code(
+    from mtip.security.stepup import require_step_up
+
+    await require_step_up(
         session,
         settings=settings,
         redis=get_redis(),
         user=principal.user,
-        code=body.mfa_code,
+        auth_session=None,
+        session_jti=principal.session_jti,
+        mfa_code=body.mfa_code,
     )
     if body.name.startswith("signer_") or "private" in body.name or "seed" in body.name:
         raise HTTPException(
@@ -172,12 +176,16 @@ async def rotate_secrets(
     principal.require(Permission.CONFIG_WRITE)
     _require_owner(principal)
     settings = get_settings()
-    await verify_mfa_code(
+    from mtip.security.stepup import require_step_up
+
+    await require_step_up(
         session,
         settings=settings,
         redis=get_redis(),
         user=principal.user,
-        code=body.mfa_code,
+        auth_session=None,
+        session_jti=principal.session_jti,
+        mfa_code=body.mfa_code,
     )
     store = DeploymentStore(session)
     records = await store.vault_records()

@@ -11,6 +11,14 @@ from mtip.config import Settings
 _client: RedisClient | None = None
 
 
+def _decode(value: object) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, bytes):
+        return value.decode("utf-8")
+    return str(value)
+
+
 class RedisClient:
     def __init__(self, redis: Redis[Any]) -> None:
         self._redis = redis
@@ -25,14 +33,29 @@ class RedisClient:
 
     async def get(self, key: str) -> str | None:
         value = await self._redis.get(key)
-        if value is None:
-            return None
-        if isinstance(value, bytes):
-            return value.decode("utf-8")
-        return str(value)
+        return _decode(value)
+
+    async def mget(self, keys: list[str]) -> list[str | None]:
+        if not keys:
+            return []
+        values = await self._redis.mget(keys)
+        return [_decode(value) for value in values]
 
     async def set(self, key: str, value: str, *, ttl_seconds: int | None = None) -> None:
         await self._redis.set(key, value, ex=ttl_seconds)
+
+    async def set_nx(self, key: str, value: str, *, ttl_seconds: int) -> bool:
+        acquired = await self._redis.set(key, value, nx=True, ex=ttl_seconds)
+        return bool(acquired)
+
+    async def delete(self, key: str) -> None:
+        await self._redis.delete(key)
+
+    async def incr(self, key: str, *, ttl_seconds: int) -> int:
+        count = int(await self._redis.incr(key))
+        if count == 1:
+            await self._redis.expire(key, ttl_seconds)
+        return count
 
     async def acquire_idempotency(self, key: str, *, ttl_seconds: int = 86400) -> bool:
         """Return True if this caller acquired the idempotency key."""

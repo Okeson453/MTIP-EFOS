@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -15,6 +16,7 @@ from mtip.core.time import utcnow
 from mtip.db.models.trading import TradeProposal
 from mtip.ingestion.publisher import IngestionPublisher
 from mtip.logging import get_logger
+from mtip.metrics import EXECUTION_LATENCY
 from mtip.mle.adapters.evm import (
     EvmExecutionAdapter,
     approve_data,
@@ -26,6 +28,7 @@ from mtip.mle.adapters.evm import (
 from mtip.mle.adapters.registry import build_execution_adapters
 from mtip.mle.adapters.solana import SolanaExecutionAdapter
 from mtip.mle.evm_tx import signed_eip1559, unsigned_eip1559
+from mtip.mle.freshness import proposal_is_expired, quote_is_stale
 from mtip.mle.gates import LiveGate, evaluate_live_gate
 from mtip.mle.persist import MleStore
 from mtip.mle.reconcile import reconcile_ledger
@@ -124,6 +127,15 @@ class MleEngine:
         adapter = self.adapters.get(chain)
         if adapter is None:
             return {"available": False, "reason": "unknown_chain", "broadcast": False}
+        from mtip.chains.capabilities import capabilities_for
+
+        if not capabilities_for(chain).quote:
+            return {
+                "available": False,
+                "reason": f"quote_unsupported_for_{chain}",
+                "broadcast": False,
+                "chain": chain,
+            }
         quote = await adapter.quote(request)
         if not isinstance(quote, dict):
             return {"available": False, "reason": "invalid_quote", "broadcast": False}
@@ -199,6 +211,21 @@ class MleEngine:
             }:
                 continue
             emergency_sell = proposal.side == "sell" and emergency_exit_allowed
+            if not emergency_sell and proposal_is_expired(
+                proposal.created_at,
+                max_age_seconds=self.settings.proposal_max_age_seconds,
+            ):
+                proposal.status = "expired"
+                from mtip.rme.reservations import release_reservation
+
+                await release_reservation(
+                    self.session, proposal_id=proposal.id, reason="proposal_expired"
+                )
+                await self._block(
+                    proposal, "proposal_expired", chain.id if chain is not None else None
+                )
+                blocked += 1
+                continue
             if not gate.allowed and not emergency_sell:
                 await self.store.record_attempt(
                     idempotency_key=f"mle.gate:{proposal.id}",
@@ -319,6 +346,7 @@ class MleEngine:
                 await self._block(proposal, "sol_price_or_order_size_unavailable", chain_id)
                 return
             amount = sized
+        quote_started = time.perf_counter()
         quote = await adapter.quote(
             {
                 "input_mint": input_mint,
@@ -326,6 +354,9 @@ class MleEngine:
                 "amount": amount,
                 "slippage_bps": min(int(limits.max_slippage_bps), 150),
             }
+        )
+        EXECUTION_LATENCY.labels(stage="quote", chain="solana").observe(
+            time.perf_counter() - quote_started
         )
         await self.store.record_attempt(
             idempotency_key=f"mle.quote:{proposal.id}",
@@ -339,6 +370,9 @@ class MleEngine:
         )
         if not quote.get("available"):
             await self._block(proposal, str(quote.get("reason") or "quote_unavailable"), chain_id)
+            return
+        if quote_is_stale(quote, max_age_seconds=self.settings.max_quote_age_seconds):
+            await self._block(proposal, "quote_stale", chain_id)
             return
         impact_bps = _impact_bps(quote.get("price_impact_pct"))
         if impact_bps is None or impact_bps > int(limits.max_slippage_bps):
@@ -358,7 +392,11 @@ class MleEngine:
             await self._block(proposal, str(built.get("reason")), chain_id)
             return
         unsigned = str(built["swap_transaction"])
+        simulate_started = time.perf_counter()
         simulation = await adapter.simulate(unsigned)
+        EXECUTION_LATENCY.labels(stage="simulation", chain="solana").observe(
+            time.perf_counter() - simulate_started
+        )
         await self.store.record_attempt(
             idempotency_key=f"mle.simulate:{proposal.id}",
             stage="simulate",
@@ -411,6 +449,11 @@ class MleEngine:
         if signed.get("status") != "signed" or not signed.get("signature"):
             order.status = "failed"
             order.failure_reason = str(signed.get("reason") or "signing_failed")
+            from mtip.rme.reservations import release_reservation
+
+            await release_reservation(
+                self.session, proposal_id=proposal.id, reason="signing_failed"
+            )
             return
         signature = bytes.fromhex(str(signed["signature"]))
         assembled = encode_transaction(insert_signature(decode_transaction(unsigned), signature))
@@ -430,6 +473,11 @@ class MleEngine:
         if not broadcast.get("ok"):
             order.status = "failed"
             order.failure_reason = str(broadcast.get("reason") or "broadcast_failed")
+            from mtip.rme.reservations import release_reservation
+
+            await release_reservation(
+                self.session, proposal_id=proposal.id, reason="broadcast_failed"
+            )
             return
         order.status = "submitted"
         order.tx_hash = str(broadcast["tx_hash"])
@@ -487,12 +535,19 @@ class MleEngine:
             return
         token_in = adapter.config["wrapped_native"] if proposal.side == "buy" else token_address
         token_out = token_address if proposal.side == "buy" else adapter.config["wrapped_native"]
+        quote_started = time.perf_counter()
         quote = await adapter.quote(
             {"token_in": token_in, "token_out": token_out, "amount": amount_in}
+        )
+        EXECUTION_LATENCY.labels(stage="quote", chain=adapter.slug).observe(
+            time.perf_counter() - quote_started
         )
         if not quote.get("available"):
             reason = str(quote.get("reason") or "evm_quote_unavailable")
             await self._block(proposal, reason, chain_id)
+            return
+        if quote_is_stale(quote, max_age_seconds=self.settings.max_quote_age_seconds):
+            await self._block(proposal, "quote_stale", chain_id)
             return
         amount_out = int(str(quote.get("amount_out") or "0"))
         min_out = amount_out * (10_000 - slippage_bps) // 10_000
@@ -694,17 +749,30 @@ class MleEngine:
         if nonce is None:
             await self._block(proposal, "evm_nonce_unavailable", chain_id)
             return False
+        await self.store.reconcile_nonces(chain_id=chain_id, address=owner, observed_pending=nonce)
         reserved = await self.store.reserve_nonce(
-            chain_id=chain_id, address=owner, observed_pending=nonce
+            chain_id=chain_id,
+            address=owner,
+            observed_pending=nonce,
+            proposal_key=f"mle.nonce:{proposal.id}:{step}",
         )
         fees = await adapter.priority_fees()
         max_fee = fees.get("max_fee_per_gas")
         max_priority = fees.get("max_priority_fee_per_gas")
         if max_fee is None or max_priority is None:
-            await self.store.release_nonce(chain_id=chain_id, address=owner, reserved=reserved)
+            await self.store.release_nonce(
+                chain_id=chain_id,
+                address=owner,
+                reserved=reserved,
+                proposal_key=f"mle.nonce:{proposal.id}:{step}",
+            )
             await self._block(proposal, "eip1559_fee_unavailable", chain_id)
             return False
+        simulate_started = time.perf_counter()
         simulation = await adapter.simulate(json_call(to, data, owner, value))
+        EXECUTION_LATENCY.labels(stage="simulation", chain=adapter.slug).observe(
+            time.perf_counter() - simulate_started
+        )
         gas_estimate = simulation.get("gas_estimate")
         await self.store.record_attempt(
             idempotency_key=f"mle.evm.{step}.simulate:{proposal.id}",
@@ -723,7 +791,12 @@ class MleEngine:
             },
         )
         if not simulation.get("ok") or not isinstance(gas_estimate, int) or gas_estimate <= 0:
-            await self.store.release_nonce(chain_id=chain_id, address=owner, reserved=reserved)
+            await self.store.release_nonce(
+                chain_id=chain_id,
+                address=owner,
+                reserved=reserved,
+                proposal_key=f"mle.nonce:{proposal.id}:{step}",
+            )
             reason = str(simulation.get("reason") or "evm_gas_estimate_unavailable")
             await self._block(proposal, reason, chain_id)
             return False
@@ -745,7 +818,6 @@ class MleEngine:
             authorization_token=authorization_token,
             idempotency_key=f"mle.sign:{proposal.id}:{step}",
             nonce=f"evm:{proposal.id}:{step}:{reserved}",
-            simulation_payload=json_call(to, data, owner, value),
             purpose=purpose,
         )
         await self.store.record_attempt(
@@ -759,7 +831,17 @@ class MleEngine:
             chain_id=chain_id,
         )
         if signed.get("status") != "signed" or not signed.get("signature"):
-            await self.store.release_nonce(chain_id=chain_id, address=owner, reserved=reserved)
+            await self.store.release_nonce(
+                chain_id=chain_id,
+                address=owner,
+                reserved=reserved,
+                proposal_key=f"mle.nonce:{proposal.id}:{step}",
+            )
+            from mtip.rme.reservations import release_reservation
+
+            await release_reservation(
+                self.session, proposal_id=proposal.id, reason="signing_failed"
+            )
             if order is not None and consume_order:
                 order.status = "failed"
                 order.failure_reason = str(signed.get("reason") or "signing_failed")
@@ -786,6 +868,11 @@ class MleEngine:
             detail={"tx_hash": broadcast.get("tx_hash"), "step": step},
         )
         if not broadcast.get("ok"):
+            from mtip.rme.reservations import release_reservation
+
+            await release_reservation(
+                self.session, proposal_id=proposal.id, reason="broadcast_failed"
+            )
             if order is not None and consume_order:
                 order.status = "failed"
                 order.failure_reason = str(broadcast.get("reason") or "broadcast_failed")
@@ -797,6 +884,10 @@ class MleEngine:
                 )
             return False
         tx_hash = str(broadcast["tx_hash"])
+        await self.store.mark_nonce_submitted(
+            proposal_key=f"mle.nonce:{proposal.id}:{step}",
+            tx_hash=tx_hash,
+        )
         if order is not None and consume_order:
             order.status = "submitted"
             order.tx_hash = tx_hash
@@ -820,14 +911,20 @@ class MleEngine:
     async def _wait_for_evm_confirmation(self, adapter: EvmExecutionAdapter, tx_hash: str) -> bool:
         import asyncio
 
-        for _ in range(8):
-            status = await adapter.confirm(tx_hash)
-            if status.get("status") == "confirmed":
-                return True
-            if status.get("status") == "failed":
-                return False
-            await asyncio.sleep(1.5)
-        return False
+        started = time.perf_counter()
+        try:
+            for _ in range(8):
+                status = await adapter.confirm(tx_hash)
+                if status.get("status") == "confirmed":
+                    return True
+                if status.get("status") == "failed":
+                    return False
+                await asyncio.sleep(1.5)
+            return False
+        finally:
+            EXECUTION_LATENCY.labels(stage="confirmation", chain=adapter.slug).observe(
+                time.perf_counter() - started
+            )
 
     async def _live_exit_authorized(self, token_id: uuid.UUID) -> bool:
         from sqlalchemy import select
@@ -914,6 +1011,7 @@ class MleEngine:
             adapter = self.adapters.get(chain.slug)
             if adapter is None or not hasattr(adapter, "confirm"):
                 continue
+            confirm_started = time.perf_counter()
             try:
                 status = await adapter.confirm(order.tx_hash)
             except Exception as exc:  # noqa: BLE001
@@ -927,6 +1025,10 @@ class MleEngine:
                     chain_id=order.chain_id,
                 )
                 continue
+            finally:
+                EXECUTION_LATENCY.labels(stage="confirmation", chain=chain.slug).observe(
+                    time.perf_counter() - confirm_started
+                )
             receipt_status = str(status.get("status") or "pending")
             await self.store.upsert_receipt(
                 order=order,
@@ -949,6 +1051,14 @@ class MleEngine:
                     proposal = await self.session.get(TradeProposal, order.proposal_id)
                     if proposal is not None and proposal.status == "approved":
                         proposal.status = "executed"
+                    from mtip.rme.reservations import release_reservation
+
+                    await release_reservation(
+                        self.session,
+                        proposal_id=order.proposal_id,
+                        reason="converted_to_position",
+                        status="converted",
+                    )
                 confirmed += 1
                 await self.publisher.publish(
                     "mle.order.confirmed",
@@ -967,6 +1077,13 @@ class MleEngine:
                     proposal = await self.session.get(TradeProposal, order.proposal_id)
                     if proposal is not None and proposal.status == "approved":
                         proposal.status = "rejected"
+                    from mtip.rme.reservations import release_reservation
+
+                    await release_reservation(
+                        self.session,
+                        proposal_id=order.proposal_id,
+                        reason="execution_failed",
+                    )
                 await self.store.record_attempt(
                     idempotency_key=f"mle.recover:{order.id}",
                     stage="recover",
@@ -1080,7 +1197,14 @@ class MleEngine:
         simulation_payload: str | None = None,
         purpose: str = "trading",
     ) -> dict[str, Any]:
-        payload_hash = keccak256(unsigned_payload.encode("utf-8")).hex()
+        from mtip.signer.canonical import payload_sha256
+
+        payload_hash = payload_sha256(chain_slug, unsigned_payload)
+        authorization = await self.rme.load_authorization(authorization_token)
+        if authorization is not None:
+            await self.rme.bind_authorization_payload(authorization, payload_hash)
+            await self.session.commit()
+        del simulation_payload
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 response = await client.post(
@@ -1101,7 +1225,7 @@ class MleEngine:
                         "purpose": purpose,
                         "withdrawal": False,
                         "treasury": False,
-                        "simulation_payload": simulation_payload,
+                        "proposal_id": str(authorization.proposal_id) if authorization else None,
                     },
                 )
             if response.status_code != 200:
@@ -1214,6 +1338,6 @@ def json_call(to: str, data: str, sender: str, value: int) -> str:
 
 
 def _json(value: object) -> str:
-    import orjson
+    import meteorjson
 
-    return orjson.dumps(value).decode("utf-8")
+    return meteorjson.dumps(value).decode("utf-8")

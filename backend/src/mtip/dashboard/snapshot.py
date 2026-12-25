@@ -64,48 +64,72 @@ async def collect_dashboard_snapshot(session: AsyncSession) -> dict[str, Any]:
     mode_row = await session.scalar(
         select(OperationalModeState).where(OperationalModeState.profile == "default")
     )
-    live_rollup = await session.scalar(select(TaeRollup).where(TaeRollup.book == "live"))
-    paper_rollup = await session.scalar(select(TaeRollup).where(TaeRollup.book == "paper"))
+    rollups = {
+        row.book: row
+        for row in (
+            await session.scalars(select(TaeRollup).where(TaeRollup.book.in_(("live", "paper"))))
+        ).all()
+    }
+    live_rollup = rollups.get("live")
+    paper_rollup = rollups.get("paper")
     latest_regime = await session.scalar(
         select(MarketRegimeSnapshot).order_by(MarketRegimeSnapshot.observed_at.desc()).limit(1)
     )
-    scored = await session.scalar(
-        select(func.count())
-        .select_from(TokenIntelligenceReport)
-        .where(TokenIntelligenceReport.opportunity_status == "scored")
-    )
-    blocked = await session.scalar(
-        select(func.count())
-        .select_from(TokenIntelligenceReport)
-        .where(TokenIntelligenceReport.opportunity_status == "blocked")
-    )
-    profitable = await session.scalar(
-        select(func.count())
-        .select_from(WalletPerformance)
-        .where(
-            WalletPerformance.window == "90d",
-            WalletPerformance.profitable.is_(True),
-            WalletPerformance.includes_unrealized_only.is_(False),
-            WalletPerformance.data_complete.is_(True),
+    counts = (
+        await session.execute(
+            select(
+                select(func.count())
+                .select_from(TokenIntelligenceReport)
+                .where(TokenIntelligenceReport.opportunity_status == "scored")
+                .scalar_subquery()
+                .label("scored"),
+                select(func.count())
+                .select_from(TokenIntelligenceReport)
+                .where(TokenIntelligenceReport.opportunity_status == "blocked")
+                .scalar_subquery()
+                .label("blocked"),
+                select(func.count())
+                .select_from(WalletPerformance)
+                .where(
+                    WalletPerformance.window == "90d",
+                    WalletPerformance.profitable.is_(True),
+                    WalletPerformance.includes_unrealized_only.is_(False),
+                    WalletPerformance.data_complete.is_(True),
+                )
+                .scalar_subquery()
+                .label("profitable"),
+                select(func.count())
+                .select_from(Position)
+                .where(Position.mode == "live", Position.status == "open")
+                .scalar_subquery()
+                .label("live_positions"),
+                select(func.count())
+                .select_from(Position)
+                .where(Position.mode == "paper", Position.status == "open")
+                .scalar_subquery()
+                .label("paper_positions"),
+                select(func.count())
+                .select_from(Order)
+                .where(Order.mode == "live")
+                .scalar_subquery()
+                .label("live_orders"),
+                select(func.count()).select_from(Token).scalar_subquery().label("tokens"),
+                select(func.count()).select_from(TradingPair).scalar_subquery().label("pairs"),
+                select(func.count()).select_from(TokenLaunch).scalar_subquery().label("launches"),
+                select(func.count()).select_from(Wallet).scalar_subquery().label("wallets"),
+            )
         )
-    )
-    live_positions = await session.scalar(
-        select(func.count())
-        .select_from(Position)
-        .where(Position.mode == "live", Position.status == "open")
-    )
-    paper_positions = await session.scalar(
-        select(func.count())
-        .select_from(Position)
-        .where(Position.mode == "paper", Position.status == "open")
-    )
-    live_orders = await session.scalar(
-        select(func.count()).select_from(Order).where(Order.mode == "live")
-    )
-    token_count = await session.scalar(select(func.count()).select_from(Token))
-    pair_count = await session.scalar(select(func.count()).select_from(TradingPair))
-    launch_count = await session.scalar(select(func.count()).select_from(TokenLaunch))
-    wallet_count = await session.scalar(select(func.count()).select_from(Wallet))
+    ).one()
+    scored = counts.scored
+    blocked = counts.blocked
+    profitable = counts.profitable
+    live_positions = counts.live_positions
+    paper_positions = counts.paper_positions
+    live_orders = counts.live_orders
+    token_count = counts.tokens
+    pair_count = counts.pairs
+    launch_count = counts.launches
+    wallet_count = counts.wallets
 
     live_payload = live_rollup.payload if live_rollup is not None else None
     paper_payload = paper_rollup.payload if paper_rollup is not None else None

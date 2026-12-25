@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -276,16 +277,23 @@ class McieEngine:
                 token.decimals = mint_meta["decimals"]
 
         checks = inspect_mint_account(mint_meta)
-        pump = await self._safe(lambda: self.pumpfun.coin(token.address))
-        rug = await self.rugcheck.report(token.address)
-        goplus = await self.goplus.solana_token(token.address)
-        solscan = await self.solscan.token_meta(token.address)
-        bubble = await self.bubblemaps.map_data(token.address)
-        pairs = pairs_for_mint(
-            await self._safe_list(lambda: self.dexscreener.token(token.address)),
-            token.address,
+        gathered = await asyncio.gather(
+            self._safe(lambda: self.pumpfun.coin(token.address)),
+            self.rugcheck.report(token.address),
+            self.goplus.solana_token(token.address),
+            self.solscan.token_meta(token.address),
+            self.bubblemaps.map_data(token.address),
+            self._safe_list(lambda: self.dexscreener.token(token.address)),
+            self._safe_list(lambda: self.jupiter.token_search(token.address)),
         )
-        jupiter_rows = await self._safe_list(lambda: self.jupiter.token_search(token.address))
+        pump = gathered[0] if isinstance(gathered[0], dict) else None
+        rug = gathered[1] if isinstance(gathered[1], dict) else None
+        goplus = gathered[2] if isinstance(gathered[2], dict) else None
+        solscan = gathered[3] if isinstance(gathered[3], dict) else None
+        bubble = gathered[4] if isinstance(gathered[4], dict) else None
+        pair_rows = gathered[5] if isinstance(gathered[5], list) else []
+        jupiter_rows = gathered[6] if isinstance(gathered[6], list) else []
+        pairs = pairs_for_mint(pair_rows, token.address)
         jupiter_row = jupiter_row_for_mint(jupiter_rows, token.address)
 
         holder_check, holder_rows = await self._holder_check(token, mint_meta, pump)

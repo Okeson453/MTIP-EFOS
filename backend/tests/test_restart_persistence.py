@@ -51,13 +51,11 @@ def test_state_survives_api_and_worker_restart() -> None:
     if os.getenv("MTIP_SKIP_RESTART") == "1":
         pytest.skip("restart persistence disabled")
     try:
-        before_status = httpx.get(f"{API}/api/v1/system/status", timeout=10.0)
+        ready = httpx.get(f"{API}/ready", timeout=10.0)
     except httpx.HTTPError:
         pytest.skip("compose API is not available")
-    if before_status.status_code != 200:
+    if ready.status_code != 200:
         pytest.skip("compose API is not available")
-    before = before_status.json()
-    paper_before = httpx.get(f"{API}/api/v1/hre/paper", timeout=10.0).json()
     settings_email = os.getenv("MTIP_BOOTSTRAP_OWNER_EMAIL", "owner@localhost")
     password = os.getenv("MTIP_BOOTSTRAP_OWNER_PASSWORD")
     if not password:
@@ -70,6 +68,11 @@ def test_state_survives_api_and_worker_restart() -> None:
     )
     assert login.status_code == 200, login.text
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    before_status = httpx.get(f"{API}/api/v1/system/status", headers=headers, timeout=10.0)
+    if before_status.status_code != 200:
+        pytest.skip("compose API is not available")
+    before = before_status.json()
+    paper_before = httpx.get(f"{API}/api/v1/hre/paper", headers=headers, timeout=10.0).json()
     audit_before = httpx.get(f"{API}/api/v1/aal/audit/verify", headers=headers, timeout=10.0).json()
     assert audit_before["ok"] is True
 
@@ -91,18 +94,18 @@ def test_state_survives_api_and_worker_restart() -> None:
     )
     _wait_ready()
 
-    after = httpx.get(f"{API}/api/v1/system/status", timeout=10.0).json()
-    assert after["counts"]["tokens"] >= before["counts"]["tokens"]
-    assert after["counts"]["pairs"] >= before["counts"]["pairs"]
-    assert after["counts"]["wallets"] >= before["counts"]["wallets"]
-    paper_after = httpx.get(f"{API}/api/v1/hre/paper", timeout=10.0).json()
-    assert len(paper_after.get("trades") or []) >= len(paper_before.get("trades") or [])
     login_after = httpx.post(
         f"{API}/api/v1/auth/login",
         json={"email": settings_email, "password": password},
         timeout=10.0,
     )
     headers_after = {"Authorization": f"Bearer {login_after.json()['access_token']}"}
+    after = httpx.get(f"{API}/api/v1/system/status", headers=headers_after, timeout=10.0).json()
+    assert after["counts"]["tokens"] >= before["counts"]["tokens"]
+    assert after["counts"]["pairs"] >= before["counts"]["pairs"]
+    assert after["counts"]["wallets"] >= before["counts"]["wallets"]
+    paper_after = httpx.get(f"{API}/api/v1/hre/paper", headers=headers_after, timeout=10.0).json()
+    assert len(paper_after.get("trades") or []) >= len(paper_before.get("trades") or [])
     audit_after = httpx.get(
         f"{API}/api/v1/aal/audit/verify", headers=headers_after, timeout=10.0
     ).json()
@@ -112,7 +115,7 @@ def test_state_survives_api_and_worker_restart() -> None:
     deadline = time.time() + 90
     health: dict[str, object] = {}
     while time.time() < deadline:
-        health = httpx.get(f"{API}/api/v1/aal/health", timeout=10.0).json()
+        health = httpx.get(f"{API}/api/v1/aal/health", headers=headers_after, timeout=10.0).json()
         workers = health.get("workers") or []
         required = [row for row in workers if isinstance(row, dict) and row.get("required")]
         if required and all(row.get("status") == "fresh" for row in required):

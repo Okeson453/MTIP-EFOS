@@ -201,6 +201,9 @@ class Settings(BaseSettings):
     provider_max_retries: int = 3
     provider_retry_base_ms: int = 250
     provider_cache_ttl_seconds: int = 15
+    max_quote_age_seconds: int = 20
+    proposal_max_age_seconds: int = 300
+    processed_event_retention_days: int = 30
     circuit_failure_threshold: int = 5
     circuit_reset_seconds: int = 30
     ingestion_enabled: bool = True
@@ -277,6 +280,7 @@ class Settings(BaseSettings):
             password = self.bootstrap_owner_password.get_secret_value()
             if password.startswith("dev-only"):
                 raise ValueError("production requires a non-default owner password")
+            _reject_weak_signer_token(self.signer_internal_token)
         if self.trading_mode == "live" and not self.live_trading_enabled:
             raise ValueError(
                 "live trading_mode requires MTIP_LIVE_TRADING_ENABLED=true "
@@ -380,6 +384,30 @@ def get_settings() -> Settings:
 
 def reset_settings_cache() -> None:
     get_settings.cache_clear()
+
+
+_KNOWN_DEV_SIGNER_TOKENS = frozenset(
+    {
+        "dev-only-signer-internal-token",
+        "changeme",
+        "secret",
+        "password",
+        "signer-token",
+    }
+)
+
+
+def _reject_weak_signer_token(token: object) -> None:
+    if token is None:
+        raise ValueError("production requires MTIP_SIGNER_INTERNAL_TOKEN")
+    value = token.get_secret_value() if hasattr(token, "get_secret_value") else str(token)
+    if not value or len(value) < 32:
+        raise ValueError("production signer_internal_token must be at least 32 characters")
+    if value in _KNOWN_DEV_SIGNER_TOKENS or value.startswith("dev-only"):
+        raise ValueError("production rejects development signer_internal_token defaults")
+    alphabet = set(value)
+    if len(alphabet) < 8:
+        raise ValueError("production signer_internal_token is low-entropy")
 
 
 def _dedupe(urls: list[str]) -> list[str]:

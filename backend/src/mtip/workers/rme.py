@@ -7,7 +7,7 @@ import signal
 import uuid
 from pathlib import Path
 
-import orjson
+import meteorjson
 from aiokafka import AIOKafkaConsumer
 from aiokafka.errors import KafkaError
 
@@ -115,7 +115,7 @@ async def _consume_loop(stop: asyncio.Event) -> None:
         group_id=f"{settings.kafka_consumer_group}-rme",
         enable_auto_commit=True,
         auto_offset_reset="latest",
-        value_deserializer=lambda value: orjson.loads(value),
+        value_deserializer=lambda value: meteorjson.loads(value),
     )
     try:
         await consumer.start()

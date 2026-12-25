@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from mtip.core.time import utcnow
 from mtip.providers.errors import ProviderError
 from mtip.providers.market import JupiterClient
 from mtip.providers.rpc import JsonRpcClient
@@ -116,6 +117,7 @@ class SolanaExecutionAdapter:
             "slippage_bps": payload.get("slippageBps", slippage_bps),
             "route_venues": venues,
             "raw": payload,
+            "quoted_at": utcnow().isoformat(),
             "result_label": "quote_preview",
             "broadcast": False,
         }

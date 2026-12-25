@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.api.deps import db_session
+from mtip.api.ws_auth import accept_authenticated
 from mtip.dashboard.snapshot import collect_dashboard_snapshot
 from mtip.db.session import get_session_factory
 
@@ -22,7 +23,8 @@ async def dashboard_status(session: AsyncSession = Depends(db_session)) -> dict[
 
 @router.websocket("/ws")
 async def dashboard_ws(websocket: WebSocket) -> None:
-    await websocket.accept()
+    if not await accept_authenticated(websocket):
+        return
     delay = 1.0
     try:
         while True:

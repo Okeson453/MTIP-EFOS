@@ -21,6 +21,7 @@ from mtip.db.models.mcie import TokenIntelligenceReport
 from mtip.db.models.research import PaperTrade
 from mtip.db.models.risk import (
     OperationalModeState,
+    PortfolioEquitySnapshot,
     RiskAssessment,
     RiskAuthorization,
     RiskConfig,
@@ -28,7 +29,14 @@ from mtip.db.models.risk import (
     StopLossEvent,
     TrailingStopEvent,
 )
-from mtip.db.models.trading import Order, PortfolioBalance, Position, TradeProposal, TradingStrategy
+from mtip.db.models.trading import (
+    Order,
+    PortfolioBalance,
+    Position,
+    TradeProposal,
+    TradingStrategy,
+    TransactionReceipt,
+)
 from mtip.db.models.wallets import WalletClusterMember
 from mtip.db.models.wie import WalletTokenLink
 from mtip.rme.limits import limits_from_row, limits_from_settings
@@ -113,18 +121,40 @@ class RmeStore:
         return await self.session.get(Chain, chain_id)
 
     async def latest_price(self, token_id: uuid.UUID) -> Decimal | None:
-        row = await self.session.scalar(
-            select(TokenPerformance)
-            .where(
-                TokenPerformance.token_id == token_id,
-                TokenPerformance.price_usd.is_not(None),
+        prices = await self.latest_prices([token_id])
+        return prices.get(token_id)
+
+    async def latest_prices(self, token_ids: list[uuid.UUID]) -> dict[uuid.UUID, Decimal]:
+        latest: dict[uuid.UUID, Decimal] = {}
+        if not token_ids:
+            return latest
+        rows = (
+            await self.session.execute(
+                select(TokenPerformance.token_id, TokenPerformance.price_usd)
+                .where(
+                    TokenPerformance.token_id.in_(token_ids),
+                    TokenPerformance.price_usd.is_not(None),
+                )
+                .distinct(TokenPerformance.token_id)
+                .order_by(TokenPerformance.token_id, TokenPerformance.observed_at.desc())
             )
-            .order_by(TokenPerformance.observed_at.desc())
-            .limit(1)
-        )
-        if row is None or row.price_usd is None:
-            return None
-        return Decimal(row.price_usd)
+        ).all()
+        for token_id, price in rows:
+            if price is not None:
+                latest[token_id] = Decimal(price)
+        return latest
+
+    async def load_tokens(self, token_ids: list[uuid.UUID]) -> dict[uuid.UUID, Token]:
+        if not token_ids:
+            return {}
+        rows = (await self.session.scalars(select(Token).where(Token.id.in_(token_ids)))).all()
+        return {row.id: row for row in rows}
+
+    async def load_chains(self, chain_ids: list[uuid.UUID]) -> dict[uuid.UUID, Chain]:
+        if not chain_ids:
+            return {}
+        rows = (await self.session.scalars(select(Chain).where(Chain.id.in_(chain_ids)))).all()
+        return {row.id: row for row in rows}
 
     async def latest_price_for_symbol(
         self, chain_id: uuid.UUID, symbols: tuple[str, ...]
@@ -286,6 +316,10 @@ class RmeStore:
         )
         if existing is not None:
             return existing
+        proposal = await self.session.get(TradeProposal, proposal_id)
+        token = await self.load_token(proposal.token_id) if proposal is not None else None
+        chain = await self.load_chain(token.chain_id) if token is not None else None
+        key = await self._trading_key_for_chain(chain.id if chain is not None else None)
         row = RiskAuthorization(
             proposal_id=proposal_id,
             assessment_id=assessment_id,
@@ -293,10 +327,46 @@ class RmeStore:
             idempotency_key=idempotency_key[:128],
             status="issued",
             expires_at=utcnow() + timedelta(seconds=AUTHORIZATION_TTL_SECONDS),
+            chain_id=chain.id if chain is not None else None,
+            chain_slug=chain.slug if chain is not None else None,
+            wallet_address=key.public_address if key is not None else None,
+            key_reference=key.key_id if key is not None else None,
+            transaction_intent="swap",
+            side=proposal.side if proposal is not None else None,
+            max_notional_usd=(
+                Decimal(proposal.size_usd)
+                if proposal is not None and proposal.size_usd is not None
+                else None
+            ),
         )
         self.session.add(row)
         await self.session.flush()
         return row
+
+    async def bind_authorization_payload(
+        self, authorization: RiskAuthorization, payload_hash: str
+    ) -> RiskAuthorization:
+        locked = await self.session.scalar(
+            select(RiskAuthorization)
+            .where(RiskAuthorization.id == authorization.id)
+            .with_for_update()
+        )
+        if locked is None:
+            return authorization
+        locked.payload_hash = payload_hash
+        await self.session.flush()
+        return locked
+
+    async def _trading_key_for_chain(self, chain_id: uuid.UUID | None) -> SigningKeyRef | None:
+        if chain_id is None:
+            return None
+        return await self.session.scalar(
+            select(SigningKeyRef).where(
+                SigningKeyRef.chain_id == chain_id,
+                SigningKeyRef.purpose == "trading",
+                SigningKeyRef.status == "active",
+            )
+        )
 
     async def load_authorization(self, token: str) -> RiskAuthorization | None:
         return await self.session.scalar(
@@ -407,6 +477,9 @@ class RmeStore:
         status: str,
         signature: str | None,
         reason: str | None,
+        proposal_id: uuid.UUID | None = None,
+        simulation_result: dict[str, Any] | None = None,
+        tx_hash: str | None = None,
     ) -> SigningAttempt:
         existing = await self.signing_attempt(idempotency_key)
         if existing is not None:
@@ -422,6 +495,9 @@ class RmeStore:
             signature=signature,
             reason=reason,
             broadcast=False,
+            proposal_id=proposal_id,
+            simulation_result=simulation_result,
+            tx_hash=tx_hash,
         )
         self.session.add(row)
         await self.session.flush()
@@ -442,17 +518,100 @@ class RmeStore:
         return True
 
     async def counts(self) -> dict[str, int]:
-        assessments = await self.session.scalar(select(func.count()).select_from(RiskAssessment))
-        stops = await self.session.scalar(select(func.count()).select_from(StopLossEvent))
-        trailing = await self.session.scalar(select(func.count()).select_from(TrailingStopEvent))
-        authorizations = await self.session.scalar(
-            select(func.count()).select_from(RiskAuthorization)
-        )
-        attempts = await self.session.scalar(select(func.count()).select_from(SigningAttempt))
+        row = (
+            await self.session.execute(
+                select(
+                    select(func.count())
+                    .select_from(RiskAssessment)
+                    .scalar_subquery()
+                    .label("assessments"),
+                    select(func.count())
+                    .select_from(StopLossEvent)
+                    .scalar_subquery()
+                    .label("stops"),
+                    select(func.count())
+                    .select_from(TrailingStopEvent)
+                    .scalar_subquery()
+                    .label("trailing"),
+                    select(func.count())
+                    .select_from(RiskAuthorization)
+                    .scalar_subquery()
+                    .label("authorizations"),
+                    select(func.count())
+                    .select_from(SigningAttempt)
+                    .scalar_subquery()
+                    .label("attempts"),
+                )
+            )
+        ).one()
         return {
-            "assessments": int(assessments or 0),
-            "stop_loss_events": int(stops or 0),
-            "trailing_stop_events": int(trailing or 0),
-            "authorizations": int(authorizations or 0),
-            "signing_attempts": int(attempts or 0),
+            "assessments": int(row.assessments or 0),
+            "stop_loss_events": int(row.stops or 0),
+            "trailing_stop_events": int(row.trailing or 0),
+            "authorizations": int(row.authorizations or 0),
+            "signing_attempts": int(row.attempts or 0),
         }
+
+    async def live_filled_orders(self) -> list[Order]:
+        rows = (
+            await self.session.scalars(
+                select(Order)
+                .where(
+                    Order.mode == "live",
+                    Order.result_label == "live",
+                    Order.status.in_(("filled", "partial")),
+                )
+                .order_by(Order.confirmed_at.asc().nulls_last(), Order.id.asc())
+            )
+        ).all()
+        return list(rows)
+
+    async def receipt_for_order(self, order_id: uuid.UUID) -> TransactionReceipt | None:
+        return await self.session.scalar(
+            select(TransactionReceipt)
+            .where(TransactionReceipt.order_id == order_id)
+            .order_by(TransactionReceipt.created_at.desc())
+            .limit(1)
+        )
+
+    async def live_reconciliation_stale(self) -> bool:
+        pending = await self.session.scalar(
+            select(func.count())
+            .select_from(Order)
+            .where(
+                Order.mode == "live",
+                Order.status.in_(("submitted", "partial")),
+            )
+        )
+        return int(pending or 0) > 0
+
+    async def record_equity_snapshot(
+        self,
+        *,
+        mode: str,
+        equity_usd: Decimal,
+        realized_pnl_usd: Decimal | None,
+        unrealized_pnl_usd: Decimal | None,
+    ) -> PortfolioEquitySnapshot:
+        previous = await self.session.scalar(
+            select(PortfolioEquitySnapshot)
+            .where(PortfolioEquitySnapshot.mode == mode)
+            .order_by(PortfolioEquitySnapshot.as_of.desc())
+            .limit(1)
+        )
+        peak = equity_usd
+        if previous is not None and Decimal(previous.high_water_mark_usd) > peak:
+            peak = Decimal(previous.high_water_mark_usd)
+        row = PortfolioEquitySnapshot(
+            as_of=utcnow(),
+            mode=mode,
+            equity_usd=equity_usd,
+            high_water_mark_usd=peak,
+            realized_pnl_usd=realized_pnl_usd,
+            unrealized_pnl_usd=unrealized_pnl_usd,
+            fees_usd=None,
+            source="ledger",
+        )
+        self.session.add(row)
+        await self.session.flush()
+        return row

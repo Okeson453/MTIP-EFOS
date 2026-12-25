@@ -214,6 +214,10 @@ async def register_wallet(
     principal: Principal = Depends(require_principal),
 ) -> dict[str, Any]:
     principal.require(Permission.CONFIG_WRITE)
+    from mtip.chains.capabilities import capabilities_for
+
+    if not capabilities_for("solana").wallet_history:
+        raise HTTPException(status_code=409, detail="wallet_history_unsupported_for_solana")
     store = HtisStore(session)
     try:
         wallet = await store.register_wallet(
@@ -237,6 +241,10 @@ async def import_wallets(
     principal: Principal = Depends(require_principal),
 ) -> dict[str, Any]:
     principal.require(Permission.CONFIG_WRITE)
+    from mtip.chains.capabilities import capabilities_for
+
+    if not capabilities_for("solana").wallet_history:
+        raise HTTPException(status_code=409, detail="wallet_history_unsupported_for_solana")
     store = HtisStore(session)
     imported: list[dict[str, Any]] = []
     rejected: list[dict[str, str]] = []
@@ -353,8 +361,17 @@ async def list_jobs(
 
 
 @router.get("/watchlists")
-async def list_watchlists(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
-    lists = (await session.scalars(select(WalletWatchlist).order_by(WalletWatchlist.name))).all()
+async def list_watchlists(
+    session: AsyncSession = Depends(db_session),
+    principal: Principal = Depends(require_principal),
+) -> dict[str, Any]:
+    stmt = select(WalletWatchlist).order_by(WalletWatchlist.name)
+    if "owner" not in principal.roles:
+        stmt = stmt.where(
+            (WalletWatchlist.owner_user_id == principal.user.id)
+            | (WalletWatchlist.owner_user_id.is_(None))
+        )
+    lists = (await session.scalars(stmt)).all()
     members_by_list: dict[UUID, list[str]] = {watchlist.id: [] for watchlist in lists}
     if lists:
         member_rows = (
@@ -388,7 +405,9 @@ async def create_watchlist(
 ) -> dict[str, Any]:
     principal.require(Permission.CONFIG_WRITE)
     store = HtisStore(session)
-    watchlist = await store.create_watchlist(body.name, body.description)
+    watchlist = await store.create_watchlist(
+        body.name, body.description, owner_user_id=principal.user.id
+    )
     await session.commit()
     return {"id": str(watchlist.id), "name": watchlist.name, "description": watchlist.description}
 
@@ -404,6 +423,12 @@ async def add_watchlist_member(
     watchlist = await session.get(WalletWatchlist, watchlist_id)
     if watchlist is None:
         raise HTTPException(status_code=404, detail="watchlist not found")
+    if (
+        watchlist.owner_user_id is not None
+        and watchlist.owner_user_id != principal.user.id
+        and "owner" not in principal.roles
+    ):
+        raise HTTPException(status_code=403, detail="watchlist belongs to another operator")
     store = HtisStore(session)
     try:
         wallet = await store.register_wallet(body.address, source="watchlist", monitored=True)

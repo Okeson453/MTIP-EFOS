@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+import { API, authHeaders, ownerLogin, signIn } from "./auth.mjs";
 
 const ARTIFACTS = "/opt/cursor/artifacts";
 mkdirSync(ARTIFACTS, { recursive: true });
@@ -38,6 +39,10 @@ async function assertNoOverflow(page) {
 }
 
 test.describe("Obsidian Signal redesign", () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
+
   test("primary routes render without page errors", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -87,14 +92,16 @@ test.describe("Obsidian Signal redesign", () => {
 
   test("detail routes stay reachable and overflow-free", async ({ page, request }) => {
     async function liveDetails() {
-      const scanner = await request.get("http://localhost:8000/api/v1/mcie/scanner");
-      const pairs = await request.get("http://localhost:8000/api/v1/pairs");
-      const rankings = await request.get("http://localhost:8000/api/v1/htis/rankings");
-      const opportunities = await request.get("http://localhost:8000/api/v1/mse/opportunities");
-      const clusters = await request.get("http://localhost:8000/api/v1/wie/clusters");
-      const strategies = await request.get("http://localhost:8000/api/v1/mse/strategies");
-      const backtests = await request.get("http://localhost:8000/api/v1/hre/backtests");
-      const decisions = await request.get("http://localhost:8000/api/v1/mae/decisions");
+      const sessionToken = await ownerLogin(request);
+      const headers = authHeaders(sessionToken);
+      const scanner = await request.get(`${API}/api/v1/mcie/scanner`, { headers });
+      const pairs = await request.get(`${API}/api/v1/pairs`, { headers });
+      const rankings = await request.get(`${API}/api/v1/htis/rankings`, { headers });
+      const opportunities = await request.get(`${API}/api/v1/mse/opportunities`, { headers });
+      const clusters = await request.get(`${API}/api/v1/wie/clusters`, { headers });
+      const strategies = await request.get(`${API}/api/v1/mse/strategies`, { headers });
+      const backtests = await request.get(`${API}/api/v1/hre/backtests`, { headers });
+      const decisions = await request.get(`${API}/api/v1/mae/decisions`, { headers });
       const token = (await scanner.json()).tokens[0];
       const pair = (await pairs.json()).pairs[0];
       const wallet = (await rankings.json()).rankings[0];
@@ -198,7 +205,8 @@ test.describe("Obsidian Signal redesign", () => {
       await expect(page.getByRole("dialog", { name: "Emergency suspension confirmation" })).toHaveCount(0);
     }
 
-    const mode = await request.get("http://localhost:8000/api/v1/rme/status");
+    const token = await ownerLogin(request);
+    const mode = await request.get(`${API}/api/v1/rme/status`, { headers: authHeaders(token) });
     expect((await mode.json()).mode).toBe("paper");
   });
 });

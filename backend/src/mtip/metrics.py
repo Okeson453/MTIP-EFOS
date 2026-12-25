@@ -45,6 +45,18 @@ PROVIDER_REQUESTS = Counter(
     "Outbound provider HTTP/RPC requests.",
     ["provider", "outcome"],
 )
+PROVIDER_LATENCY = Histogram(
+    "mtip_provider_request_duration_seconds",
+    "Outbound provider HTTP/RPC latency in seconds.",
+    ["provider", "kind"],
+    buckets=(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0),
+)
+EXECUTION_LATENCY = Histogram(
+    "mtip_execution_stage_duration_seconds",
+    "Quote, simulation, and confirmation latency in seconds.",
+    ["stage", "chain"],
+    buckets=(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0),
+)
 PROVIDER_CIRCUIT = Gauge(
     "mtip_provider_circuit_open",
     "Circuit breaker state (1 = open).",

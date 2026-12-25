@@ -353,19 +353,34 @@ class MaeStore:
         return {row.agent_name: row for row in rows}
 
     async def counts(self) -> dict[str, int]:
-        executions = await self.session.scalar(select(func.count()).select_from(AgentExecution))
-        decisions = await self.session.scalar(select(func.count()).select_from(AgentDecision))
-        proposals = await self.session.scalar(select(func.count()).select_from(TradeProposal))
-        fallback = await self.session.scalar(
-            select(func.count())
-            .select_from(AgentExecution)
-            .where(AgentExecution.used_fallback.is_(True))
-        )
+        row = (
+            await self.session.execute(
+                select(
+                    select(func.count())
+                    .select_from(AgentExecution)
+                    .scalar_subquery()
+                    .label("executions"),
+                    select(func.count())
+                    .select_from(AgentDecision)
+                    .scalar_subquery()
+                    .label("decisions"),
+                    select(func.count())
+                    .select_from(TradeProposal)
+                    .scalar_subquery()
+                    .label("proposals"),
+                    select(func.count())
+                    .select_from(AgentExecution)
+                    .where(AgentExecution.used_fallback.is_(True))
+                    .scalar_subquery()
+                    .label("fallback"),
+                )
+            )
+        ).one()
         return {
-            "executions": int(executions or 0),
-            "decisions": int(decisions or 0),
-            "proposals": int(proposals or 0),
-            "fallback_executions": int(fallback or 0),
+            "executions": int(row.executions or 0),
+            "decisions": int(row.decisions or 0),
+            "proposals": int(row.proposals or 0),
+            "fallback_executions": int(row.fallback or 0),
         }
 
     async def cost_summary(self) -> dict[str, Any]:

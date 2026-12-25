@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-import orjson
+import meteorjson
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -51,8 +51,8 @@ async def persist_redis_dlq(session: AsyncSession, redis: RedisClient) -> int:
     persisted = 0
     for raw in raw_items:
         try:
-            payload = orjson.loads(raw)
-        except orjson.JSONDecodeError:
+            payload = meteorjson.loads(raw)
+        except meteorjson.JSONDecodeError:
             continue
         if not isinstance(payload, dict):
             continue

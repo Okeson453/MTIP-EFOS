@@ -2,12 +2,30 @@ export function apiBase(): string {
   return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 }
 
-export function wsUrl(path: string): string {
-  const base = apiBase();
-  if (base.startsWith("https://")) {
-    return `${base.replace("https://", "wss://")}${path}`;
+export function sessionToken(): string | null {
+  if (typeof window === "undefined") {
+    return null;
   }
-  return `${base.replace("http://", "ws://")}${path}`;
+  try {
+    const raw = sessionStorage.getItem("mtip.session");
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as { token?: string };
+    return parsed.token || null;
+  } catch {
+    return null;
+  }
+}
+
+export function wsUrl(path: string, token?: string | null): string {
+  const base = apiBase();
+  const resolved = token === undefined ? sessionToken() : token;
+  const suffix = resolved ? `${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(resolved)}` : "";
+  if (base.startsWith("https://")) {
+    return `${base.replace("https://", "wss://")}${path}${suffix}`;
+  }
+  return `${base.replace("http://", "ws://")}${path}${suffix}`;
 }
 
 export async function clientJson<T>(
@@ -19,8 +37,9 @@ export async function clientJson<T>(
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  if (init.token) {
-    headers.set("Authorization", `Bearer ${init.token}`);
+  const token = init.token === undefined ? sessionToken() : init.token;
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
   }
   const response = await fetch(`${apiBase()}${path}`, {
     ...init,

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-import orjson
+import meteorjson
 
 from mtip.cache.redis import RedisClient
 from mtip.core.time import utcnow
@@ -70,13 +70,13 @@ class IntegrityStore:
         self._redis = redis
 
     async def save(self, state: IntegrityState) -> None:
-        await self._redis.set(INTEGRITY_KEY, orjson.dumps(state.as_dict()).decode())
+        await self._redis.set(INTEGRITY_KEY, meteorjson.dumps(state.as_dict()).decode())
 
     async def load(self) -> IntegrityState | None:
         raw = await self._redis.get(INTEGRITY_KEY)
         if raw is None:
             return None
-        payload = orjson.loads(raw)
+        payload = meteorjson.loads(raw)
         checked = payload.get("checked_at")
         checked_at = datetime.fromisoformat(checked) if isinstance(checked, str) else utcnow()
         return IntegrityState(

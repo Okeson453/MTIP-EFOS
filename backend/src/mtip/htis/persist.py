@@ -82,14 +82,21 @@ class HtisStore:
         await self.session.flush()
         return wallet
 
-    async def create_watchlist(self, name: str, description: str | None = None) -> WalletWatchlist:
+    async def create_watchlist(
+        self,
+        name: str,
+        description: str | None = None,
+        owner_user_id: object | None = None,
+    ) -> WalletWatchlist:
         existing = await self.session.scalar(
             select(WalletWatchlist).where(WalletWatchlist.name == name)
         )
         if existing is not None:
             return existing
         row = WalletWatchlist(
-            name=name[:128], description=description[:512] if description else None
+            name=name[:128],
+            description=description[:512] if description else None,
+            owner_user_id=owner_user_id,
         )
         self.session.add(row)
         await self.session.flush()

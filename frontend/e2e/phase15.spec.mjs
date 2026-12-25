@@ -1,14 +1,19 @@
 import { expect, test } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+import { API, authHeaders, ownerLogin, signIn } from "./auth.mjs";
 
 const ARTIFACTS = "/opt/cursor/artifacts";
-const API = process.env.MTIP_E2E_API_URL || "http://localhost:8000";
 
 mkdirSync(ARTIFACTS, { recursive: true });
 
 test.describe("Phase 15 live deployment surfaces", () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
+
   test("overview reports version 1.0.0 and paper default", async ({ page, request }) => {
-    const status = await request.get(`${API}/api/v1/system/status`);
+    const token = await ownerLogin(request);
+    const status = await request.get(`${API}/api/v1/system/status`, { headers: authHeaders(token) });
     expect(status.ok()).toBeTruthy();
     const body = await status.json();
     expect(body.version).toBe("1.0.0");
@@ -39,7 +44,8 @@ test.describe("Phase 15 live deployment surfaces", () => {
   });
 
   test("risk management keeps live activation fail-closed", async ({ page, request }) => {
-    const readiness = await request.get(`${API}/api/v1/deployment/readiness`);
+    const token = await ownerLogin(request);
+    const readiness = await request.get(`${API}/api/v1/deployment/readiness`, { headers: authHeaders(token) });
     expect(readiness.ok()).toBeTruthy();
     expect((await readiness.json()).ready).toBeFalsy();
 

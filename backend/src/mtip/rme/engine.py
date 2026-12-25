@@ -28,6 +28,12 @@ from mtip.rme.checks import (
 )
 from mtip.rme.exposure import ExposureSnapshot, measure_exposure
 from mtip.rme.persist import RmeStore
+from mtip.rme.reservations import (
+    lock_risk_book,
+    reconcile_reservations,
+    release_reservation,
+    reserve_proposal,
+)
 from mtip.rme.types import Mode, PreTradeContext, RiskLimits
 from mtip.security.audit import record_audit_event
 
@@ -51,6 +57,10 @@ class RmeEngine:
     async def run_cycle(self) -> dict[str, Any]:
         correlation_id = uuid.uuid4()
         mode_row, _config = await self.store.ensure_defaults(self.settings)
+        locked = await lock_risk_book(self.session)
+        if locked is not None:
+            mode_row = locked
+        await reconcile_reservations(self.session)
         limits = await self.store.load_limits(self.settings)
         integrity = await self._integrity()
         snapshot = await measure_exposure(self.store, mode=mode_row.mode, limits=limits)
@@ -84,6 +94,10 @@ class RmeEngine:
         correlation_id: uuid.UUID | None = None,
     ) -> dict[str, Any]:
         mode_row, _config = await self.store.ensure_defaults(self.settings)
+        locked = await lock_risk_book(self.session)
+        if locked is not None:
+            mode_row = locked
+        await reconcile_reservations(self.session)
         limits = await self.store.load_limits(self.settings)
         integrity = await self._integrity()
         snapshot = await measure_exposure(self.store, mode=mode_row.mode, limits=limits)
@@ -270,6 +284,7 @@ class RmeEngine:
     ) -> int:
         assessed = 0
         for proposal in await self.store.pending_proposals():
+            snapshot = await measure_exposure(self.store, mode=mode_row.mode, limits=limits)
             await self._assess_one(
                 proposal,
                 mode_row=mode_row,
@@ -358,6 +373,15 @@ class RmeEngine:
                 assessment_id=assessment.id,
                 idempotency_key=f"rme.auth:{proposal.id}",
             )
+            if proposal.side == "buy":
+                notional = result.sized_usd or proposal.size_usd or Decimal("0")
+                token = await self.store.load_token(proposal.token_id)
+                await reserve_proposal(
+                    self.session,
+                    proposal=proposal,
+                    chain_id=token.chain_id if token is not None else None,
+                    notional_usd=Decimal(notional),
+                )
             authorization_id = str(authorization.id)
             event_type = "rme.proposal.authorized"
         elif result.decision == "suspend":
@@ -365,6 +389,9 @@ class RmeEngine:
             event_type = "rme.proposal.rejected"
         else:
             proposal.status = "rejected"
+            await release_reservation(
+                self.session, proposal_id=proposal.id, reason="proposal_rejected"
+            )
             event_type = "rme.proposal.rejected"
         await self.publisher.publish(
             event_type,
@@ -653,6 +680,9 @@ class RmeEngine:
             if order.status != "pending" or order.side == "sell":
                 continue
             order.status = "cancelled"
+            await release_reservation(
+                self.session, proposal_id=order.proposal_id, reason="order_cancelled"
+            )
             cancelled += 1
         await self.session.flush()
         return cancelled

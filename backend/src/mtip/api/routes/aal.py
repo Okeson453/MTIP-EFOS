@@ -16,6 +16,7 @@ from mtip.aal.persist import AalStore
 from mtip.aal.telegram import TelegramSender
 from mtip.aal.types import AAL_NOTE, HEARTBEAT_KEY
 from mtip.api.deps import Principal, db_session, require_principal
+from mtip.api.ws_auth import accept_authenticated
 from mtip.cache.redis import get_redis
 from mtip.config import get_settings
 from mtip.db.models.alerts import AalDeliveryAttempt, AalEvent, AalReport
@@ -261,7 +262,8 @@ async def aal_run(
 
 @router.websocket("/ws")
 async def aal_ws(websocket: WebSocket) -> None:
-    await websocket.accept()
+    if not await accept_authenticated(websocket):
+        return
     delay = 1.0
     try:
         while True:

@@ -218,7 +218,7 @@ docs/api/                HTTP reference, authentication, error codes
 docs/database/           Schema, dictionary, migrations, backup
 docs/operations/         Deployment, environment, monitoring, incidents
 docs/testing/            Testing guide
-docs/audits/             Repository hygiene audit
+docs/audits/             Repository hygiene, source-code audit remediation, and performance reports
 docs/ui-redesign/        UI audit, endpoint matrix, screen register, redesign verification
 docs/verification/       Phase and final acceptance reports
 docs/deployment/         Production runbook

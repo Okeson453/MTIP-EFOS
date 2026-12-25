@@ -1,9 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import type { TaeBook } from "@/lib/api";
 import { SortableTable } from "@/components/ui/SortableTable";
-import { SignalChart } from "@/components/ui/SignalChart";
+
+const SignalChart = dynamic(() =>
+  import("@/components/ui/SignalChart").then((mod) => mod.SignalChart),
+);
 
 const BOOKS = ["live", "paper", "shadow", "simulated"] as const;
 

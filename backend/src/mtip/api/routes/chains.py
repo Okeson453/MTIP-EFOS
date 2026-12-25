@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.api.deps import db_session
+from mtip.chains.capabilities import capabilities_for
 from mtip.chains.registry import CHAIN_ADAPTER_FAMILIES
 from mtip.dashboard.chains import collect_chain_analytics
 from mtip.db.models.chains import Chain
@@ -42,6 +43,7 @@ async def list_chains(session: AsyncSession = Depends(db_session)) -> dict[str, 
                 "is_enabled": chain.is_enabled,
                 "is_production_priority": chain.is_production_priority,
                 "adapter_family": CHAIN_ADAPTER_FAMILIES.get(chain.slug),
+                "capabilities": capabilities_for(chain.slug).as_dict(),
                 "adapter_status": snapshots[chain.slug].status
                 if chain.slug in snapshots
                 else "pending",

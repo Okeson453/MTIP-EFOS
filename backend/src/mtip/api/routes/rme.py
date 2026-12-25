@@ -381,12 +381,16 @@ async def trigger_emergency(
 ) -> dict[str, Any]:
     principal.require(Permission.RISK_OVERRIDE)
     _require_owner(principal)
-    await require_mfa_if_enrolled(
+    from mtip.security.stepup import require_step_up
+
+    await require_step_up(
         session,
         settings=get_settings(),
         redis=get_redis(),
         user=principal.user,
-        code=body.mfa_code,
+        auth_session=None,
+        session_jti=principal.session_jti,
+        mfa_code=body.mfa_code,
     )
     engine = _engine(session)
     mode = await engine.trigger_emergency(actor=principal.user.email, reason=body.reason)

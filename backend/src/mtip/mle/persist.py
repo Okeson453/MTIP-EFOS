@@ -7,11 +7,17 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.core.time import utcnow
 from mtip.db.models.chains import Chain
-from mtip.db.models.execution import ChainNonce, ExecutionAttempt, ExecutionChainStatus
+from mtip.db.models.execution import (
+    ChainNonce,
+    ChainNonceReservation,
+    ExecutionAttempt,
+    ExecutionChainStatus,
+)
 from mtip.db.models.market import Token
 from mtip.db.models.risk import RiskAuthorization, StopLossEvent, TrailingStopEvent
 from mtip.db.models.trading import (
@@ -244,40 +250,95 @@ class MleStore:
         )
 
     async def reserve_nonce(
-        self, *, chain_id: uuid.UUID, address: str, observed_pending: int
+        self,
+        *,
+        chain_id: uuid.UUID,
+        address: str,
+        observed_pending: int,
+        proposal_key: str | None = None,
     ) -> int:
+        existing = None
+        if proposal_key:
+            existing = await self.session.scalar(
+                select(ChainNonceReservation)
+                .where(ChainNonceReservation.proposal_key == proposal_key)
+                .with_for_update()
+            )
+            if existing is not None and existing.status in {"reserved", "submitted", "confirmed"}:
+                return int(existing.nonce)
         row = await self.session.scalar(
-            select(ChainNonce).where(
+            select(ChainNonce)
+            .where(
                 ChainNonce.chain_id == chain_id,
                 ChainNonce.address == address,
             )
-        )
-        reserved = next_nonce(
-            stored_next=None if row is None else int(row.next_nonce),
-            observed_pending=observed_pending,
+            .with_for_update()
         )
         if row is None:
-            row = ChainNonce(
-                chain_id=chain_id,
-                address=address,
-                next_nonce=reserved + 1,
-                observed_nonce=observed_pending,
-                last_reserved_nonce=reserved,
+            await self.session.execute(
+                pg_insert(ChainNonce)
+                .values(
+                    id=uuid.uuid4(),
+                    chain_id=chain_id,
+                    address=address,
+                    next_nonce=observed_pending,
+                    observed_nonce=observed_pending,
+                )
+                .on_conflict_do_nothing(constraint="uq_chain_nonces_chain_address")
             )
-            self.session.add(row)
-        else:
-            row.observed_nonce = observed_pending
-            row.last_reserved_nonce = reserved
-            row.next_nonce = reserved + 1
+            await self.session.flush()
+            row = await self.session.scalar(
+                select(ChainNonce)
+                .where(
+                    ChainNonce.chain_id == chain_id,
+                    ChainNonce.address == address,
+                )
+                .with_for_update()
+            )
+            if row is None:
+                raise RuntimeError("nonce ledger row missing after insert")
+        reserved = next_nonce(
+            stored_next=int(row.next_nonce) if row.last_reserved_nonce is not None else None,
+            observed_pending=observed_pending,
+        )
+        row.observed_nonce = observed_pending
+        row.last_reserved_nonce = reserved
+        row.next_nonce = reserved + 1
+        if proposal_key:
+            if existing is None:
+                self.session.add(
+                    ChainNonceReservation(
+                        chain_id=chain_id,
+                        address=address,
+                        nonce=reserved,
+                        proposal_key=proposal_key[:128],
+                        status="reserved",
+                    )
+                )
+            else:
+                existing.chain_id = chain_id
+                existing.address = address
+                existing.nonce = reserved
+                existing.status = "reserved"
+                existing.tx_hash = None
         await self.session.flush()
         return reserved
 
-    async def release_nonce(self, *, chain_id: uuid.UUID, address: str, reserved: int) -> None:
+    async def release_nonce(
+        self,
+        *,
+        chain_id: uuid.UUID,
+        address: str,
+        reserved: int,
+        proposal_key: str | None = None,
+    ) -> None:
         row = await self.session.scalar(
-            select(ChainNonce).where(
+            select(ChainNonce)
+            .where(
                 ChainNonce.chain_id == chain_id,
                 ChainNonce.address == address,
             )
+            .with_for_update()
         )
         if row is None:
             return
@@ -286,7 +347,56 @@ class MleStore:
             next_nonce=int(row.next_nonce),
             submitted=False,
         )
+        if proposal_key:
+            reservation = await self.session.scalar(
+                select(ChainNonceReservation).where(
+                    ChainNonceReservation.proposal_key == proposal_key
+                )
+            )
+            if reservation is not None and reservation.status == "reserved":
+                reservation.status = "released"
         await self.session.flush()
+
+    async def mark_nonce_submitted(self, *, proposal_key: str, tx_hash: str | None) -> None:
+        reservation = await self.session.scalar(
+            select(ChainNonceReservation).where(ChainNonceReservation.proposal_key == proposal_key)
+        )
+        if reservation is None:
+            return
+        reservation.status = "submitted"
+        reservation.tx_hash = tx_hash
+        await self.session.flush()
+
+    async def reconcile_nonces(
+        self, *, chain_id: uuid.UUID, address: str, observed_pending: int
+    ) -> dict[str, int]:
+        row = await self.session.scalar(
+            select(ChainNonce)
+            .where(ChainNonce.chain_id == chain_id, ChainNonce.address == address)
+            .with_for_update()
+        )
+        recovered = 0
+        if row is not None and observed_pending > int(row.next_nonce):
+            row.next_nonce = observed_pending
+            row.observed_nonce = observed_pending
+        reservations = (
+            await self.session.scalars(
+                select(ChainNonceReservation).where(
+                    ChainNonceReservation.chain_id == chain_id,
+                    ChainNonceReservation.address == address,
+                    ChainNonceReservation.status.in_(("reserved", "submitted")),
+                )
+            )
+        ).all()
+        for reservation in reservations:
+            if reservation.status == "submitted" and reservation.nonce < observed_pending:
+                reservation.status = "confirmed"
+                recovered += 1
+            elif reservation.status == "reserved" and reservation.nonce < observed_pending:
+                reservation.status = "dropped"
+                recovered += 1
+        await self.session.flush()
+        return {"observed_pending": observed_pending, "recovered": recovered}
 
     async def open_live_position(self, *, token_id: uuid.UUID) -> Position | None:
         return await self.session.scalar(

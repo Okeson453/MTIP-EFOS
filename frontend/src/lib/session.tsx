@@ -30,7 +30,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     try {
       const raw = sessionStorage.getItem(STORAGE_KEY);
       if (raw) {
-        setSession(JSON.parse(raw) as Session);
+        const parsed = JSON.parse(raw) as Session;
+        setSession(parsed);
+        if (parsed.token) {
+          document.cookie = `mtip_session=${parsed.token}; Path=/; SameSite=Lax`;
+        }
       }
     } catch {
       sessionStorage.removeItem(STORAGE_KEY);
@@ -52,17 +56,26 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           access_token?: string;
           roles?: string[];
           detail?: string;
+          mfa_required?: boolean;
+          mfa_token?: string;
         };
+        if (payload.mfa_required && payload.mfa_token) {
+          const error = new Error("MFA code required") as Error & { mfaToken?: string };
+          error.mfaToken = payload.mfa_token;
+          throw error;
+        }
         if (!response.ok || !payload.access_token) {
           throw new Error(payload.detail || "Authentication failed");
         }
         const next = { token: payload.access_token, email, roles: payload.roles ?? [] };
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        document.cookie = `mtip_session=${payload.access_token}; Path=/; SameSite=Lax`;
         setSession(next);
         return next;
       },
       signOut() {
         sessionStorage.removeItem(STORAGE_KEY);
+        document.cookie = "mtip_session=; Path=/; Max-Age=0; SameSite=Lax";
         setSession(null);
       },
     }),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import orjson
+import meteorjson
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 from aiokafka.errors import KafkaError
 
@@ -27,7 +27,7 @@ class KafkaEventBus:
             client_id=self._settings.kafka_client_id,
             acks="all",
             enable_idempotence=True,
-            value_serializer=lambda value: orjson.dumps(value),
+            value_serializer=lambda value: meteorjson.dumps(value),
             key_serializer=lambda key: key.encode("utf-8") if key else None,
         )
         await self._producer.start()
@@ -99,7 +99,7 @@ class KafkaEventBus:
             from mtip.cache.redis import get_redis
 
             redis = get_redis()
-            await redis.raw.lpush("mtip:dlq", orjson.dumps(body).decode())
+            await redis.raw.lpush("mtip:dlq", meteorjson.dumps(body).decode())
             await redis.raw.ltrim("mtip:dlq", 0, 499)
         except Exception as exc:  # noqa: BLE001
             logger.warning("dlq_redis_persist_failed", error=str(exc))

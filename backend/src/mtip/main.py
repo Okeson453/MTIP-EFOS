@@ -9,7 +9,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from mtip import __version__
-from mtip.api.middleware import CorrelationIdMiddleware, MetricsMiddleware, RateLimitMiddleware
+from mtip.api.middleware import (
+    AuthenticationMiddleware,
+    CorrelationIdMiddleware,
+    MetricsMiddleware,
+    RateLimitMiddleware,
+)
 from mtip.api.routes import (
     aal,
     auth,
@@ -81,6 +86,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(AuthenticationMiddleware)
     app.add_middleware(RateLimitMiddleware)
     app.add_middleware(MetricsMiddleware)
     app.add_middleware(CorrelationIdMiddleware)

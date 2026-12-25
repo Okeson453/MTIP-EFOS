@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mtip.chains.capabilities import capabilities_for
 from mtip.chains.registry import CHAIN_ADAPTER_FAMILIES
 from mtip.db.models.chains import Chain
 from mtip.db.models.execution import ExecutionChainStatus
@@ -113,6 +114,7 @@ async def collect_chain_analytics(session: AsyncSession) -> dict[str, Any]:
                 "liquidity_usd": (str(liquidity_by_chain[chain.id]) if liquidity_count else None),
                 "liquidity_state": "sampled" if liquidity_count else "unavailable",
                 "execution_supported": bool(exe.execution_supported) if exe else False,
+                "capabilities": capabilities_for(chain.slug).as_dict(),
                 "quote_ready": bool(exe.quote_ready) if exe else False,
                 "rpc_ok": bool(exe.rpc_ok) if exe else False,
                 "execution_reason": (

@@ -109,6 +109,7 @@ class WalletRelationship(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("source_wallet_id <> target_wallet_id", name="distinct_wallets"),
         Index("ix_wallet_relationships_source", "source_wallet_id"),
         Index("ix_wallet_relationships_target", "target_wallet_id"),
+        Index("ix_wallet_relationships_strength_observed", "strength", "last_observed_at"),
     )
 
     chain_id: Mapped[uuid.UUID] = mapped_column(
@@ -229,6 +230,13 @@ class WalletPerformance(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             "\"window\" IN ('30d', '90d', 'lifetime')",
             name="window",
+        ),
+        Index(
+            "ix_wallet_performance_window_flags",
+            "window",
+            "profitable",
+            "includes_unrealized_only",
+            "data_complete",
         ),
     )
 

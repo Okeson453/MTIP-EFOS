@@ -212,6 +212,76 @@ class RiskAuthorization(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="issued", index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    chain_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("chains.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+    chain_slug: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    wallet_address: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    key_reference: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    transaction_intent: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    side: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    max_notional_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class RiskReservation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Atomic exposure reservation held while a proposal is in flight."""
+
+    __tablename__ = "risk_reservations"
+    __table_args__ = (
+        UniqueConstraint("proposal_id", name="uq_risk_reservations_proposal_id"),
+        CheckConstraint(
+            "status IN ('active', 'released', 'converted', 'expired')",
+            name="status",
+        ),
+        CheckConstraint("mode IN ('paper', 'live')", name="mode"),
+    )
+
+    proposal_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("trade_proposals.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tokens.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    chain_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("chains.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    mode: Mapped[str] = mapped_column(String(8), nullable=False)
+    notional_usd: Mapped[Decimal] = mapped_column(Numeric(38, 8), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active", index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    release_reason: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+
+class PortfolioEquitySnapshot(Base):
+    """Timestamped book equity used for high-water-mark drawdown."""
+
+    __tablename__ = "portfolio_equity_snapshots"
+    __table_args__ = (
+        CheckConstraint("mode IN ('paper', 'live')", name="mode"),
+        UniqueConstraint("mode", "as_of", name="uq_portfolio_equity_snapshots_mode_as_of"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    mode: Mapped[str] = mapped_column(String(8), nullable=False)
+    equity_usd: Mapped[Decimal] = mapped_column(Numeric(38, 8), nullable=False)
+    high_water_mark_usd: Mapped[Decimal] = mapped_column(Numeric(38, 8), nullable=False)
+    realized_pnl_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    unrealized_pnl_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    fees_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="ledger")
 
 
 class SigningAttempt(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -241,3 +311,10 @@ class SigningAttempt(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     signature: Mapped[str | None] = mapped_column(String(256), nullable=True)
     reason: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     broadcast: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("trade_proposals.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    simulation_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    tx_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)

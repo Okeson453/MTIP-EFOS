@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from mtip.chains.capabilities import attach_capabilities
 from mtip.chains.factory import EVM_CHAINS, build_adapters
 from mtip.config import Settings
 from mtip.mle.adapters.evm import EvmExecutionAdapter
@@ -37,4 +38,6 @@ def build_execution_adapters(settings: Settings, http: HttpProvider) -> dict[str
     adapters["aptos"] = aptos_execution(chain_adapters["aptos"])
     adapters["ton"] = ton_execution(chain_adapters["ton"])
     adapters["tron"] = tron_execution(chain_adapters["tron"])
+    for adapter in adapters.values():
+        attach_capabilities(adapter)
     return adapters

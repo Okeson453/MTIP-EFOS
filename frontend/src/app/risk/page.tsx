@@ -1,9 +1,13 @@
+import nextDynamic from "next/dynamic";
 import { Banner, ErrorState, Kpi, PageHeader } from "@/components/ui/states";
 import { fetchDeploymentReadiness, fetchRmeAssessments, fetchRmeSigner, fetchRmeStatus, fetchRmeStops, fetchRmeTrailing } from "@/lib/api";
 import { fetchRmeConfig, fetchRmeExposure } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
 import { RiskConsole } from "@/components/risk/RiskConsole";
-import { SignalChart } from "@/components/ui/SignalChart";
+
+const SignalChart = nextDynamic(() =>
+  import("@/components/ui/SignalChart").then((mod) => mod.SignalChart),
+);
 
 export const dynamic = "force-dynamic";
 

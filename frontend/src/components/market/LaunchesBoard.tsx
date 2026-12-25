@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { EmptyState, StatusBadge } from "@/components/ui/states";
 import { SortableTable } from "@/components/ui/SortableTable";
-import { shortAddress, tokenLabel, type McieLaunch } from "@/lib/api";
+import type { McieLaunch } from "@/lib/api";
+import { shortAddress, tokenLabel } from "@/lib/format";
 import { useChainFilter } from "@/lib/chain-filter";
 import { filterByChain } from "@/lib/ui-logic";
 

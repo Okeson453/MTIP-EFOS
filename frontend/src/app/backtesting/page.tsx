@@ -1,11 +1,15 @@
+import nextDynamic from "next/dynamic";
 import { Banner, EmptyState, ErrorState, Kpi, PageHeader } from "@/components/ui/states";
 import Link from "next/link";
 import { fetchHreBacktests, fetchHreReplays, fetchHreStatus } from "@/lib/api";
 import { fetchHreCoverage } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
 import { BacktestControls } from "@/components/backtesting/BacktestControls";
-import { SignalChart } from "@/components/ui/SignalChart";
 import { numericChartPoints } from "@/lib/ui-logic";
+
+const SignalChart = nextDynamic(() =>
+  import("@/components/ui/SignalChart").then((mod) => mod.SignalChart),
+);
 
 export const dynamic = "force-dynamic";
 

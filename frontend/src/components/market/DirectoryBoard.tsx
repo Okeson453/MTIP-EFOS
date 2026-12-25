@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { SortableTable } from "@/components/ui/SortableTable";
-import { formatUsd, shortAddress, tokenLabel, type TokenRow } from "@/lib/api";
+import type { TokenRow } from "@/lib/api";
+import { formatUsd, shortAddress, tokenLabel } from "@/lib/format";
 import { useChainFilter } from "@/lib/chain-filter";
 import { filterByChain } from "@/lib/ui-logic";
 

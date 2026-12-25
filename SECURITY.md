@@ -29,7 +29,7 @@ You should receive an acknowledgement after the report is reviewed. Please give 
 
 ## Dependency advisories
 
-Dependency scans run in CI. Findings with a non-breaking fix fail the scan. Unfixed upstream advisories, including current `orjson` issues with no patched release, and frontend fixes that require a Next.js major upgrade, are reported honestly and are not described as resolved.
+Dependency scans run in CI. Findings with a non-breaking fix fail the scan. Unfixed upstream advisories are reported honestly and are not described as resolved. Runtime JSON encoding uses `meteorjson`, the maintained compatible replacement for unpatched `orjson` 3.13.0. Next.js 15 keeps a patched `postcss` through an npm override rather than a Next.js major upgrade.
 
 ## Out of scope for public reports
 

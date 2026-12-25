@@ -8,8 +8,9 @@ from typing import Any
 
 from mtip.core.time import utcnow
 from mtip.db.models.research import PaperTrade
-from mtip.db.models.trading import PortfolioBalance, Position
+from mtip.db.models.trading import Order, PortfolioBalance, Position, TransactionReceipt
 from mtip.rme.persist import RmeStore
+from mtip.rme.reservations import active_reservations
 from mtip.rme.types import RiskLimits
 from mtip.tae.metrics import match_fifo
 
@@ -57,15 +58,34 @@ async def measure_exposure(
     limits: RiskLimits,
 ) -> ExposureSnapshot:
     positions = await store.open_positions(mode if mode in {"paper", "live"} else None)
+    reservations = await active_reservations(
+        store.session, mode=mode if mode in {"paper", "live"} else None
+    )
     exposure = Decimal("0")
     prices_missing = 0
     chain_exposure: dict[str, Decimal] = {}
+    reserved_slots = 0
+    token_ids = [position.token_id for position in positions]
+    tokens = await store.load_tokens(token_ids)
+    prices = await store.latest_prices(token_ids)
+    chain_ids = [reservation.chain_id for reservation in reservations if reservation.chain_id]
+    chain_ids.extend(token.chain_id for token in tokens.values())
+    chains = await store.load_chains(list(dict.fromkeys(chain_ids)))
+    for reservation in reservations:
+        exposure += Decimal(reservation.notional_usd)
+        reserved_slots += 1
+        if reservation.chain_id is not None:
+            chain = chains.get(reservation.chain_id)
+            slug = chain.slug if chain is not None else "unknown"
+            chain_exposure[slug] = chain_exposure.get(slug, Decimal("0")) + Decimal(
+                reservation.notional_usd
+            )
     for position in positions:
-        price = await store.latest_price(position.token_id)
-        token = await store.load_token(position.token_id)
+        price = prices.get(position.token_id)
+        token = tokens.get(position.token_id)
         chain_slug = "unknown"
         if token is not None:
-            chain = await store.load_chain(token.chain_id)
+            chain = chains.get(token.chain_id)
             if chain is not None:
                 chain_slug = chain.slug
         if price is None:
@@ -81,6 +101,8 @@ async def measure_exposure(
         store,
         capital=capital,
         positions=positions,
+        mode=mode,
+        exposure=exposure,
     )
     exposure_available = prices_missing == 0
     return ExposureSnapshot(
@@ -88,8 +110,8 @@ async def measure_exposure(
         capital_usd=capital,
         capital_source=capital_source,
         exposure_usd=exposure,
-        exposure_available=exposure_available or len(positions) == 0,
-        open_positions=len(positions),
+        exposure_available=exposure_available or (len(positions) == 0 and reserved_slots == 0),
+        open_positions=len(positions) + reserved_slots,
         daily_loss_pct=daily_loss_pct,
         daily_loss_source=daily_source,
         drawdown_pct=drawdown_pct,
@@ -158,14 +180,28 @@ async def _usd_from_balances(store: RmeStore, balances: list[PortfolioBalance]) 
 async def _daily_loss(
     store: RmeStore, *, capital: Decimal | None, mode: str
 ) -> tuple[Decimal | None, str]:
+    if capital is None or capital <= 0:
+        if mode == "live":
+            return None, "realized_pnl_unavailable"
+        closed = await store.closed_positions_today()
+        today_trades = await store.paper_trades_today()
+        if not closed and not today_trades:
+            return Decimal("0"), "empty_ledger"
+        return None, "capital_unavailable"
+    if mode == "live":
+        realized, source = await _realized_live_today(store)
+        if realized is None:
+            return None, source
+        if realized >= 0:
+            return Decimal("0"), source
+        loss_pct = (abs(realized) / capital).quantize(Decimal("0.00000001"))
+        return loss_pct, source
     closed = await store.closed_positions_today()
-    trades = await store.filled_paper_trades() if mode == "paper" else []
-    today_trades = await store.paper_trades_today() if mode == "paper" else []
+    trades = await store.filled_paper_trades()
+    today_trades = await store.paper_trades_today()
     if not closed and not today_trades:
         return Decimal("0"), "empty_ledger"
-    if capital is None or capital <= 0:
-        return None, "capital_unavailable"
-    realized = _realized_from_paper_trades(trades) if mode == "paper" else None
+    realized = _realized_from_paper_trades(trades)
     if realized is None:
         return None, "realized_pnl_unavailable"
     if realized >= 0:
@@ -203,25 +239,126 @@ def _realized_from_paper_trades(trades: list[PaperTrade]) -> Decimal | None:
     return sum((lot.pnl_usd for lot in closed_today), Decimal("0"))
 
 
+async def _realized_live_today(store: RmeStore) -> tuple[Decimal | None, str]:
+    orders = await store.live_filled_orders()
+    if not orders:
+        stale = await store.live_reconciliation_stale()
+        if stale:
+            return None, "realized_pnl_unavailable"
+        return Decimal("0"), "empty_live_ledger"
+    fills: list[dict[str, Any]] = []
+    for order in orders:
+        receipt = await store.receipt_for_order(order.id)
+        if receipt is not None and receipt.confirmation_status in {"failed", "dropped"}:
+            continue
+        if order.status == "partial" and (
+            order.filled_qty is None or Decimal(order.filled_qty) <= 0
+        ):
+            return None, "realized_pnl_unavailable"
+        price = _order_fill_price(order)
+        fees = _order_fees_usd(order, receipt)
+        executed_at = order.confirmed_at or order.submitted_at
+        quantity = Decimal(order.filled_qty or 0)
+        if price is None or fees is None or executed_at is None or quantity <= 0:
+            return None, "realized_pnl_unavailable"
+        fills.append(
+            {
+                "id": order.id,
+                "token_id": order.token_id,
+                "side": order.side,
+                "quantity": quantity,
+                "price_usd": price,
+                "fees_usd": fees,
+                "executed_at": executed_at,
+            }
+        )
+    lots, skipped = match_fifo(fills)
+    if skipped:
+        return None, "realized_pnl_unavailable"
+    start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    closed_today = [lot for lot in lots if lot.closed_at >= start]
+    if not closed_today:
+        return Decimal("0"), "realized_live_fills"
+    return sum((lot.pnl_usd for lot in closed_today), Decimal("0")), "realized_live_fills"
+
+
+def _order_fill_price(order: Order) -> Decimal | None:
+    route = order.route or {}
+    for key in ("fill_price_usd", "price_usd", "avg_fill_price_usd"):
+        if route.get(key) is not None:
+            try:
+                price = Decimal(str(route[key]))
+            except Exception:  # noqa: BLE001
+                return None
+            return price if price > 0 else None
+    size = route.get("size_usd")
+    qty = Decimal(order.filled_qty or 0)
+    if size is None or qty <= 0:
+        return None
+    try:
+        return (Decimal(str(size)) / qty).quantize(Decimal("0.00000001"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _order_fees_usd(order: Order, receipt: TransactionReceipt | None) -> Decimal | None:
+    route = order.route or {}
+    if route.get("fees_usd") is not None:
+        try:
+            fee = Decimal(str(route["fees_usd"]))
+        except Exception:  # noqa: BLE001
+            return None
+        return fee if fee >= 0 else None
+    if receipt is not None and receipt.raw and receipt.raw.get("fees_usd") is not None:
+        try:
+            fee = Decimal(str(receipt.raw["fees_usd"]))
+        except Exception:  # noqa: BLE001
+            return None
+        return fee if fee >= 0 else None
+    return None
+
+
 async def _drawdown(
     store: RmeStore,
     *,
     capital: Decimal | None,
     positions: list[Position],
+    mode: str,
+    exposure: Decimal,
 ) -> tuple[Decimal | None, str]:
-    if not positions:
-        return Decimal("0"), "empty_ledger"
     if capital is None or capital <= 0:
+        if not positions:
+            return Decimal("0"), "empty_ledger"
         return None, "capital_unavailable"
-    marked_loss = Decimal("0")
+    unrealized = Decimal("0")
     for position in positions:
         price = await store.latest_price(position.token_id)
         if price is None or position.avg_entry_price_usd is None:
             return None, "mark_or_entry_unavailable"
-        entry = Decimal(position.avg_entry_price_usd)
-        qty = Decimal(position.quantity)
-        change = (price - entry) * qty
-        if change < 0:
-            marked_loss += abs(change)
-    drawdown = (marked_loss / capital).quantize(Decimal("0.00000001"))
-    return drawdown, "marked_open_positions"
+        unrealized += (price - Decimal(position.avg_entry_price_usd)) * Decimal(position.quantity)
+    realized = Decimal("0")
+    if mode == "paper":
+        paper = _realized_from_paper_trades(await store.filled_paper_trades())
+        if paper is None:
+            return None, "realized_pnl_unavailable"
+        realized = paper
+    elif mode == "live":
+        live, _source = await _realized_live_today(store)
+        if live is None and positions:
+            return None, "realized_pnl_unavailable"
+        realized = live or Decimal("0")
+    equity = (capital + realized + unrealized).quantize(Decimal("0.00000001"))
+    snapshot = await store.record_equity_snapshot(
+        mode=mode if mode in {"paper", "live"} else "paper",
+        equity_usd=equity,
+        realized_pnl_usd=realized,
+        unrealized_pnl_usd=unrealized,
+    )
+    peak = Decimal(snapshot.high_water_mark_usd)
+    if peak <= 0:
+        return Decimal("0"), "equity_high_water_mark"
+    drawdown = ((peak - equity) / peak).quantize(Decimal("0.00000001"))
+    if drawdown < 0:
+        drawdown = Decimal("0")
+    del exposure
+    return drawdown, "equity_high_water_mark"

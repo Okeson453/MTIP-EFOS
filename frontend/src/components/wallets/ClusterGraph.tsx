@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { clientJson } from "@/lib/client-api";
 import type { WieCluster, WieEdge, WieGraph, WieNode } from "@/lib/api";
-import { shortAddress } from "@/lib/api";
+import { shortAddress } from "@/lib/format";
 
 const FILTERS = ["verified", "probable", "weak"] as const;
 

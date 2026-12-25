@@ -18,9 +18,14 @@ from mtip.db.models.deployment import (
     ReconciliationRun,
     SecretRotationEvent,
 )
-from mtip.db.models.execution import ChainNonce, ExecutionAttempt, ExecutionChainStatus
+from mtip.db.models.execution import (
+    ChainNonce,
+    ChainNonceReservation,
+    ExecutionAttempt,
+    ExecutionChainStatus,
+)
 from mtip.db.models.htis import HtisReconstructionJob, WalletWatchlist, WalletWatchlistMember
-from mtip.db.models.identity import ApiKey, Role, User, UserRole
+from mtip.db.models.identity import ApiKey, AuthSession, Role, User, UserRole
 from mtip.db.models.infra import OutboxEvent, ProcessedEvent, SigningKeyRef, TransactionLedgerKey
 from mtip.db.models.ingestion import AdapterHealthSnapshot, IngestionCheckpoint
 from mtip.db.models.market import LiquidityPool, Token, TokenLaunch, TokenPerformance, TradingPair
@@ -36,9 +41,11 @@ from mtip.db.models.research import (
 )
 from mtip.db.models.risk import (
     OperationalModeState,
+    PortfolioEquitySnapshot,
     RiskAssessment,
     RiskAuthorization,
     RiskConfig,
+    RiskReservation,
     SigningAttempt,
     StopLossEvent,
     TrailingStopEvent,
@@ -72,9 +79,11 @@ __all__ = [
     "AgentHeartbeat",
     "GrokIntelligenceCache",
     "ApiKey",
+    "AuthSession",
     "AuditEvent",
     "Chain",
     "ChainNonce",
+    "ChainNonceReservation",
     "ExecutionAttempt",
     "ExecutionChainStatus",
     "HistoricalBacktest",
@@ -94,8 +103,10 @@ __all__ = [
     "ShadowTrade",
     "OperationalModeState",
     "RiskAssessment",
+    "PortfolioEquitySnapshot",
     "RiskAuthorization",
     "RiskConfig",
+    "RiskReservation",
     "Role",
     "SigningAttempt",
     "SigningKeyRef",

@@ -1,23 +1,16 @@
 import { expect, test } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+import { API, OWNER_PASSWORD, authHeaders, ownerLogin, signIn } from "./auth.mjs";
 
 const ARTIFACTS = "/opt/cursor/artifacts";
-const OWNER_EMAIL = process.env.MTIP_BOOTSTRAP_OWNER_EMAIL || "owner@localhost";
-const OWNER_PASSWORD = process.env.MTIP_BOOTSTRAP_OWNER_PASSWORD || "dev-only-owner-password";
-const API = process.env.MTIP_E2E_API_URL || "http://localhost:8000";
 
 mkdirSync(ARTIFACTS, { recursive: true });
 
-async function ownerLogin(request) {
-  const response = await request.post(`${API}/api/v1/auth/login`, {
-    data: { email: OWNER_EMAIL, password: OWNER_PASSWORD },
-  });
-  expect(response.ok()).toBeTruthy();
-  const body = await response.json();
-  return body.access_token;
-}
-
 test.describe("Phase 14 operator journeys", () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
+
   test("overview, scanner, and token detail stay live and fail-closed", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Executive Overview" })).toBeVisible();
@@ -60,11 +53,9 @@ test.describe("Phase 14 operator journeys", () => {
   test("risk emergency suspension can be triggered and reset", async ({ page, request }) => {
     await page.goto("/risk");
     await expect(page.getByRole("heading", { name: "Risk Console RME" })).toBeVisible();
-    await page.getByLabel("Owner password").first().fill(OWNER_PASSWORD);
     await page.getByRole("button", { name: "Trigger emergency suspension" }).click();
     const emergency = page.getByRole("dialog", { name: "Emergency suspension confirmation" });
     await expect(emergency).toBeVisible();
-    await emergency.getByLabel("Owner password").fill(OWNER_PASSWORD);
     await emergency.getByLabel("Reason").fill("phase 14 browser emergency validation");
     await emergency.getByRole("button", { name: "Confirm halt" }).click();
     await expect(emergency.getByText("Operational mode is now emergency_suspension.")).toBeVisible();
@@ -74,7 +65,8 @@ test.describe("Phase 14 operator journeys", () => {
     await expect(page.getByRole("main").getByText(/Operational mode is now/)).toBeVisible();
     await page.getByRole("button", { name: "Return to paper mode" }).click();
     await expect(page.getByRole("main").getByText("Operational mode is now paper.")).toBeVisible();
-    const mode = await request.get(`${API}/api/v1/rme/status`);
+    const statusToken = await ownerLogin(request);
+    const mode = await request.get(`${API}/api/v1/rme/status`, { headers: authHeaders(statusToken) });
     expect((await mode.json()).mode).toBe("paper");
   });
 
@@ -93,9 +85,10 @@ test.describe("Phase 14 operator journeys", () => {
   test("alerts center loads and websocket snapshot is live", async ({ page, request }) => {
     await page.goto("/alerts");
     await expect(page.getByRole("heading", { name: "Alerts Center" })).toBeVisible();
-    const snapshot = await page.evaluate(async (api) => {
+    const token = await ownerLogin(request);
+    const snapshot = await page.evaluate(async ({ api, accessToken }) => {
       return await new Promise((resolve, reject) => {
-        const socket = new WebSocket(`${api.replace("http", "ws")}/api/v1/aal/ws`);
+        const socket = new WebSocket(`${api.replace("http", "ws")}/api/v1/aal/ws?token=${encodeURIComponent(accessToken)}`);
         const timer = window.setTimeout(() => {
           socket.close();
           reject(new Error("aal websocket timeout"));
@@ -110,9 +103,9 @@ test.describe("Phase 14 operator journeys", () => {
           reject(new Error("aal websocket error"));
         };
       });
-    }, API);
+    }, { api: API, accessToken: token });
     expect(snapshot.type).toBe("aal.snapshot");
-    const health = await request.get(`${API}/api/v1/aal/health`);
+    const health = await request.get(`${API}/api/v1/aal/health`, { headers: authHeaders(token) });
     expect(health.ok()).toBeTruthy();
   });
 

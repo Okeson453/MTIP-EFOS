@@ -5,7 +5,8 @@ import { useMemo, useState } from "react";
 import { ScannerActions } from "@/components/market/ScannerActions";
 import { EmptyState, StatusBadge } from "@/components/ui/states";
 import { SortableTable } from "@/components/ui/SortableTable";
-import { formatUsd, shortAddress, tokenLabel, type McieReport } from "@/lib/api";
+import type { McieReport } from "@/lib/api";
+import { formatUsd, shortAddress, tokenLabel } from "@/lib/format";
 import { useChainFilter } from "@/lib/chain-filter";
 import { filterByChain } from "@/lib/ui-logic";
 

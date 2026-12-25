@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.api.deps import Principal, db_session, require_principal
 from mtip.cache.redis import get_redis
+from mtip.chains.capabilities import capabilities_for
 from mtip.config import get_settings
 from mtip.db.models.chains import Chain
 from mtip.db.models.execution import ExecutionAttempt
@@ -82,6 +83,7 @@ async def mle_status(session: AsyncSession = Depends(db_session)) -> dict[str, A
                 "signing_ready": row.signing_ready,
                 "broadcast_allowed": row.broadcast_allowed,
                 "execution_supported": row.execution_supported,
+                "capabilities": capabilities_for(row.chain_slug).as_dict(),
                 "reason": row.reason,
                 "checked_at": row.checked_at.isoformat(),
             }
@@ -111,9 +113,9 @@ async def mle_venues() -> dict[str, Any]:
             "venues": [],
             "empty_reason": "Venue probes appear after the MLE worker completes a cycle.",
         }
-    import orjson
+    import meteorjson
 
-    venues = orjson.loads(raw)
+    venues = meteorjson.loads(raw)
     return {"venues": venues, "empty_reason": None}
 
 
@@ -301,9 +303,9 @@ async def mle_attempts(
 async def mle_reconciliation(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
     raw = await get_redis().get(RECONCILE_KEY)
     if raw is not None:
-        import orjson
+        import meteorjson
 
-        payload = orjson.loads(raw)
+        payload = meteorjson.loads(raw)
         if isinstance(payload, dict):
             return payload
     return await reconcile_ledger(session)

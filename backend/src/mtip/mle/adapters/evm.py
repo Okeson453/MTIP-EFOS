@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from mtip.chains.evm.codec import hex_to_int
+from mtip.core.time import utcnow
 from mtip.providers.errors import ProviderError
 from mtip.providers.rpc import JsonRpcClient
 
@@ -171,6 +172,7 @@ class EvmExecutionAdapter:
             "token_out": token_out,
             "amount_in": str(amount),
             "amount_out": str(amount_out),
+            "quoted_at": utcnow().isoformat(),
             "result_label": "quote_preview",
             "broadcast": False,
         }

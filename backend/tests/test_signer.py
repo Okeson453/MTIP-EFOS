@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 from datetime import timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -12,6 +14,7 @@ from mtip.core.errors import SigningIsolationError
 from mtip.core.time import utcnow
 from mtip.db.models.risk import OperationalModeState, RiskAuthorization
 from mtip.security.signing import IsolatedSigner, SigningRequest, ai_layer_forbidden_modules
+from mtip.signer.canonical import payload_sha256
 from mtip.signer.keccak import keccak256
 from mtip.signer.keystore import EnvKeyStore
 from mtip.signer.primitives import (
@@ -20,8 +23,69 @@ from mtip.signer.primitives import (
     solana_public_key,
     verify_solana,
 )
-from mtip.signer.simulation import SimulationResult
+from mtip.signer.simulation import SimulationResult, StaticSimulator
 from mtip.signer.validate import SignIntent, validate_pre_sign
+
+SOLANA_UNSIGNED = base64.b64encode(b"unsigned-solana-transaction").decode()
+SOLANA_HASH = payload_sha256("solana", SOLANA_UNSIGNED)
+SOLANA_WALLET = "So11111111111111111111111111111111111111112"
+
+
+def _bound_authorization(**overrides: object) -> RiskAuthorization:
+    payload = {
+        "proposal_id": uuid4(),
+        "assessment_id": uuid4(),
+        "token": "auth-token",
+        "idempotency_key": "idem-auth",
+        "status": "issued",
+        "expires_at": utcnow() + timedelta(minutes=5),
+        "chain_slug": "solana",
+        "wallet_address": SOLANA_WALLET,
+        "key_reference": "trading-1",
+        "transaction_intent": "swap",
+        "side": "buy",
+        "max_notional_usd": Decimal("100"),
+        "payload_hash": SOLANA_HASH,
+    }
+    payload.update(overrides)
+    return RiskAuthorization(**payload)
+
+
+def _bound_intent(**overrides: object) -> SignIntent:
+    payload = {
+        "chain_slug": "solana",
+        "key_id": "trading-1",
+        "payload_hash": SOLANA_HASH,
+        "unsigned_payload": SOLANA_UNSIGNED,
+        "authorization_token": "auth-token",
+        "idempotency_key": "idem-1234",
+        "nonce": "nonce-123",
+        "purpose": "trading",
+        "withdrawal": False,
+        "treasury": False,
+    }
+    payload.update(overrides)
+    return SignIntent(**payload)  # type: ignore[arg-type]
+
+
+def _bound_validate(**overrides: object):
+    authorization = overrides.pop("authorization", _bound_authorization())
+    intent = overrides.pop("intent", _bound_intent())
+    kwargs = {
+        "intent": intent,
+        "mode": OperationalModeState(profile="default", mode="live", emergency_policy="hold"),
+        "authorization": authorization,
+        "duplicate": False,
+        "replayed_nonce": False,
+        "simulation": SimulationResult(True, "ok", {}),
+        "key_purpose": "trading",
+        "key_chain_slug": "solana",
+        "key_address": SOLANA_WALLET,
+        "key_status": "active",
+        "loaded_key_address": SOLANA_WALLET,
+    }
+    kwargs.update(overrides)
+    return validate_pre_sign(**kwargs)  # type: ignore[arg-type]
 
 
 def test_keccak256_matches_empty_vector() -> None:
@@ -111,104 +175,86 @@ def test_pre_sign_rejects_paper_mode_and_withdrawals() -> None:
 
 def test_pre_sign_requires_issued_authorization() -> None:
     mode = OperationalModeState(profile="default", mode="live", emergency_policy="hold")
-    authorization = RiskAuthorization(
-        proposal_id=uuid4(),
-        assessment_id=uuid4(),
-        token="auth-token",
-        idempotency_key="idem-auth",
-        status="issued",
-        expires_at=utcnow() + timedelta(minutes=5),
-    )
-    intent = SignIntent(
-        chain_slug="solana",
-        key_id="trading-1",
-        payload_hash="ab" * 32,
-        unsigned_payload="00",
-        authorization_token="auth-token",
-        idempotency_key="idem-1234",
-        nonce="nonce-123",
-        purpose="trading",
-        withdrawal=False,
-        treasury=False,
-    )
-    ok = validate_pre_sign(
-        intent=intent,
-        mode=mode,
-        authorization=authorization,
-        duplicate=False,
-        replayed_nonce=False,
-        simulation=SimulationResult(True, "ok", {}),
-        key_purpose="trading",
-    )
+    authorization = _bound_authorization()
+    intent = _bound_intent(proposal_id=str(authorization.proposal_id))
+    ok = _bound_validate(intent=intent, authorization=authorization, mode=mode)
     assert ok.ok is True
-    replay = validate_pre_sign(
+    replay = _bound_validate(
         intent=intent,
-        mode=mode,
         authorization=authorization,
-        duplicate=False,
+        mode=mode,
         replayed_nonce=True,
-        simulation=SimulationResult(True, "ok", {}),
-        key_purpose="trading",
     )
     assert replay.reason == "replay_attack_blocked"
 
 
 def test_pre_sign_allows_emergency_exit_only_during_suspension() -> None:
-    authorization = RiskAuthorization(
-        proposal_id=uuid4(),
-        assessment_id=uuid4(),
-        token="auth-token",
-        idempotency_key="idem-auth",
-        status="issued",
-        expires_at=utcnow() + timedelta(minutes=5),
-    )
-    intent = SignIntent(
-        chain_slug="solana",
-        key_id="trading-1",
-        payload_hash="ab" * 32,
-        unsigned_payload="00",
-        authorization_token="auth-token",
-        idempotency_key="idem-1234",
-        nonce="nonce-123",
+    authorization = _bound_authorization()
+    intent = _bound_intent(
+        proposal_id=str(authorization.proposal_id),
         purpose="emergency_exit",
-        withdrawal=False,
-        treasury=False,
     )
-    emergency = validate_pre_sign(
+    emergency = _bound_validate(
         intent=intent,
+        authorization=authorization,
         mode=OperationalModeState(
             profile="default", mode="emergency_suspension", emergency_policy="flatten"
         ),
-        authorization=authorization,
-        duplicate=False,
-        replayed_nonce=False,
-        simulation=SimulationResult(True, "ok", {}),
-        key_purpose="trading",
     )
     assert emergency.ok is True
-    trading = validate_pre_sign(
-        intent=SignIntent(
-            chain_slug="solana",
-            key_id="trading-1",
-            payload_hash="ab" * 32,
-            unsigned_payload="00",
-            authorization_token="auth-token",
-            idempotency_key="idem-1234",
-            nonce="nonce-123",
-            purpose="trading",
-            withdrawal=False,
-            treasury=False,
-        ),
+    trading = _bound_validate(
+        intent=_bound_intent(proposal_id=str(authorization.proposal_id), purpose="trading"),
+        authorization=authorization,
         mode=OperationalModeState(
             profile="default", mode="emergency_suspension", emergency_policy="flatten"
         ),
-        authorization=authorization,
+    )
+    assert trading.reason == "emergency_suspension_blocks_signing"
+
+
+def test_pre_sign_rejects_unbound_and_mismatched_authorization() -> None:
+    unbound = validate_pre_sign(
+        intent=_bound_intent(),
+        mode=OperationalModeState(profile="default", mode="live", emergency_policy="hold"),
+        authorization=RiskAuthorization(
+            proposal_id=uuid4(),
+            assessment_id=uuid4(),
+            token="auth-token",
+            idempotency_key="idem-auth",
+            status="issued",
+            expires_at=utcnow() + timedelta(minutes=5),
+        ),
         duplicate=False,
         replayed_nonce=False,
         simulation=SimulationResult(True, "ok", {}),
         key_purpose="trading",
+        loaded_key_address=SOLANA_WALLET,
     )
-    assert trading.reason == "emergency_suspension_blocks_signing"
+    assert unbound.reason == "authorization_chain_mismatch"
+    mismatch = _bound_validate(
+        authorization=_bound_authorization(payload_hash="00" * 32),
+    )
+    assert mismatch.reason == "authorization_payload_hash_mismatch"
+    substitute = _bound_validate(intent=_bound_intent(simulation_payload="0xdead"))
+    assert substitute.reason == "simulation_payload_substitute_rejected"
+    inactive = _bound_validate(key_status="inactive")
+    assert inactive.reason == "signing_key_inactive"
+    missing_purpose = _bound_validate(key_purpose=None)
+    assert missing_purpose.reason == "key_purpose_not_authorized_for_trading"
+    wrong_key = _bound_validate(loaded_key_address="OtherWallet1111111111111111111111111111111")
+    assert wrong_key.reason == "loaded_key_does_not_match_authorization"
+
+
+@pytest.mark.asyncio
+async def test_simulator_rejects_payload_substitutes() -> None:
+    simulator = StaticSimulator(SimulationResult(True, "ok", {}))
+    rejected = await simulator.simulate(
+        chain_slug="solana",
+        unsigned_payload=SOLANA_UNSIGNED,
+        simulation_payload=SOLANA_UNSIGNED,
+    )
+    assert rejected.ok is False
+    assert rejected.reason == "simulation_payload_substitute_rejected"
 
 
 @pytest.mark.asyncio

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from mtip.chains.capabilities import attach_capabilities
 from mtip.chains.evm.adapter import EvmAdapter
 from mtip.chains.nonevm.aptos import AptosAdapter
 from mtip.chains.nonevm.sui import SuiAdapter
@@ -73,4 +74,6 @@ def build_adapters(settings: Settings, http: HttpProvider) -> dict[str, Any]:
     adapters["aptos"] = AptosAdapter(settings.aptos_rpc_url, http)
     adapters["ton"] = TonAdapter(settings, http)
     adapters["tron"] = TronAdapter(settings, http)
+    for adapter in adapters.values():
+        attach_capabilities(adapter)
     return adapters

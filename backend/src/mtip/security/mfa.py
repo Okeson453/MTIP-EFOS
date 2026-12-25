@@ -92,7 +92,7 @@ async def confirm_mfa(
     counter = matching_counter(secret, code)
     if counter is None:
         raise HTTPException(status_code=401, detail="invalid MFA code")
-    await _reject_replay(redis, user_id=str(user.id), counter=counter)
+    await _reject_replay(redis, user_id=str(user.id), credential_id=str(row.id), counter=counter)
     row.enabled = True
     row.confirmed_at = utcnow()
     row.last_verified_at = row.confirmed_at
@@ -129,7 +129,7 @@ async def verify_mfa_code(
     counter = matching_counter(secret, code)
     if counter is None:
         raise HTTPException(status_code=401, detail="invalid MFA code")
-    await _reject_replay(redis, user_id=str(user.id), counter=counter)
+    await _reject_replay(redis, user_id=str(user.id), credential_id=str(row.id), counter=counter)
     row.last_verified_at = utcnow()
     await session.flush()
 
@@ -148,8 +148,10 @@ async def require_mfa_if_enrolled(
     await verify_mfa_code(session, settings=settings, redis=redis, user=user, code=code)
 
 
-async def _reject_replay(redis: RedisClient, *, user_id: str, counter: int) -> None:
-    key = f"mfa:{user_id}:{counter}"
+async def _reject_replay(
+    redis: RedisClient, *, user_id: str, credential_id: str, counter: int
+) -> None:
+    key = f"mfa:{user_id}:{credential_id}:{counter}"
     acquired = await redis.acquire_idempotency(key, ttl_seconds=90)
     if not acquired:
         raise HTTPException(status_code=409, detail="MFA code replay blocked")

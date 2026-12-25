@@ -12,6 +12,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -49,6 +50,8 @@ class TokenIntelligenceReport(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "verdict IN ('pass', 'reject', 'quarantine')",
             name="verdict",
         ),
+        Index("ix_token_intelligence_reports_opportunity_status", "opportunity_status"),
+        Index("ix_token_intelligence_reports_assessed_at", "assessed_at"),
     )
 
     token_id: Mapped[uuid.UUID] = mapped_column(

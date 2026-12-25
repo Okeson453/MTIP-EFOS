@@ -215,12 +215,16 @@ async def update_controls(
     principal.require(Permission.CONFIG_WRITE)
     _require_owner(principal)
     settings = get_settings()
-    await require_mfa_if_enrolled(
+    from mtip.security.stepup import require_step_up
+
+    await require_step_up(
         session,
         settings=settings,
         redis=get_redis(),
         user=principal.user,
-        code=body.mfa_code,
+        auth_session=None,
+        session_jti=principal.session_jti,
+        mfa_code=body.mfa_code,
     )
     rme = RmeStore(session)
     _mode, config = await rme.ensure_defaults(settings)

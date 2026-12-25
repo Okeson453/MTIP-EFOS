@@ -7,7 +7,7 @@ import signal
 import uuid
 from pathlib import Path
 
-import orjson
+import meteorjson
 from aiokafka import AIOKafkaConsumer
 from aiokafka.errors import KafkaError
 
@@ -15,6 +15,7 @@ from mtip.cache.redis import close_redis, get_redis, init_redis
 from mtip.config import get_settings
 from mtip.db.session import dispose_engine, get_session_factory, init_engine
 from mtip.events.envelope import EventEnvelope
+from mtip.events.retention import purge_processed_events
 from mtip.events.runtime import close_event_bus, get_event_bus, init_event_bus
 from mtip.ingestion.publisher import IngestionPublisher
 from mtip.logging import configure_logging, get_logger
@@ -59,8 +60,8 @@ async def run_worker() -> None:
         while not stop.is_set():
             factory = get_session_factory()
             last_error: Exception | None = None
-            token_ids = list(pending_tokens)
-            pending_tokens.clear()
+            token_ids = list(pending_tokens)[: max(settings.mae_token_limit * 4, 8)]
+            pending_tokens.difference_update(token_ids)
             for attempt in range(3):
                 try:
                     async with factory() as session:
@@ -71,6 +72,11 @@ async def run_worker() -> None:
                             redis,
                         )
                         await engine.run_cycle(token_ids=token_ids or None)
+                        await purge_processed_events(
+                            session,
+                            retention_days=settings.processed_event_retention_days,
+                        )
+                        await session.commit()
                     await asyncio.to_thread(HEARTBEAT_FILE.write_text, "ok", encoding="utf-8")
                     last_error = None
                     break
@@ -122,7 +128,7 @@ async def _consume_loop(stop: asyncio.Event, pending_tokens: set[uuid.UUID]) -> 
         group_id=f"{settings.kafka_consumer_group}-mae",
         enable_auto_commit=True,
         auto_offset_reset="latest",
-        value_deserializer=lambda value: orjson.loads(value),
+        value_deserializer=lambda value: meteorjson.loads(value),
     )
     try:
         await consumer.start()
@@ -178,6 +184,9 @@ async def _handle_message(raw: object, pending_tokens: set[uuid.UUID]) -> None:
     if not fresh:
         return
     if token_id is not None:
+        settings = get_settings()
+        if len(pending_tokens) >= max(settings.mae_token_limit * 8, 16):
+            pending_tokens.pop()
         pending_tokens.add(token_id)
 
 

@@ -63,8 +63,12 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
     let alertsSocket: WebSocket | null = null;
     const sockets = { dashboard: false, alerts: false };
     const connect = () => {
-      dashboard = new WebSocket(wsUrl("/api/v1/dashboard/ws"));
-      alertsSocket = new WebSocket(wsUrl("/api/v1/aal/ws"));
+      if (!session?.token) {
+        setSocket("DISCONNECTED");
+        return;
+      }
+      dashboard = new WebSocket(wsUrl("/api/v1/dashboard/ws", session.token));
+      alertsSocket = new WebSocket(wsUrl("/api/v1/aal/ws", session.token));
       const publish = () => {
         if (closed) {
           return;
@@ -117,6 +121,9 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
     };
     connect();
     const timer = window.setInterval(() => {
+      if (sockets.dashboard) {
+        return;
+      }
       void clientJson<DashboardStatus>("/api/v1/dashboard/status")
         .then((payload) => {
           if (payload.trading_mode) {
@@ -131,7 +138,7 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
       dashboard?.close();
       alertsSocket?.close();
     };
-  }, []);
+  }, [session?.token]);
 
   const modeLabel = useMemo(() => {
     if (mode === "live") {

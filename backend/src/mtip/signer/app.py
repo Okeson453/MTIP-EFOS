@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -27,11 +28,16 @@ class SignRequest(BaseModel):
     withdrawal: bool = False
     treasury: bool = False
     simulation_payload: str | None = None
+    proposal_id: str | None = None
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
+    if settings.environment == "production":
+        from mtip.config import _reject_weak_signer_token
+
+        _reject_weak_signer_token(settings.signer_internal_token)
     init_engine(settings)
     try:
         yield
@@ -45,7 +51,11 @@ app = FastAPI(title="MTIP Isolated Signer", lifespan=lifespan)
 def _require_internal_token(token: str | None) -> None:
     settings = get_settings()
     expected = settings.signer_internal_token.get_secret_value()
-    if not token or token != expected:
+    if (
+        not token
+        or len(token) != len(expected)
+        or not hmac.compare_digest(token.encode(), expected.encode())
+    ):
         raise HTTPException(status_code=401, detail="signer internal token required")
 
 

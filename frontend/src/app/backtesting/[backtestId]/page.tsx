@@ -1,8 +1,12 @@
+import nextDynamic from "next/dynamic";
 import { Banner, EmptyState, ErrorState, Kpi, PageHeader } from "@/components/ui/states";
-import { SignalChart } from "@/components/ui/SignalChart";
 import { fetchBacktest } from "@/lib/more-api";
 import { numericChartPoints } from "@/lib/ui-logic";
 import { loadPage } from "@/lib/page-load";
+
+const SignalChart = nextDynamic(() =>
+  import("@/components/ui/SignalChart").then((mod) => mod.SignalChart),
+);
 
 export const dynamic = "force-dynamic";
 

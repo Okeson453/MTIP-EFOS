@@ -51,31 +51,34 @@ class AalStore:
         return list(rows.all())
 
     async def alert_counts(self) -> dict[str, int]:
-        total = await self.session.scalar(select(func.count()).select_from(Notification))
-        open_count = await self.session.scalar(
-            select(func.count()).select_from(Notification).where(Notification.status != "resolved")
-        )
-        critical = await self.session.scalar(
-            select(func.count())
-            .select_from(Notification)
-            .where(
-                Notification.status != "resolved",
-                Notification.severity == "critical",
+        row = (
+            await self.session.execute(
+                select(
+                    func.count().label("total"),
+                    func.count().filter(Notification.status != "resolved").label("open"),
+                    func.count()
+                    .filter(
+                        Notification.status != "resolved",
+                        Notification.severity == "critical",
+                    )
+                    .label("critical"),
+                    func.count()
+                    .filter(
+                        Notification.status != "resolved",
+                        Notification.severity == "warning",
+                    )
+                    .label("warning"),
+                    func.count()
+                    .filter(Notification.status.in_(("pending", "delivered", "failed")))
+                    .label("unacked"),
+                ).select_from(Notification)
             )
-        )
-        warning = await self.session.scalar(
-            select(func.count())
-            .select_from(Notification)
-            .where(
-                Notification.status != "resolved",
-                Notification.severity == "warning",
-            )
-        )
-        unacked = await self.session.scalar(
-            select(func.count())
-            .select_from(Notification)
-            .where(Notification.status.in_(("pending", "delivered", "failed")))
-        )
+        ).one()
+        total = row.total
+        open_count = row.open
+        critical = row.critical
+        warning = row.warning
+        unacked = row.unacked
         return {
             "total": int(total or 0),
             "open": int(open_count or 0),

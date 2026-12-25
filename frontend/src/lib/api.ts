@@ -1,3 +1,5 @@
+import "server-only";
+
 export type HealthResponse = {
   status: string;
   service: string;
@@ -122,27 +124,7 @@ export type AuditEventRow = {
   prev_hash: string;
 };
 
-export function formatUsd(value: string | null | undefined): string {
-  if (value === null || value === undefined || value === "") {
-    return "unavailable";
-  }
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) {
-    return value;
-  }
-  return numeric.toLocaleString("en-US", { maximumFractionDigits: 8 });
-}
-
-export function tokenLabel(symbol: string | null, name: string | null, address: string): string {
-  return symbol || name || address.slice(0, 8);
-}
-
-export function shortAddress(address: string): string {
-  if (address.length <= 12) {
-    return address;
-  }
-  return `${address.slice(0, 4)}…${address.slice(-4)}`;
-}
+export { formatUsd, shortAddress, tokenLabel } from "@/lib/format";
 
 function apiBase(): string {
   if (typeof window === "undefined") {
@@ -336,6 +318,7 @@ export type ChainAnalyticsRow = {
   liquidity_usd: string | null;
   liquidity_state: string;
   execution_supported: boolean;
+  capabilities?: Record<string, boolean>;
   quote_ready: boolean;
   rpc_ok: boolean;
   execution_reason: string | null;

@@ -1,8 +1,12 @@
+import nextDynamic from "next/dynamic";
 import { ErrorState, PageHeader } from "@/components/ui/states";
 import { fetchWieClusters, fetchWieGraph } from "@/lib/api";
 import { fetchCluster, fetchTokenLinks } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
-import { ClusterGraph } from "@/components/wallets/ClusterGraph";
+
+const ClusterGraph = nextDynamic(() =>
+  import("@/components/wallets/ClusterGraph").then((mod) => mod.ClusterGraph),
+);
 
 export const dynamic = "force-dynamic";
 

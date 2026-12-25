@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import time
 from typing import Any
 
 import httpx
-import orjson
+import meteorjson
 
 from mtip.config import Settings
 from mtip.events.retry import retry_async
 from mtip.logging import get_logger
-from mtip.metrics import PROVIDER_REQUESTS
+from mtip.metrics import PROVIDER_LATENCY, PROVIDER_REQUESTS
 from mtip.providers.cache import CacheBackend
 from mtip.providers.circuit import CircuitBreaker
 from mtip.providers.errors import (
@@ -125,7 +127,7 @@ class HttpProvider:
         cache_ttl: int | None = None,
         use_cache: bool = False,
     ) -> Any:
-        body = orjson.dumps(payload)
+        body = meteorjson.dumps(payload)
         return await self._request(
             provider,
             "POST",
@@ -149,29 +151,45 @@ class HttpProvider:
     ) -> Any:
         ttl = self._settings.provider_cache_ttl_seconds if cache_ttl is None else cache_ttl
         cache_key = self._cache_key(provider, method, url, body)
+        fill_lock_held = False
         if use_cache and self._cache is not None and ttl > 0:
             cached = await self._cache.get(cache_key)
             if cached is not None:
                 PROVIDER_REQUESTS.labels(provider=provider, outcome="cache_hit").inc()
-                return orjson.loads(cached)
+                return meteorjson.loads(cached)
+            fill_lock_held = await self._cache.acquire_fill(cache_key)
+            if not fill_lock_held:
+                waited = await self._wait_for_fill(cache_key)
+                if waited is not None:
+                    PROVIDER_REQUESTS.labels(provider=provider, outcome="cache_hit").inc()
+                    return meteorjson.loads(waited)
 
         circuit = self._circuit(provider)
         if not circuit.allow():
+            if fill_lock_held and self._cache is not None:
+                await self._cache.release_fill(cache_key)
             PROVIDER_REQUESTS.labels(provider=provider, outcome="circuit_open").inc()
             raise CircuitOpenError(f"{provider} circuit is open", provider=provider)
 
         await self._bucket(provider).acquire()
+        kind = "rpc" if provider.endswith("-rpc") or provider.endswith("-graphql") else "http"
 
         async def _once() -> Any:
             request_headers = {"Content-Type": "application/json"}
             if headers:
                 request_headers.update(headers)
-            response = await self._client.request(
-                method,
-                url,
-                headers=request_headers,
-                content=body,
-            )
+            started = time.perf_counter()
+            try:
+                response = await self._client.request(
+                    method,
+                    url,
+                    headers=request_headers,
+                    content=body,
+                )
+            finally:
+                PROVIDER_LATENCY.labels(provider=provider, kind=kind).observe(
+                    time.perf_counter() - started
+                )
             if response.status_code == 429:
                 raise RateLimitedError(
                     f"{provider} rate limited",
@@ -187,8 +205,8 @@ class HttpProvider:
             if response.status_code >= 400:
                 if provider == "jupiter" and response.status_code == 400 and response.content:
                     try:
-                        payload = orjson.loads(response.content)
-                    except orjson.JSONDecodeError:
+                        payload = meteorjson.loads(response.content)
+                    except meteorjson.JSONDecodeError:
                         payload = None
                     if isinstance(payload, dict):
                         return payload
@@ -200,8 +218,8 @@ class HttpProvider:
             if not response.content:
                 return None
             try:
-                return orjson.loads(response.content)
-            except orjson.JSONDecodeError as exc:
+                return meteorjson.loads(response.content)
+            except meteorjson.JSONDecodeError as exc:
                 raise ProviderError(
                     f"{provider} returned non-JSON",
                     provider=provider,
@@ -219,6 +237,8 @@ class HttpProvider:
             circuit.record_failure()
             PROVIDER_REQUESTS.labels(provider=provider, outcome="error").inc()
             logger.warning("provider_request_failed", provider=provider, url=url, error=str(exc))
+            if fill_lock_held and self._cache is not None:
+                await self._cache.release_fill(cache_key)
             if isinstance(exc, ProviderError):
                 raise
             raise ProviderUnavailableError(str(exc), provider=provider) from exc
@@ -226,5 +246,17 @@ class HttpProvider:
         circuit.record_success()
         PROVIDER_REQUESTS.labels(provider=provider, outcome="ok").inc()
         if use_cache and self._cache is not None and ttl > 0 and payload is not None:
-            await self._cache.set(cache_key, orjson.dumps(payload).decode(), ttl_seconds=ttl)
+            await self._cache.set(cache_key, meteorjson.dumps(payload).decode(), ttl_seconds=ttl)
+        if fill_lock_held and self._cache is not None:
+            await self._cache.release_fill(cache_key)
         return payload
+
+    async def _wait_for_fill(self, cache_key: str) -> str | None:
+        if self._cache is None:
+            return None
+        for _ in range(20):
+            await asyncio.sleep(0.05)
+            cached = await self._cache.get(cache_key)
+            if cached is not None:
+                return cached
+        return None

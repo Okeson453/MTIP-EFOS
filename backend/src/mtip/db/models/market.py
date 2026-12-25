@@ -122,7 +122,15 @@ class TokenPerformance(Base):
     """Time-series token market observations. Converted to a hypertable in migrations."""
 
     __tablename__ = "token_performance"
-    __table_args__ = (Index("ix_token_performance_token_observed", "token_id", "observed_at"),)
+    __table_args__ = (
+        Index("ix_token_performance_token_observed", "token_id", "observed_at"),
+        Index(
+            "ix_token_performance_token_price_observed",
+            "token_id",
+            "observed_at",
+            postgresql_where="price_usd IS NOT NULL",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     observed_at: Mapped[datetime] = mapped_column(

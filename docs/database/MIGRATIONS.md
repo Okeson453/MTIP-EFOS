@@ -19,6 +19,9 @@ Alembic lives in `backend/alembic`. The backend container runs `alembic upgrade 
 | `0011_phase11_tae` | Analytics snapshots, rollups, attribution |
 | `0012_phase12_aal` | Alerts, delivery attempts, reports |
 | `0013_phase15_deployment` | MFA, vault, DLQ, reconciliation, deployment state |
+| `0014_audit_remediation` | Auth sessions, API-key scopes, signer binding, risk reservations, equity snapshots, nonce reservations |
+| `0015_nonce_reservation_indexes` | Partial unique index so released nonces can be reused |
+| `0016_performance_indexes` | Query-aligned indexes for dashboard, scanner, wallet, graph, and price lookups |
 
 ## Commands
 

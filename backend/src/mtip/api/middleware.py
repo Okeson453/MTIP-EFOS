@@ -11,10 +11,16 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
+from mtip.api.auth_policy import is_public_http_path, required_scope_for
 from mtip.cache.redis import get_redis
 from mtip.config import get_settings
+from mtip.core.errors import AuthenticationError
+from mtip.db.session import get_session_factory
 from mtip.metrics import REQUEST_COUNT, REQUEST_LATENCY
+from mtip.security.apikeys import api_key_matches, api_key_usable, scope_allows
 from mtip.security.rate_limit import allow_request
+from mtip.security.sessions import load_active_session
+from mtip.security.tokens import decode_access_token
 
 CORRELATION_HEADER = "X-Correlation-ID"
 
@@ -66,4 +72,66 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             allowed = False
         if not allowed:
             return JSONResponse({"detail": "rate limit exceeded"}, status_code=429)
+        return await call_next(request)
+
+
+class AuthenticationMiddleware(BaseHTTPMiddleware):
+    async def dispatch(
+        self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        if request.method == "OPTIONS":
+            return await call_next(request)
+        settings = get_settings()
+        if is_public_http_path(request.url.path, environment=settings.environment):
+            return await call_next(request)
+        api_key = request.headers.get("X-API-Key")
+        authorization = request.headers.get("Authorization")
+        if not authorization:
+            cookie = request.cookies.get("mtip_session")
+            if cookie:
+                authorization = f"Bearer {cookie}"
+        try:
+            factory = get_session_factory()
+            async with factory() as session:
+                if api_key:
+                    from sqlalchemy import select
+
+                    from mtip.db.models.identity import ApiKey
+
+                    row = await session.scalar(
+                        select(ApiKey).where(ApiKey.key_prefix == api_key[:12])
+                    )
+                    if (
+                        row is None
+                        or not api_key_matches(settings, api_key, row.key_hash)
+                        or api_key_usable(row) is not None
+                    ):
+                        return JSONResponse({"detail": "authentication required"}, status_code=401)
+                    needed = required_scope_for(request.url.path, request.method)
+                    if needed and not scope_allows(list(row.scopes or []), needed):
+                        if needed != "system:read" or not scope_allows(
+                            list(row.scopes or []), "trading:read"
+                        ):
+                            return JSONResponse(
+                                {"detail": f"api key missing scope {needed}"},
+                                status_code=403,
+                            )
+                elif authorization and authorization.lower().startswith("bearer "):
+                    token = authorization.split(" ", 1)[1]
+                    payload = decode_access_token(token, settings)
+                    if payload.get("token_use") not in {None, "access"}:
+                        return JSONResponse({"detail": "authentication required"}, status_code=401)
+                    if (
+                        payload.get("jti")
+                        and await load_active_session(session, str(payload.get("jti"))) is None
+                    ):
+                        return JSONResponse(
+                            {"detail": "session expired or revoked"}, status_code=401
+                        )
+                else:
+                    return JSONResponse({"detail": "authentication required"}, status_code=401)
+        except AuthenticationError:
+            return JSONResponse({"detail": "invalid or expired token"}, status_code=401)
+        except Exception:
+            return JSONResponse({"detail": "authentication unavailable"}, status_code=503)
         return await call_next(request)
