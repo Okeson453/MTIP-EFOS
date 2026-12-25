@@ -46,6 +46,7 @@ def _bound_authorization(**overrides: object) -> RiskAuthorization:
         "side": "buy",
         "max_notional_usd": Decimal("100"),
         "payload_hash": SOLANA_HASH,
+        "chain_id": uuid4(),
     }
     payload.update(overrides)
     return RiskAuthorization(**payload)
@@ -70,7 +71,29 @@ def _bound_intent(**overrides: object) -> SignIntent:
 
 def _bound_validate(**overrides: object):
     authorization = overrides.pop("authorization", _bound_authorization())
-    intent = overrides.pop("intent", _bound_intent())
+    intent = overrides.pop("intent", None)
+    if intent is None:
+        intent = _bound_intent(proposal_id=str(authorization.proposal_id))
+    elif intent.proposal_id is None:
+        intent = _bound_intent(
+            proposal_id=str(authorization.proposal_id),
+            **{
+                key: getattr(intent, key)
+                for key in (
+                    "chain_slug",
+                    "key_id",
+                    "payload_hash",
+                    "unsigned_payload",
+                    "authorization_token",
+                    "idempotency_key",
+                    "nonce",
+                    "purpose",
+                    "withdrawal",
+                    "treasury",
+                    "simulation_payload",
+                )
+            },
+        )
     kwargs = {
         "intent": intent,
         "mode": OperationalModeState(profile="default", mode="live", emergency_policy="hold"),
@@ -80,9 +103,13 @@ def _bound_validate(**overrides: object):
         "simulation": SimulationResult(True, "ok", {}),
         "key_purpose": "trading",
         "key_chain_slug": "solana",
+        "key_chain_id": authorization.chain_id,
         "key_address": SOLANA_WALLET,
         "key_status": "active",
         "loaded_key_address": SOLANA_WALLET,
+        "proposal_side": authorization.side,
+        "proposal_size_usd": authorization.max_notional_usd,
+        "proposal_present": True,
     }
     kwargs.update(overrides)
     return validate_pre_sign(**kwargs)  # type: ignore[arg-type]
@@ -230,7 +257,7 @@ def test_pre_sign_rejects_unbound_and_mismatched_authorization() -> None:
         key_purpose="trading",
         loaded_key_address=SOLANA_WALLET,
     )
-    assert unbound.reason == "authorization_chain_mismatch"
+    assert unbound.reason == "authorization_proposal_mismatch"
     mismatch = _bound_validate(
         authorization=_bound_authorization(payload_hash="00" * 32),
     )
@@ -243,6 +270,23 @@ def test_pre_sign_rejects_unbound_and_mismatched_authorization() -> None:
     assert missing_purpose.reason == "key_purpose_not_authorized_for_trading"
     wrong_key = _bound_validate(loaded_key_address="OtherWallet1111111111111111111111111111111")
     assert wrong_key.reason == "loaded_key_does_not_match_authorization"
+    missing_proposal = validate_pre_sign(
+        intent=_bound_intent(),
+        mode=OperationalModeState(profile="default", mode="live", emergency_policy="hold"),
+        authorization=_bound_authorization(),
+        duplicate=False,
+        replayed_nonce=False,
+        simulation=SimulationResult(True, "ok", {}),
+        key_purpose="trading",
+        key_chain_slug="solana",
+        loaded_key_address=SOLANA_WALLET,
+        proposal_present=True,
+    )
+    assert missing_proposal.reason == "authorization_proposal_mismatch"
+    wrong_chain = _bound_validate(key_chain_id=uuid4())
+    assert wrong_chain.reason == "authorization_chain_id_mismatch"
+    wrong_side = _bound_validate(proposal_side="sell")
+    assert wrong_side.reason == "authorization_side_mismatch"
 
 
 @pytest.mark.asyncio

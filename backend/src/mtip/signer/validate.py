@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from uuid import UUID
 
 from mtip.core.time import utcnow
 from mtip.db.models.risk import OperationalModeState, RiskAuthorization
@@ -46,9 +47,13 @@ def validate_pre_sign(
     simulation: SimulationResult,
     key_purpose: str | None,
     key_chain_slug: str | None = None,
+    key_chain_id: UUID | None = None,
     key_address: str | None = None,
     key_status: str | None = None,
     loaded_key_address: str | None = None,
+    proposal_side: str | None = None,
+    proposal_size_usd: Decimal | None = None,
+    proposal_present: bool = False,
     now: datetime | None = None,
 ) -> ValidationResult:
     current = now or utcnow()
@@ -79,20 +84,30 @@ def validate_pre_sign(
         return ValidationResult(False, "rme_authorization_mismatch")
     if not authorization.proposal_id:
         return ValidationResult(False, "authorization_proposal_unbound")
-    if intent.proposal_id and str(authorization.proposal_id) != intent.proposal_id:
+    if not intent.proposal_id or str(authorization.proposal_id) != intent.proposal_id:
         return ValidationResult(False, "authorization_proposal_mismatch")
+    if not proposal_present:
+        return ValidationResult(False, "authorization_proposal_missing")
+    if not authorization.chain_id:
+        return ValidationResult(False, "authorization_chain_id_unbound")
+    if key_chain_id is None or authorization.chain_id != key_chain_id:
+        return ValidationResult(False, "authorization_chain_id_mismatch")
     if not authorization.chain_slug or authorization.chain_slug != intent.chain_slug:
         return ValidationResult(False, "authorization_chain_mismatch")
     if not authorization.wallet_address:
         return ValidationResult(False, "authorization_wallet_unbound")
     if not authorization.key_reference or authorization.key_reference != intent.key_id:
         return ValidationResult(False, "authorization_key_reference_mismatch")
-    if not authorization.transaction_intent:
+    if not authorization.transaction_intent or authorization.transaction_intent != "swap":
         return ValidationResult(False, "authorization_intent_unbound")
-    if not authorization.side:
-        return ValidationResult(False, "authorization_side_unbound")
+    if not authorization.side or proposal_side != authorization.side:
+        return ValidationResult(False, "authorization_side_mismatch")
     if authorization.max_notional_usd is None or Decimal(authorization.max_notional_usd) <= 0:
         return ValidationResult(False, "authorization_notional_unbound")
+    if proposal_size_usd is None or Decimal(proposal_size_usd) > Decimal(
+        authorization.max_notional_usd
+    ):
+        return ValidationResult(False, "authorization_notional_exceeded")
     if intent.simulation_payload:
         return ValidationResult(False, "simulation_payload_substitute_rejected")
     try:

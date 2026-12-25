@@ -19,6 +19,7 @@ from mtip.db.session import get_session_factory
 from mtip.metrics import REQUEST_COUNT, REQUEST_LATENCY
 from mtip.security.apikeys import api_key_matches, api_key_usable, scope_allows
 from mtip.security.rate_limit import allow_request
+from mtip.security.rbac import Permission, has_permission
 from mtip.security.sessions import load_active_session
 from mtip.security.tokens import decode_access_token
 
@@ -116,6 +117,10 @@ class AuthenticationMiddleware(BaseHTTPMiddleware):
                                 {"detail": f"api key missing scope {needed}"},
                                 status_code=403,
                             )
+                    from mtip.core.time import utcnow
+
+                    row.last_used_at = utcnow()
+                    await session.commit()
                 elif authorization and authorization.lower().startswith("bearer "):
                     token = authorization.split(" ", 1)[1]
                     payload = decode_access_token(token, settings)
@@ -128,6 +133,30 @@ class AuthenticationMiddleware(BaseHTTPMiddleware):
                         return JSONResponse(
                             {"detail": "session expired or revoked"}, status_code=401
                         )
+                    from sqlalchemy import select
+                    from sqlalchemy.orm import selectinload
+
+                    from mtip.db.models.identity import User, UserRole
+
+                    user = await session.scalar(
+                        select(User)
+                        .options(selectinload(User.roles).selectinload(UserRole.role))
+                        .where(User.email == str(payload.get("sub")))
+                    )
+                    if user is None or not user.is_active:
+                        return JSONResponse({"detail": "authentication required"}, status_code=401)
+                    roles = [assignment.role.name for assignment in user.roles]
+                    needed = required_scope_for(request.url.path, request.method)
+                    if needed:
+                        try:
+                            permission = Permission(needed)
+                        except ValueError:
+                            permission = None
+                        if permission is not None and not has_permission(roles, permission):
+                            return JSONResponse(
+                                {"detail": f"missing permission {needed}"},
+                                status_code=403,
+                            )
                 else:
                     return JSONResponse({"detail": "authentication required"}, status_code=401)
         except AuthenticationError:

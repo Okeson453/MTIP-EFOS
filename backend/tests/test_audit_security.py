@@ -57,6 +57,25 @@ def test_private_routes_are_not_marked_public() -> None:
     assert not is_public_http_path("/api/v1/aal/ws", environment="production")
 
 
+def test_built_adapters_expose_capability_flags() -> None:
+    from mtip.chains.factory import build_adapters
+    from mtip.config import Settings
+    from mtip.providers.http import HttpProvider
+
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql+asyncpg://mtip:mtip@localhost:5432/mtip",
+        secret_key="test-secret-key-not-for-production-use",
+    )
+    adapters = build_adapters(settings, HttpProvider(settings))
+    assert set(adapters) == set(supported_chain_slugs())
+    for slug, adapter in adapters.items():
+        expected = capabilities_for(slug)
+        assert adapter.capabilities.as_dict() == expected.as_dict()
+        for name in CAPABILITY_NAMES:
+            assert getattr(adapter, f"supports_{name}") is expected.supports(name)
+
+
 def test_capability_matrix_covers_all_twelve_chains() -> None:
     matrix = capability_matrix()
     assert set(matrix) == set(supported_chain_slugs())
@@ -109,6 +128,15 @@ def test_production_rejects_weak_signer_tokens() -> None:
             bootstrap_owner_password="production-owner-password",
             signer_internal_token="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         )
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            environment="production",
+            database_url="postgresql+asyncpg://mtip:mtip@localhost:5432/mtip",
+            secret_key="production-secret-key-with-enough-length",
+            bootstrap_owner_password="production-owner-password",
+            signer_internal_token="",
+        )
     settings = Settings(
         _env_file=None,
         environment="production",
@@ -118,6 +146,7 @@ def test_production_rejects_weak_signer_tokens() -> None:
         signer_internal_token="prod-signer-token-with-enough-entropy-9f3a",
     )
     assert "prod-signer-token" not in repr(settings.signer_internal_token)
+    assert "prod-signer-token" not in str(settings.model_dump())
 
 
 def test_api_key_hash_is_constant_time_comparable() -> None:

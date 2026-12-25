@@ -1308,6 +1308,10 @@ export async function fetchMseOpportunities(limit = 50): Promise<{
   return getJson(`/api/v1/mse/opportunities?limit=${limit}`);
 }
 
+export async function fetchMseOpportunity(tokenId: string): Promise<MseOpportunity | null> {
+  return getJsonOrNull(`/api/v1/mse/opportunities/${encodeURIComponent(tokenId)}`);
+}
+
 export async function fetchMseComparison(): Promise<{
   strategies: MseStrategy[];
   validated: number;

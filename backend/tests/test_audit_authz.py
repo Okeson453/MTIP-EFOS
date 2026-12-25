@@ -236,3 +236,100 @@ async def test_login_lockout_is_scoped_and_clears(require_stack: None) -> None:
                 },
             )
             assert owner.status_code == 200, owner.text
+
+
+@pytest.mark.asyncio
+async def test_totp_replay_and_mfa_lockout(require_stack: None) -> None:
+    app = create_app()
+    transport = ASGITransport(app=app)
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            headers = await owner_headers(client)
+            try:
+                enroll = await client.post("/api/v1/security/mfa/enroll", headers=headers)
+                secret = enroll.json()["secret"]
+                confirm = await client.post(
+                    "/api/v1/security/mfa/confirm",
+                    headers=headers,
+                    json={"code": totp_code(secret)},
+                )
+                assert confirm.status_code == 200, confirm.text
+                settings = get_settings()
+                challenged = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": settings.bootstrap_owner_email,
+                        "password": settings.bootstrap_owner_password.get_secret_value(),
+                    },
+                )
+                body = challenged.json()
+                code = totp_code(secret)
+                first = await client.post(
+                    "/api/v1/auth/mfa/verify",
+                    json={"mfa_token": body["mfa_token"], "code": code},
+                )
+                if first.status_code != 200:
+                    await asyncio.sleep(30)
+                    code = totp_code(secret)
+                    first = await client.post(
+                        "/api/v1/auth/mfa/verify",
+                        json={"mfa_token": body["mfa_token"], "code": code},
+                    )
+                assert first.status_code == 200, first.text
+                replay = await client.post(
+                    "/api/v1/auth/mfa/verify",
+                    json={"mfa_token": body["mfa_token"], "code": code},
+                )
+                assert replay.status_code in {401, 409}
+                redis = get_redis()
+                email = settings.bootstrap_owner_email
+                for _ in range(5):
+                    failed = await client.post(
+                        "/api/v1/auth/mfa/verify",
+                        json={"mfa_token": body["mfa_token"], "code": "000000"},
+                    )
+                    assert failed.status_code in {401, 409, 429}
+                locked = await client.post(
+                    "/api/v1/auth/mfa/verify",
+                    json={"mfa_token": body["mfa_token"], "code": "000000"},
+                )
+                assert locked.status_code == 429
+                await redis.delete(f"mtip:throttle:mfa:{email}")
+                await redis.delete(f"mtip:lockout:mfa:{email}")
+            finally:
+                await _disable_mfa()
+
+
+@pytest.mark.asyncio
+async def test_step_up_required_when_session_is_stale(require_stack: None) -> None:
+    from datetime import timedelta
+
+    from sqlalchemy import update
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    from mtip.core.time import utcnow
+    from mtip.db.models.identity import AuthSession
+
+    app = create_app()
+    transport = ASGITransport(app=app)
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            headers = await owner_headers(client)
+            settings = get_settings()
+            engine = create_async_engine(settings.database_url)
+            factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+            async with factory() as session:
+                await session.execute(
+                    update(AuthSession).values(
+                        authenticated_at=utcnow() - timedelta(hours=2),
+                        step_up_at=None,
+                    )
+                )
+                await session.commit()
+            await engine.dispose()
+            denied = await client.post(
+                "/api/v1/security/vault",
+                headers=headers,
+                json={"name": "probe", "value": "unused", "mfa_code": "000000"},
+            )
+            assert denied.status_code == 401

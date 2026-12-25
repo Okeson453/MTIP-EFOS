@@ -503,6 +503,41 @@ class RmeStore:
         await self.session.flush()
         return row
 
+    async def record_broadcast_hash(self, *, proposal_id: uuid.UUID, tx_hash: str) -> None:
+        from mtip.security.audit import record_audit_event
+
+        attempt = await self.session.scalar(
+            select(SigningAttempt)
+            .where(
+                SigningAttempt.proposal_id == proposal_id,
+                SigningAttempt.status == "signed",
+            )
+            .order_by(SigningAttempt.created_at.desc())
+            .limit(1)
+        )
+        if attempt is None:
+            return
+        attempt.tx_hash = tx_hash
+        attempt.broadcast = True
+        await record_audit_event(
+            self.session,
+            actor="mle",
+            action="signer.broadcast",
+            resource_type="signing_attempt",
+            resource_id=str(attempt.id),
+            payload={
+                "proposal_id": str(proposal_id),
+                "authorization_id": str(attempt.authorization_id)
+                if attempt.authorization_id
+                else None,
+                "key_reference": attempt.key_id,
+                "payload_hash": attempt.payload_hash,
+                "simulation_result": attempt.simulation_result,
+                "tx_hash": tx_hash,
+            },
+        )
+        await self.session.flush()
+
     async def mark_processed(self, *, idempotency_key: str, event_id: uuid.UUID) -> bool:
         existing = await self.session.get(ProcessedEvent, idempotency_key)
         if existing is not None:

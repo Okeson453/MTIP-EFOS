@@ -51,23 +51,39 @@ test.describe("Phase 14 operator journeys", () => {
   });
 
   test("risk emergency suspension can be triggered and reset", async ({ page, request }) => {
-    await page.goto("/risk");
-    await expect(page.getByRole("heading", { name: "Risk Console RME" })).toBeVisible();
-    await page.getByRole("button", { name: "Trigger emergency suspension" }).click();
-    const emergency = page.getByRole("dialog", { name: "Emergency suspension confirmation" });
-    await expect(emergency).toBeVisible();
-    await emergency.getByLabel("Reason").fill("phase 14 browser emergency validation");
-    await emergency.getByRole("button", { name: "Confirm halt" }).click();
-    await expect(emergency.getByText("Operational mode is now emergency_suspension.")).toBeVisible();
-    await page.screenshot({ path: `${ARTIFACTS}/phase14_risk_emergency.png`, fullPage: true });
-    await emergency.getByRole("button", { name: "Cancel" }).click();
-    await page.getByRole("button", { name: "Reset emergency suspension" }).click();
-    await expect(page.getByRole("main").getByText(/Operational mode is now/)).toBeVisible();
-    await page.getByRole("button", { name: "Return to paper mode" }).click();
-    await expect(page.getByRole("main").getByText("Operational mode is now paper.")).toBeVisible();
-    const statusToken = await ownerLogin(request);
-    const mode = await request.get(`${API}/api/v1/rme/status`, { headers: authHeaders(statusToken) });
-    expect((await mode.json()).mode).toBe("paper");
+    const restorePaper = async () => {
+      const statusToken = await ownerLogin(request);
+      const headers = authHeaders(statusToken);
+      await request.post(`${API}/api/v1/rme/emergency/reset`, {
+        headers,
+        data: { reason: "phase 14 browser emergency restore" },
+      });
+      await request.post(`${API}/api/v1/rme/mode/paper`, {
+        headers,
+        data: { reason: "phase 14 browser restore paper mode" },
+      });
+    };
+    try {
+      await page.goto("/risk");
+      await expect(page.getByRole("heading", { name: "Risk Console RME" })).toBeVisible();
+      await page.getByRole("button", { name: "Trigger emergency suspension" }).click();
+      const emergency = page.getByRole("dialog", { name: "Emergency suspension confirmation" });
+      await expect(emergency).toBeVisible();
+      await emergency.getByLabel("Reason").fill("phase 14 browser emergency validation");
+      await emergency.getByRole("button", { name: "Confirm halt" }).click();
+      await expect(emergency.getByText("Operational mode is now emergency_suspension.")).toBeVisible();
+      await page.screenshot({ path: `${ARTIFACTS}/phase14_risk_emergency.png`, fullPage: true });
+      await emergency.getByRole("button", { name: "Cancel" }).click();
+      await page.getByRole("button", { name: "Reset emergency suspension" }).click();
+      await expect(page.getByRole("main").getByText(/Operational mode is now/)).toBeVisible();
+      await page.getByRole("button", { name: "Return to paper mode" }).click();
+      await expect(page.getByRole("main").getByText("Operational mode is now paper.")).toBeVisible();
+      const statusToken = await ownerLogin(request);
+      const mode = await request.get(`${API}/api/v1/rme/status`, { headers: authHeaders(statusToken) });
+      expect((await mode.json()).mode).toBe("paper");
+    } finally {
+      await restorePaper();
+    }
   });
 
   test("portfolio and performance analytics keep books separate", async ({ page }) => {

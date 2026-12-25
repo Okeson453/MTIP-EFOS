@@ -643,8 +643,18 @@ class RmeEngine:
                     and order.status == "pending"
                 ):
                     order.status = "cancelled"
+                    from mtip.rme.reservations import release_reservation
+
+                    await release_reservation(
+                        self.session, proposal_id=order.proposal_id, reason="order_cancelled"
+                    )
                 elif status == "failed" and order.status != "submitted":
                     order.status = "failed"
+                    from mtip.rme.reservations import release_reservation
+
+                    await release_reservation(
+                        self.session, proposal_id=order.proposal_id, reason="order_failed"
+                    )
             checked += 1
         for order in await self.store.failed_orders():
             result = evaluate_post_execution(
@@ -663,6 +673,11 @@ class RmeEngine:
                 reasons=result.as_dict(),
                 limits_snapshot=limits.as_dict(),
                 sized_usd=None,
+            )
+            from mtip.rme.reservations import release_reservation
+
+            await release_reservation(
+                self.session, proposal_id=order.proposal_id, reason="order_failed"
             )
             checked += 1
         if checked:

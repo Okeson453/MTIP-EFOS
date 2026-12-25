@@ -15,6 +15,7 @@ from mtip.core.time import utcnow
 from mtip.db.models.chains import Chain
 from mtip.db.models.infra import SigningKeyRef
 from mtip.db.models.risk import RiskAuthorization, SigningAttempt
+from mtip.db.models.trading import TradeProposal
 from mtip.mle.adapters.evm import is_preparatory_evm_payload
 from mtip.mle.solana_tx import b58encode
 from mtip.rme.persist import RmeStore
@@ -94,6 +95,9 @@ class SignerEngine:
         if key_ref is not None:
             chain = await self.session.get(Chain, key_ref.chain_id)
             key_chain_slug = chain.slug if chain is not None else None
+        proposal = None
+        if authorization is not None and authorization.proposal_id is not None:
+            proposal = await self.session.get(TradeProposal, authorization.proposal_id)
         loaded_address = self._loaded_key_address(intent.chain_slug)
         computed_hash = _safe_payload_hash(intent)
         simulation = await self.simulator.simulate(
@@ -110,9 +114,13 @@ class SignerEngine:
             simulation=simulation,
             key_purpose=key_ref.purpose if key_ref is not None else None,
             key_chain_slug=key_chain_slug,
+            key_chain_id=key_ref.chain_id if key_ref is not None else None,
             key_address=key_ref.public_address if key_ref is not None else None,
             key_status=key_ref.status if key_ref is not None else None,
             loaded_key_address=loaded_address,
+            proposal_side=proposal.side if proposal is not None else None,
+            proposal_size_usd=proposal.size_usd if proposal is not None else None,
+            proposal_present=proposal is not None,
         )
         if not validation.ok:
             attempt = await self.store.record_signing_attempt(
@@ -137,6 +145,29 @@ class SignerEngine:
                 simulation=simulation,
                 status="rejected",
                 tx_hash=None,
+            )
+            await self.session.commit()
+            return _attempt_payload(attempt, duplicate=False)
+
+        fresh_hash = _safe_payload_hash(intent)
+        if (
+            fresh_hash is None
+            or authorization is None
+            or fresh_hash != computed_hash
+            or fresh_hash != authorization.payload_hash
+        ):
+            attempt = await self.store.record_signing_attempt(
+                authorization_id=authorization.id if authorization is not None else None,
+                chain_slug=intent.chain_slug,
+                key_id=intent.key_id,
+                payload_hash=fresh_hash or computed_hash or intent.payload_hash,
+                idempotency_key=intent.idempotency_key,
+                nonce=intent.nonce,
+                status="rejected",
+                signature=None,
+                reason="payload_hash_mismatch",
+                proposal_id=authorization.proposal_id if authorization is not None else None,
+                simulation_result={"ok": simulation.ok, "reason": simulation.reason},
             )
             await self.session.commit()
             return _attempt_payload(attempt, duplicate=False)

@@ -108,6 +108,67 @@ def test_fifo_live_lots_use_utc_day_boundary() -> None:
     assert closed_today[0].pnl_usd == Decimal("-2")
 
 
+class _LiveStore:
+    def __init__(self, orders: list[object], receipts: dict[object, object], stale: bool) -> None:
+        self._orders = orders
+        self._receipts = receipts
+        self._stale = stale
+
+    async def live_filled_orders(self) -> list[object]:
+        return self._orders
+
+    async def receipt_for_order(self, order_id: object) -> object | None:
+        return self._receipts.get(order_id)
+
+    async def live_reconciliation_stale(self) -> bool:
+        return self._stale
+
+
+@pytest.mark.asyncio
+async def test_live_realized_pnl_skips_reverted_and_fails_closed() -> None:
+    from types import SimpleNamespace
+
+    from mtip.rme.exposure import _realized_live_today
+
+    stale, stale_source = await _realized_live_today(_LiveStore([], {}, True))  # type: ignore[arg-type]
+    assert stale is None
+    assert stale_source == "realized_pnl_unavailable"
+
+    order_id = uuid4()
+    reverted = SimpleNamespace(
+        id=order_id,
+        status="filled",
+        filled_qty=Decimal("1"),
+        confirmed_at=utcnow(),
+        submitted_at=utcnow(),
+        route={"fill_price_usd": "2", "fees_usd": "0.1", "size_usd": "2"},
+        side="buy",
+        token_id=uuid4(),
+    )
+    receipt = SimpleNamespace(confirmation_status="dropped", raw={})
+    realized, source = await _realized_live_today(
+        _LiveStore([reverted], {order_id: receipt}, False)  # type: ignore[arg-type]
+    )
+    assert realized == Decimal("0")
+    assert source == "realized_live_fills"
+
+    partial = SimpleNamespace(
+        id=uuid4(),
+        status="partial",
+        filled_qty=Decimal("0"),
+        confirmed_at=utcnow(),
+        submitted_at=utcnow(),
+        route={"fill_price_usd": "2", "fees_usd": "0.1"},
+        side="buy",
+        token_id=uuid4(),
+    )
+    missing, missing_source = await _realized_live_today(
+        _LiveStore([partial], {}, False)  # type: ignore[arg-type]
+    )
+    assert missing is None
+    assert missing_source == "realized_pnl_unavailable"
+
+
 def test_drawdown_from_high_water_mark() -> None:
     peak = Decimal("120")
     equity = Decimal("90")
@@ -219,6 +280,20 @@ async def test_reservations_nonces_and_equity_are_concurrency_safe() -> None:
         )
         assert reused == reserved
         await session.commit()
+
+        async def _reserve(proposal_key: str) -> int:
+            async with factory() as worker:
+                nonce = await MleStore(worker).reserve_nonce(
+                    chain_id=chain.id,
+                    address=address,
+                    observed_pending=3,
+                    proposal_key=proposal_key,
+                )
+                await worker.commit()
+                return nonce
+
+        raced = await asyncio.gather(*[_reserve(f"nonce-race-{uuid4().hex}") for _ in range(8)])
+        assert len(set(raced)) == 8
 
         solana = await session.scalar(select(Chain).where(Chain.slug == "solana"))
         assert solana is not None

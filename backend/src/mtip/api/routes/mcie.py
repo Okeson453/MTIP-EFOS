@@ -135,7 +135,17 @@ async def mcie_status(session: AsyncSession = Depends(db_session)) -> dict[str, 
 async def mcie_scanner(
     session: AsyncSession = Depends(db_session),
     limit: int = Query(default=50, ge=1, le=200),
+    chain: str | None = None,
 ) -> dict[str, Any]:
+    if isinstance(chain, str) and chain:
+        from mtip.chains.capabilities import capabilities_for
+
+        flags = capabilities_for(chain)
+        if not flags.discovery or not flags.security_screening:
+            raise HTTPException(
+                status_code=409,
+                detail=f"security_screening_unsupported_for_{chain}",
+            )
     rows = (
         await session.execute(
             select(TokenIntelligenceReport, Token, Chain.slug)

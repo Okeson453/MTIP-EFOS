@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { EmptyState, ErrorState, Kpi, PageHeader } from "@/components/ui/states";
-import { fetchMaeDecisions, fetchMseOpportunities, tokenLabel } from "@/lib/api";
+import { fetchMaeDecisions, fetchMseOpportunity, tokenLabel } from "@/lib/api";
 import { fetchOpportunityHistory } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
 
@@ -9,17 +9,17 @@ export const dynamic = "force-dynamic";
 export default async function OpportunityDetailPage({ params }: { params: Promise<{ opportunityId: string }> }) {
   const { opportunityId } = await params;
   const loaded = await loadPage(async () => {
-    const [board, history, decisions] = await Promise.all([
-      fetchMseOpportunities(200),
+    const [row, history, decisions] = await Promise.all([
+      fetchMseOpportunity(opportunityId),
       fetchOpportunityHistory(opportunityId),
       fetchMaeDecisions(),
     ]);
-    return { board, history, decisions };
+    return { row, history, decisions };
   });
   if (loaded.error) {
     return <ErrorState title="Opportunity detail" detail={loaded.error} retryHref={`/opportunities/${opportunityId}`} />;
   }
-  const row = loaded.data?.board.opportunities.find((item) => item.token_id === opportunityId);
+  const row = loaded.data?.row;
   if (!row) {
     return <EmptyState title="Opportunity detail" detail="No persisted opportunity matches this token id." />;
   }

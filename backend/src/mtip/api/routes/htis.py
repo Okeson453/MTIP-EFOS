@@ -29,6 +29,7 @@ class WalletRegister(BaseModel):
     label: str | None = Field(default=None, max_length=128)
     tags: list[str] = Field(default_factory=list)
     monitored: bool = True
+    chain: str = Field(default="solana", max_length=32)
 
 
 class WalletImport(BaseModel):
@@ -216,8 +217,8 @@ async def register_wallet(
     principal.require(Permission.CONFIG_WRITE)
     from mtip.chains.capabilities import capabilities_for
 
-    if not capabilities_for("solana").wallet_history:
-        raise HTTPException(status_code=409, detail="wallet_history_unsupported_for_solana")
+    if not capabilities_for(body.chain).wallet_history:
+        raise HTTPException(status_code=409, detail=f"wallet_history_unsupported_for_{body.chain}")
     store = HtisStore(session)
     try:
         wallet = await store.register_wallet(

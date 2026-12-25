@@ -266,6 +266,13 @@ class MleEngine:
             chain_id = chain.id if chain is not None else None
             await self._block(proposal, "execution_adapter_unavailable", chain_id)
             return
+        from mtip.chains.capabilities import capabilities_for
+
+        flags = capabilities_for(chain_slug)
+        for capability in ("quote", "simulation", "signing", "broadcast"):
+            if not flags.supports(capability):
+                await self._block(proposal, f"{capability}_unsupported_for_{chain_slug}", chain.id)
+                return
         if not getattr(adapter, "execution_supported", False):
             await self._block(proposal, "chain_execution_unsupported", chain.id)
             return
@@ -481,6 +488,7 @@ class MleEngine:
             return
         order.status = "submitted"
         order.tx_hash = str(broadcast["tx_hash"])
+        await self.rme.record_broadcast_hash(proposal_id=proposal.id, tx_hash=order.tx_hash)
         order.submitted_at = utcnow()
         order.priority_fee_native = (
             Decimal(priority) / Decimal(1_000_000_000) if priority is not None else None
@@ -884,6 +892,7 @@ class MleEngine:
                 )
             return False
         tx_hash = str(broadcast["tx_hash"])
+        await self.rme.record_broadcast_hash(proposal_id=proposal.id, tx_hash=tx_hash)
         await self.store.mark_nonce_submitted(
             proposal_key=f"mle.nonce:{proposal.id}:{step}",
             tx_hash=tx_hash,

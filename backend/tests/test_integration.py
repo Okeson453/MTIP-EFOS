@@ -198,6 +198,14 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             assert regime.status_code == 200
             opportunities = await authed.get("/api/v1/mse/opportunities")
             assert opportunities.status_code == 200
+            if opportunities.json()["opportunities"]:
+                token_id = opportunities.json()["opportunities"][0]["token_id"]
+                detail = await authed.get(f"/api/v1/mse/opportunities/{token_id}")
+                assert detail.status_code == 200
+                assert detail.json()["token_id"] == token_id
+            missing_id = "00000000-0000-0000-0000-000000000001"
+            missing = await authed.get(f"/api/v1/mse/opportunities/{missing_id}")
+            assert missing.status_code == 404
             signals = await authed.get("/api/v1/mse/signals")
             assert signals.status_code == 200
             denied_strategy = await client.patch(

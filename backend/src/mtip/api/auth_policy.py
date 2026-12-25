@@ -49,6 +49,17 @@ def required_scope_for(path: str, method: str) -> str | None:
         return "config:write"
     if path.startswith("/api/v1/audit") or path.startswith("/api/v1/aal/audit"):
         return "audit:read"
+    trading_prefixes = (
+        "/api/v1/mle",
+        "/api/v1/rme",
+        "/api/v1/ledger",
+        "/api/v1/tae",
+        "/api/v1/portfolio",
+        "/api/v1/orders",
+        "/api/v1/positions",
+    )
+    if any(path.startswith(prefix) for prefix in trading_prefixes):
+        return "trading:read"
     if path.startswith("/api/v1/"):
         return "system:read"
     return None

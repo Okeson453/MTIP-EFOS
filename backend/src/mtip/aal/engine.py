@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import datetime
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.aal.persist import AalStore
@@ -111,21 +113,24 @@ class AalEngine:
                 source=candidate.source,
                 result_label=candidate.result_label,
             )
-            self.session.add(alert)
-            await self.session.flush()
+            try:
+                async with self.session.begin_nested():
+                    self.session.add(alert)
+                    await self.session.flush()
+            except IntegrityError:
+                if alert in self.session:
+                    self.session.expunge(alert)
+                existing = await self.store.alert_by_dedupe(candidate.dedupe_key)
+                if existing is None:
+                    raise
+                if existing.status in OPEN_STATUSES:
+                    return False
+                alert = existing
+                self._reopen_alert(alert, candidate, now)
+                await self.session.flush()
         else:
             alert = existing
-            alert.severity = candidate.severity
-            alert.title = candidate.title[:255]
-            alert.body = candidate.body[:4096]
-            alert.status = "delivered"
-            alert.delivered_at = now
-            alert.resolved_at = None
-            alert.acknowledged_at = None
-            alert.acknowledged_by = None
-            alert.category = candidate.category
-            alert.source = candidate.source
-            alert.result_label = candidate.result_label
+            self._reopen_alert(alert, candidate, now)
             await self.session.flush()
         await self.store.record_event(
             category=candidate.category,
@@ -154,6 +159,19 @@ class AalEngine:
             provider_message_id=f"websocket:{alert.id}",
         )
         return True
+
+    def _reopen_alert(self, alert: Notification, candidate: AlertCandidate, now: datetime) -> None:
+        alert.severity = candidate.severity
+        alert.title = candidate.title[:255]
+        alert.body = candidate.body[:4096]
+        alert.status = "delivered"
+        alert.delivered_at = now
+        alert.resolved_at = None
+        alert.acknowledged_at = None
+        alert.acknowledged_by = None
+        alert.category = candidate.category
+        alert.source = candidate.source
+        alert.result_label = candidate.result_label
 
     async def _auto_resolve_cleared(self, active_keys: set[str]) -> int:
         resolved = 0

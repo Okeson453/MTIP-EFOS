@@ -297,6 +297,41 @@ async def strategy_comparison(session: AsyncSession = Depends(db_session)) -> di
     }
 
 
+@router.get("/opportunities/{token_id}")
+async def get_opportunity(
+    token_id: UUID, session: AsyncSession = Depends(db_session)
+) -> dict[str, Any]:
+    row = (
+        await session.execute(
+            select(TokenIntelligenceReport, Token, Chain.slug)
+            .join(Token, Token.id == TokenIntelligenceReport.token_id)
+            .join(Chain, Chain.id == TokenIntelligenceReport.chain_id)
+            .where(Token.id == token_id)
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="opportunity not found")
+    report, token, slug = row
+    return {
+        "token_id": str(token.id),
+        "chain": slug,
+        "address": token.address,
+        "symbol": token.symbol,
+        "name": token.name,
+        "verdict": report.verdict,
+        "opportunity_score": (
+            str(report.opportunity_score) if report.opportunity_score is not None else None
+        ),
+        "opportunity_status": report.opportunity_status,
+        "opportunity_detail": report.opportunity_detail,
+        "opportunity_scored_at": (
+            report.opportunity_scored_at.isoformat()
+            if report.opportunity_scored_at is not None
+            else None
+        ),
+    }
+
+
 @router.get("/opportunities/{token_id}/history")
 async def opportunity_history(
     token_id: UUID,

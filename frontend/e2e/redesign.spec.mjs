@@ -129,6 +129,12 @@ test.describe("Obsidian Signal redesign", () => {
         await page.waitForTimeout(5000);
         await page.reload();
       }
+      if (marker === "Focused cluster" && (await page.getByText(marker).count()) === 0) {
+        const refreshed = (await liveDetails()).find(([, label]) => label === marker);
+        if (refreshed) {
+          await page.goto(refreshed[0]);
+        }
+      }
       await expect(page.getByText(marker).first()).toBeVisible();
       await assertNoOverflow(page);
     }

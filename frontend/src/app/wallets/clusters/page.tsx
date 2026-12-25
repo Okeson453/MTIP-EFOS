@@ -23,7 +23,10 @@ export default async function ClustersPage({
       fetchTokenLinks(),
       clusterId ? fetchCluster(clusterId) : Promise.resolve(null),
     ]);
-    return { graph, clusters, tokenLinks, focused };
+    const listed = clusterId
+      ? clusters.clusters.find((row) => String(row.id) === clusterId) ?? null
+      : null;
+    return { graph, clusters, tokenLinks, focused: focused ?? listed };
   });
   if (!loaded.data) {
     return <ErrorState title="Wallet clusters" detail={loaded.error || "Backend unavailable"} retryHref="/wallets/clusters" />;

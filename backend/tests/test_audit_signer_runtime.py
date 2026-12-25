@@ -250,6 +250,7 @@ async def test_signer_engine_rejects_hash_mismatch_and_paper_mode(session: Async
                 "idempotency_key": f"sign-{uuid4().hex}",
                 "nonce": f"nonce-{uuid4().hex}",
                 "purpose": "trading",
+                "proposal_id": str(fixture["proposal"].id),  # type: ignore[union-attr]
                 "simulation_payload": fixture["unsigned"],
             }
         )
@@ -265,6 +266,7 @@ async def test_signer_engine_rejects_hash_mismatch_and_paper_mode(session: Async
                 "idempotency_key": f"sign-{uuid4().hex}",
                 "nonce": f"nonce-{uuid4().hex}",
                 "purpose": "trading",
+                "proposal_id": str(fixture["proposal"].id),  # type: ignore[union-attr]
             }
         )
         assert mismatch["status"] == "rejected"
@@ -280,6 +282,7 @@ async def test_signer_engine_rejects_hash_mismatch_and_paper_mode(session: Async
                 "idempotency_key": f"sign-{uuid4().hex}",
                 "nonce": f"nonce-{uuid4().hex}",
                 "purpose": "trading",
+                "proposal_id": str(fixture["proposal"].id),  # type: ignore[union-attr]
             }
         )
         assert paper["reason"] == "paper_mode_does_not_sign_chain_transactions"
@@ -313,6 +316,7 @@ async def test_concurrent_sign_consumes_authorization_once(session: AsyncSession
                     "idempotency_key": f"sign-{suffix}-{uuid4().hex}",
                     "nonce": f"nonce-{suffix}-{uuid4().hex}",
                     "purpose": "trading",
+                    "proposal_id": str(fixture["proposal"].id),  # type: ignore[union-attr]
                 }
             )
 
