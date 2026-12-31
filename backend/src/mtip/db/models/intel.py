@@ -133,3 +133,69 @@ class WhaleEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     conviction_score: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
     evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SocialSignal(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Attributable social or listing observation. Missing feeds never invent engagement."""
+
+    __tablename__ = "social_signals"
+    __table_args__ = (
+        UniqueConstraint(
+            "token_id",
+            "platform",
+            "url",
+            name="uq_social_signals_token_platform_url",
+        ),
+        Index("ix_social_signals_observed", "observed_at"),
+    )
+
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tokens.id", ondelete="CASCADE"), nullable=False
+    )
+    platform: Mapped[str] = mapped_column(String(32), nullable=False)
+    url: Mapped[str] = mapped_column(String(512), nullable=False)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    confidence: Mapped[Decimal] = mapped_column(Numeric(6, 4), nullable=False)
+    attributable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class NarrativeAssessment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Narrative acceleration and saturation from persisted token and market records."""
+
+    __tablename__ = "narrative_assessments"
+    __table_args__ = (UniqueConstraint("narrative", name="uq_narrative_assessments_narrative"),)
+
+    narrative: Mapped[str] = mapped_column(String(64), nullable=False)
+    token_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    recent_launch_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    prior_launch_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    acceleration_ratio: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
+    saturation_ratio: Mapped[Decimal | None] = mapped_column(Numeric(8, 6), nullable=True)
+    volume_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    confidence: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SocialAuthenticityAssessment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Fail-closed authenticity verdict for a token's observed social and narrative evidence."""
+
+    __tablename__ = "social_authenticity_assessments"
+    __table_args__ = (
+        UniqueConstraint("token_id", name="uq_social_authenticity_assessments_token_id"),
+    )
+
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tokens.id", ondelete="CASCADE"), nullable=False
+    )
+    verdict: Mapped[str] = mapped_column(String(32), nullable=False)
+    confidence: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
+    coordinated_promotion: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    artificial_activity: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    influencer_reliability: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="unavailable"
+    )
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

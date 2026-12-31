@@ -30,6 +30,9 @@ from mtip.db.models.infra import OutboxEvent, ProcessedEvent, SigningKeyRef, Tra
 from mtip.db.models.ingestion import AdapterHealthSnapshot, IngestionCheckpoint
 from mtip.db.models.intel import (
     LaunchHuntCandidate,
+    NarrativeAssessment,
+    SocialAuthenticityAssessment,
+    SocialSignal,
     TokenHolderSnapshot,
     WalletConsensusSignal,
     WalletIndependenceAssessment,
@@ -153,6 +156,9 @@ __all__ = [
     "WalletConsensusSignal",
     "TokenHolderSnapshot",
     "WhaleEvent",
+    "SocialSignal",
+    "NarrativeAssessment",
+    "SocialAuthenticityAssessment",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",

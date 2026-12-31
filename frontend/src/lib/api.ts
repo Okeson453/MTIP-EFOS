@@ -1121,6 +1121,36 @@ export async function fetchWhaleEvents(): Promise<{
   return getJson("/api/v1/intelligence/whales");
 }
 
+export async function fetchNarratives(): Promise<{
+  narratives: {
+    narrative: string;
+    token_count: number;
+    acceleration_ratio: string | null;
+    saturation_ratio: string | null;
+    volume_usd: string | null;
+    confidence: string | null;
+  }[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/narratives");
+}
+
+export async function fetchSocialAuthenticity(): Promise<{
+  assessments: {
+    token_id: string;
+    verdict: string;
+    confidence: string | null;
+    coordinated_promotion: boolean;
+    artificial_activity: boolean;
+    influencer_reliability: string;
+  }[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/social");
+}
+
 export async function fetchMcieSecurity(): Promise<{
   tokens: McieReport[];
   empty_reason: string | null;

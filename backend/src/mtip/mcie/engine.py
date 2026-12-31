@@ -153,10 +153,12 @@ class McieEngine:
             },
         )
         from mtip.intel.launch_hunter import LaunchHunter
+        from mtip.intel.narrative import NarrativeHunter
         from mtip.intel.whale_tracker import WhaleTracker
 
         hunt = await LaunchHunter(self.session).run_cycle()
         whales = await WhaleTracker(self.session).run_cycle()
+        narratives = await NarrativeHunter(self.session).run_cycle()
         await self.session.commit()
         logger.info(
             "mcie_cycle_complete",
@@ -171,6 +173,7 @@ class McieEngine:
             "discovered": discovered,
             "launch_hunt": hunt,
             "whales": whales,
+            "narratives": narratives,
         }
 
     async def _discover_structure(self, correlation_id: uuid.UUID) -> int:

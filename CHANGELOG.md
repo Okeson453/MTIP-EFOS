@@ -8,6 +8,7 @@ All notable changes to MTIP are recorded here. The format follows [Keep a Change
 
 - EOIU Phase 1 repository audit, capability gap matrix, and security/accounting remediation
 - EOIU Phase 2 LaunchHunter, SmartMoneyMapper, and WhaleTracker as deterministic extensions of MCIE, HTIS, and WIE
+- EOIU Phase 3 NarrativeHunter and SocialAuthenticity with fail-closed social evidence
 
 ## [1.0.0] - 2026-12-24
 

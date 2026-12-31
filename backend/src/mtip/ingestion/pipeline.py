@@ -6,14 +6,17 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.chains.factory import DEXSCREENER_CHAIN_IDS, build_adapters
 from mtip.chains.solana.adapter import WRAPPED_SOL, SolanaAdapter
 from mtip.config import Settings
 from mtip.core.time import utcnow
+from mtip.db.models.intel import SocialSignal
 from mtip.ingestion.persist import IngestionStore, _ts_from_iso, _ts_from_unix
 from mtip.ingestion.publisher import IngestionPublisher
+from mtip.intel.social import extract_social_listings
 from mtip.logging import get_logger
 from mtip.providers.errors import ProviderError
 from mtip.providers.http import HttpProvider
@@ -545,6 +548,7 @@ class IngestionPipeline:
             liquidity_usd=liquidity.get("usd") if isinstance(liquidity, dict) else None,
             volume_60m_usd=volume.get("h1") if isinstance(volume, dict) else None,
         )
+        await self._persist_social_listings(token_base.id, row)
         await self.publisher.publish(
             "chain.pair.discovered",
             {"chain": slug, "pair": pair_address, "venue": venue},
@@ -676,6 +680,38 @@ class IngestionPipeline:
         if not isinstance(rows, list):
             return []
         return [row for row in rows if isinstance(row, dict)]
+
+    async def _persist_social_listings(self, token_id: uuid.UUID, pair_row: dict[str, Any]) -> None:
+        listings = extract_social_listings(pair_row)
+        now = utcnow()
+        for item in listings:
+            existing = await self.session.scalar(
+                select(SocialSignal).where(
+                    SocialSignal.token_id == token_id,
+                    SocialSignal.platform == item["platform"],
+                    SocialSignal.url == item["url"],
+                )
+            )
+            if existing is None:
+                self.session.add(
+                    SocialSignal(
+                        token_id=token_id,
+                        platform=item["platform"],
+                        url=item["url"],
+                        source="dexscreener",
+                        confidence=Decimal("0.6000"),
+                        attributable=True,
+                        evidence={
+                            "listing_only": True,
+                            "engagement_metrics": None,
+                            "fabricated": False,
+                        },
+                        observed_at=now,
+                    )
+                )
+            else:
+                existing.observed_at = now
+                existing.confidence = Decimal("0.6000")
 
 
 def _nested_address(value: object) -> str | None:

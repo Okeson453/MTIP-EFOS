@@ -12,6 +12,7 @@ test("terminal exposes the six Obsidian Signal navigation groups", () => {
     "Token Directory",
     "New Launches",
     "Whale Tracker",
+    "Narrative Hunter",
     "Token Security MCIE",
     "Pairs & Liquidity",
     "Smart-Money Tracker",
@@ -34,7 +35,7 @@ test("terminal exposes the six Obsidian Signal navigation groups", () => {
   for (const label of labels) {
     assert.match(navSource, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
-  assert.equal(labels.length, 24);
+  assert.equal(labels.length, 25);
 });
 
 test("navigation source contains no fabricated market figures", () => {
