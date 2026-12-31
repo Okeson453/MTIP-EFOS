@@ -96,7 +96,7 @@ flowchart TB
 
 Further design notes:
 
-EOIU reports: [repository audit](docs/audits/eoiu-phase-1-repository-audit.md), [capability gap matrix](docs/audits/eoiu-capability-gap-matrix.md), [Phase 2](docs/audits/eoiu-phase-2-implementation-report.md), [Phase 3](docs/audits/eoiu-phase-3-implementation-report.md), [Phase 4](docs/audits/eoiu-phase-4-implementation-report.md).
+EOIU reports: [repository audit](docs/audits/eoiu-phase-1-repository-audit.md), [capability gap matrix](docs/audits/eoiu-capability-gap-matrix.md), [Phase 2](docs/audits/eoiu-phase-2-implementation-report.md), [Phase 3](docs/audits/eoiu-phase-3-implementation-report.md), [Phase 4](docs/audits/eoiu-phase-4-implementation-report.md), [Phase 5](docs/audits/eoiu-phase-5-implementation-report.md), [Phase 6](docs/audits/eoiu-phase-6-implementation-report.md).
 
 - [System architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)
 - [Component architecture](docs/architecture/COMPONENT_ARCHITECTURE.md)

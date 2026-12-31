@@ -308,3 +308,38 @@ class CrossChainLink(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     confidence: Mapped[Decimal] = mapped_column(Numeric(6, 4), nullable=False)
     evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AdversarialAssessment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Wash, artificial volume, sybil, and liquidity-manipulation verdicts."""
+
+    __tablename__ = "adversarial_assessments"
+    __table_args__ = (UniqueConstraint("token_id", name="uq_adversarial_assessments_token_id"),)
+
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tokens.id", ondelete="CASCADE"), nullable=False
+    )
+    high_risk: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    wash_trading: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    artificial_volume: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    sybil_cluster: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    liquidity_manipulation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    reasons: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MevAssessment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Pre-sign execution protection record. High-risk transactions stay rejected."""
+
+    __tablename__ = "mev_assessments"
+
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("trade_proposals.id", ondelete="SET NULL"), nullable=True
+    )
+    chain_slug: Mapped[str] = mapped_column(String(32), nullable=False)
+    allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    sandwich_risk: Mapped[str] = mapped_column(String(16), nullable=False, default="unverified")
+    reasons: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

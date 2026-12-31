@@ -1136,6 +1136,28 @@ export async function fetchNarratives(): Promise<{
   return getJson("/api/v1/intelligence/narratives");
 }
 
+export async function fetchAdversarial(): Promise<{
+  assessments: { token_id: string; high_risk: boolean; reasons: string[]; observed_at: string }[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/adversarial");
+}
+
+export async function fetchCrossChain(): Promise<{
+  links: {
+    left_token_id: string;
+    right_token_id: string;
+    link_type: string;
+    confidence: string;
+    observed_at: string;
+  }[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/cross-chain");
+}
+
 export async function fetchOpportunityRankings(): Promise<{
   rankings: {
     token_id: string;

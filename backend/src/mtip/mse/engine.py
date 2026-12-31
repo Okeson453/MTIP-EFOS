@@ -163,8 +163,10 @@ class MseEngine:
                 if first is not None and last is not None and first > 0:
                     momentum = (last - first) / first
             from mtip.db.models.intel import (
+                AdversarialAssessment,
                 SocialAuthenticityAssessment,
                 TokenLifecycleAssessment,
+                WalletReliabilityScore,
             )
 
             social = await self.session.scalar(
@@ -177,6 +179,19 @@ class MseEngine:
                     TokenLifecycleAssessment.token_id == token.id
                 )
             )
+            adversarial = await self.session.scalar(
+                select(AdversarialAssessment).where(AdversarialAssessment.token_id == token.id)
+            )
+            wallet_reliability = None
+            wallet_id = smart.get("wallet_id")
+            if isinstance(wallet_id, str):
+                reliability = await self.session.scalar(
+                    select(WalletReliabilityScore).where(
+                        WalletReliabilityScore.wallet_id == uuid.UUID(wallet_id)
+                    )
+                )
+                if reliability is not None:
+                    wallet_reliability = reliability.score
             opportunity = score_opportunity(
                 mcie_verdict=report.verdict,
                 market_data_reliable=market_reliable,
@@ -192,7 +207,9 @@ class MseEngine:
                 htis_quality=_decimal(smart.get("htis_quality")),
                 social_verdict=social.verdict if social is not None else None,
                 lifecycle_stage=lifecycle.stage if lifecycle is not None else None,
+                wallet_reliability=wallet_reliability,
                 exit_liquidity_usd=liquidity,
+                adversarial_high_risk=bool(adversarial.high_risk) if adversarial else False,
             )
             await self.store.save_opportunity(
                 report,

@@ -163,6 +163,9 @@ class McieEngine:
 
         cross_chain = await CrossChainIntel(self.session, self.goplus).screen_evm()
         await CrossChainIntel(self.session).correlate()
+        from mtip.intel.adversarial import AdversarialDetector
+
+        adversarial = await AdversarialDetector(self.session).run_cycle()
         await self.session.commit()
         logger.info(
             "mcie_cycle_complete",
@@ -179,6 +182,7 @@ class McieEngine:
             "whales": whales,
             "narratives": narratives,
             "cross_chain": cross_chain,
+            "adversarial": adversarial,
         }
 
     async def _discover_structure(self, correlation_id: uuid.UUID) -> int:
