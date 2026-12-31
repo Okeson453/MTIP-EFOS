@@ -1,9 +1,9 @@
 # Phase 2 — Integrated specialist intelligence
 
 Date: 2026-12-31  
-Branch baseline: Phase 1 Pump.fun intelligence on `cursor/phase-1-pumpfun-intelligence-3e7e`  
+Branch baseline: `main` after Phase 1 merge `2a78814`  
 Phase 0: merged (`docs/audits/PHASE_0_*.md`)  
-Phase 1: implemented on open PR #19. Remaining Phase 1 limits are listed below and do not block this integration layer.
+Phase 1: merged as PR #19. Remaining Phase 1 limits are listed below and do not block this integration layer.
 
 Specialists are deterministic services inside the existing MTIP monolith. They are not fifteen LLM agents and they do not replace Scout, Filter, Analyst, Risk, Executor, or Logger.
 
@@ -113,7 +113,7 @@ Live latency numbers require the specialist worker against TimescaleDB. This env
 
 ## 11. Remaining blockers
 
-- Phase 1 PR #19 is still open and unmerged at the start of this phase.
+- Phase 1 PR #19 merged during this phase. Remaining Phase 1 limits still apply: RPC polling, bounded backfill, no sampled migrate instruction, and live Pump execution out of scope.
 - Live social engagement and account-level bot evidence are unavailable.
 - Public Solana RPC remains polling-based from Phase 1.
 - Live Grok is unconfigured; MAE fallback still suspends new proposals.
@@ -123,10 +123,10 @@ Live latency numbers require the specialist worker against TimescaleDB. This env
 
 ## 12. Deployment
 
-1. Merge or stack on Phase 1 so Pump.fun tables exist.
+1. Deploy from `main` after Phase 1 so Pump.fun tables exist.
 2. `alembic upgrade head` to `0028_specialist_intelligence`.
 3. Start the `specialists` Compose service, or `python -m mtip.workers.intel`.
 4. Confirm `GET /api/v1/intelligence/specialists` after authentication.
 5. Keep `MTIP_TRADING_MODE=paper` unless live gates are independently satisfied.
 
-Do not start Phase 3 until this acceptance checklist is re-verified against a running database and the open Phase 1 PR is resolved or its remaining blockers stay documented.
+Do not start Phase 3 until this acceptance checklist is re-verified against a running database and CI. Phase 1 remaining limits stay documented.
