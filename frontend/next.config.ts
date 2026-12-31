@@ -14,7 +14,6 @@ const nextConfig: NextConfig = {
       { source: "/traders", destination: "/wallets", permanent: false },
       { source: "/graph", destination: "/wallets/clusters", permanent: false },
       { source: "/trading", destination: "/execution", permanent: false },
-      { source: "/positions", destination: "/execution", permanent: false },
       { source: "/history", destination: "/execution", permanent: false },
       { source: "/analytics", destination: "/portfolio", permanent: false },
       { source: "/paper", destination: "/paper-trading", permanent: false },

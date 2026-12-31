@@ -15,7 +15,8 @@ import { breadcrumbTrail } from "@/lib/ui-logic";
 type DashboardStatus = {
   trading_mode?: string;
   alerts?: { unacknowledged?: number };
-  health?: { status?: string };
+  health?: { status?: string; stale_workers?: string[] };
+  market?: { heartbeat_ok?: boolean; reliable?: boolean };
 };
 
 type ChainOption = {
@@ -43,6 +44,9 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
   const [mode, setMode] = useState(initialMode);
   const [alerts, setAlerts] = useState(initialAlerts);
   const [socket, setSocket] = useState<"CONNECTED" | "DEGRADED" | "DISCONNECTED">("DISCONNECTED");
+  const [health, setHealth] = useState("unknown");
+  const [lastUpdate, setLastUpdate] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const { chain, setChain } = useChainFilter();
   const crumbs = breadcrumbTrail(pathname);
 
@@ -62,6 +66,7 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
     let dashboard: WebSocket | null = null;
     let alertsSocket: WebSocket | null = null;
     const sockets = { dashboard: false, alerts: false };
+    let retry: number | null = null;
     const connect = () => {
       if (!session?.token) {
         setSocket("DISCONNECTED");
@@ -99,6 +104,10 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
             if (typeof payload.data.alerts?.unacknowledged === "number") {
               setAlerts(payload.data.alerts.unacknowledged);
             }
+            if (payload.data.health?.status) {
+              setHealth(payload.data.health.status);
+            }
+            setLastUpdate(Date.now());
             publish();
           }
           if (payload.type === "dashboard.error") {
@@ -111,6 +120,12 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
       dashboard.onclose = () => {
         sockets.dashboard = false;
         publish();
+        if (!closed && retry === null) {
+          retry = window.setTimeout(() => {
+            retry = null;
+            connect();
+          }, 4000);
+        }
       };
       alertsSocket.onclose = () => {
         sockets.alerts = false;
@@ -129,29 +144,48 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
           if (payload.trading_mode) {
             setMode(payload.trading_mode);
           }
+          if (payload.health?.status) {
+            setHealth(payload.health.status);
+          }
+          setLastUpdate(Date.now());
         })
         .catch(() => setSocket((current) => (current === "CONNECTED" ? "DEGRADED" : current)));
     }, 15000);
+    const staleTimer = window.setInterval(() => setNow(Date.now()), 5000);
     return () => {
       closed = true;
       window.clearInterval(timer);
+      window.clearInterval(staleTimer);
+      if (retry !== null) {
+        window.clearTimeout(retry);
+      }
       dashboard?.close();
       alertsSocket?.close();
     };
   }, [session?.token]);
 
+  const stale = lastUpdate !== null && now - lastUpdate > 30000;
   const modeLabel = useMemo(() => {
     if (mode === "live") {
       return "LIVE";
     }
     if (mode === "emergency_suspension") {
-      return "SUSPENDED";
+      return "EMERGENCY STOP";
     }
-    return "PAPER MODE";
+    if (mode === "shadow") {
+      return "SHADOW";
+    }
+    return "PAPER";
   }, [mode]);
 
   const modeClass =
-    mode === "live" ? "text-up border-up/40" : mode === "emergency_suspension" ? "text-destructive border-destructive/40" : "text-warn border-warn/40";
+    mode === "live"
+      ? "bg-up text-black border-up"
+      : mode === "emergency_suspension"
+        ? "bg-destructive text-white border-destructive"
+        : mode === "shadow"
+          ? "text-primary border-primary/50"
+          : "text-warn border-warn/40";
 
   const chainHref = (href: string) => {
     const filtered = new Set(["/", "/market/scanner", "/market/launches", "/market/directory", "/wallets", "/opportunities", "/infrastructure/chains"]);
@@ -259,8 +293,15 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
               </option>
             ))}
           </select>
-          <span className="hidden rounded border border-border px-2 py-1 font-mono text-[11px] md:inline">{socket}</span>
-          <span className={`rounded border px-2 py-1 font-mono text-[11px] ${modeClass}`}>{modeLabel}</span>
+          <span className="rounded border border-border px-2 py-1 font-mono text-[11px]">
+            WS {socket}
+            {stale ? " · STALE" : ""}
+          </span>
+          <span className="hidden rounded border border-border px-2 py-1 font-mono text-[11px] lg:inline">health {health}</span>
+          <span className="hidden rounded border border-border px-2 py-1 font-mono text-[11px] xl:inline">
+            wallet {session ? "session" : "signed out"}
+          </span>
+          <span className={`rounded border px-2 py-1 font-mono text-[11px] font-semibold ${modeClass}`}>{modeLabel}</span>
           <button
             type="button"
             className="rounded bg-destructive px-2 py-1 text-xs font-medium text-white"
@@ -288,6 +329,22 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
             Live gate
           </button>
         </header>
+        {mode === "live" ? (
+          <div className="border-b border-up bg-up px-3 py-2 text-sm font-semibold text-black" role="status">
+            LIVE trading environment. Orders can create real exposure only after risk authorization and signer gates.
+          </div>
+        ) : null}
+        {mode === "emergency_suspension" ? (
+          <div className="border-b border-destructive bg-destructive px-3 py-2 text-sm font-semibold text-white" role="status">
+            Emergency stop is active. New entries are blocked. Protective position management remains subject to risk checks.
+          </div>
+        ) : null}
+        {mode !== "live" && mode !== "emergency_suspension" ? (
+          <div className="border-b border-border px-3 py-1.5 font-mono text-[11px] text-warn" role="status">
+            PAPER book. Figures on this terminal are not live realized profit.
+            {stale ? " Dashboard data is stale." : ""}
+          </div>
+        ) : null}
         <nav aria-label="Breadcrumb" className="flex flex-wrap gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground md:px-6">
           {crumbs.map((crumb, index) => (
             <span key={crumb.href}>

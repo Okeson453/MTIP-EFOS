@@ -18,10 +18,6 @@ type SessionContextValue = {
 const SessionContext = createContext<SessionContextValue | null>(null);
 const STORAGE_KEY = "mtip.session";
 
-function apiBase(): string {
-  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-}
-
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
@@ -44,7 +40,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       session,
       ready,
       async signIn(email: string, password: string) {
-        const response = await fetch(`${apiBase()}/api/v1/auth/login`, {
+        const response = await fetch("/api/session/login", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           credentials: "include",
@@ -72,7 +68,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       },
       signOut() {
         sessionStorage.removeItem(STORAGE_KEY);
-        void fetch(`${apiBase()}/api/v1/auth/logout`, {
+        void fetch("/api/session/logout", {
           method: "POST",
           credentials: "include",
           headers: { Accept: "application/json" },

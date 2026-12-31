@@ -35,6 +35,26 @@ export default async function HealthPage() {
       <Banner tone={aal.status === "ok" || aal.status === "healthy" ? "up" : "warn"}>
         API {health.status} · ready {ready.status} · AAL {aal.status}
       </Banner>
+      <section className="overflow-x-auto rounded border border-border bg-card">
+        <table className="terminal-table">
+          <thead>
+            <tr>
+              <th>Dependency</th>
+              <th>Status</th>
+              <th>Detail</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(ready.checks).map(([name, check]) => (
+              <tr key={name}>
+                <td>{name}</td>
+                <td>{check.status}</td>
+                <td>{check.detail || "none"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
       <section className="grid gap-3 sm:grid-cols-3">
         <Kpi label="Version" value={health.version} />
         <Kpi label="Stale workers" value={String(aal.stale_workers.length)} />
