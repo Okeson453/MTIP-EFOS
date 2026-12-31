@@ -18,14 +18,17 @@ export function sessionToken(): string | null {
   }
 }
 
-export function wsUrl(path: string, token?: string | null): string {
+export function wsUrl(path: string): string {
   const base = apiBase();
-  const resolved = token === undefined ? sessionToken() : token;
-  const suffix = resolved ? `${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(resolved)}` : "";
   if (base.startsWith("https://")) {
-    return `${base.replace("https://", "wss://")}${path}${suffix}`;
+    return `${base.replace("https://", "wss://")}${path}`;
   }
-  return `${base.replace("http://", "ws://")}${path}${suffix}`;
+  return `${base.replace("http://", "ws://")}${path}`;
+}
+
+export function wsProtocols(token?: string | null): string[] | undefined {
+  const resolved = token === undefined ? sessionToken() : token;
+  return resolved ? [`mtip.${resolved}`] : undefined;
 }
 
 export async function clientJson<T>(

@@ -90,6 +90,12 @@ def mev_verdict(
         "allowed": not reasons,
         "sandwich_risk": sandwich,
         "reasons": reasons,
+        "protected_routing": False,
+        "private_path": False,
+        "limitation": (
+            "Heuristic simulation, slippage, liquidity, and priority-fee checks only. "
+            "A configured router is not MEV protection."
+        ),
     }
 
 

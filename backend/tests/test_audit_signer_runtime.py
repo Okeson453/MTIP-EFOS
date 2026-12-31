@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import os
 from datetime import timedelta
 from decimal import Decimal
@@ -22,12 +21,13 @@ from mtip.db.models.infra import SigningKeyRef
 from mtip.db.models.market import Token
 from mtip.db.models.risk import OperationalModeState, RiskAssessment, RiskAuthorization
 from mtip.db.models.trading import TradeProposal
-from mtip.mle.solana_tx import b58encode, encode_shortvec
+from mtip.mle.solana_tx import b58encode
 from mtip.signer.canonical import payload_sha256
 from mtip.signer.engine import SignerEngine
 from mtip.signer.keystore import EnvKeyStore
 from mtip.signer.primitives import solana_public_key
 from mtip.signer.simulation import SimulationResult, StaticSimulator
+from solana_intent_fixture import legacy_jupiter_swap, random_mint
 
 pytestmark = pytest.mark.integration
 
@@ -58,10 +58,8 @@ async def session() -> AsyncSession:
     await engine.dispose()
 
 
-def _unsigned_solana() -> str:
-    message = b"\x01" + b"\x02" * 32
-    raw = encode_shortvec(1) + (b"\x00" * 64) + message
-    return base64.b64encode(raw).decode()
+def _unsigned_solana(wallet: str, mint: str) -> str:
+    return legacy_jupiter_swap(wallet, mint)
 
 
 async def _seed_live_sign_fixture(session: AsyncSession) -> dict[str, object]:
@@ -69,7 +67,8 @@ async def _seed_live_sign_fixture(session: AsyncSession) -> dict[str, object]:
     address = b58encode(solana_public_key(secret))
     chain = await session.scalar(select(Chain).where(Chain.slug == "solana"))
     assert chain is not None
-    token = Token(chain_id=chain.id, address=f"SignMint{uuid4().hex[:24]}", symbol="SGN")
+    mint = random_mint()
+    token = Token(chain_id=chain.id, address=mint, symbol="SGN")
     session.add(token)
     await session.flush()
     proposal = TradeProposal(
@@ -104,7 +103,7 @@ async def _seed_live_sign_fixture(session: AsyncSession) -> dict[str, object]:
             status="active",
         )
     )
-    unsigned = _unsigned_solana()
+    unsigned = _unsigned_solana(address, mint)
     digest = payload_sha256("solana", unsigned)
     authorization = RiskAuthorization(
         proposal_id=proposal.id,
@@ -351,7 +350,9 @@ def test_signer_http_app_requires_token_and_never_broadcasts() -> None:
                 "chain_slug": "solana",
                 "key_id": "missing-key",
                 "payload_hash": "ab" * 32,
-                "unsigned_payload": _unsigned_solana(),
+                "unsigned_payload": _unsigned_solana(
+                    "So11111111111111111111111111111111111111112", random_mint()
+                ),
                 "authorization_token": "missing-token",
                 "idempotency_key": f"http-{uuid4().hex}",
                 "nonce": f"nonce-{uuid4().hex}",

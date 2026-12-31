@@ -32,9 +32,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       if (raw) {
         const parsed = JSON.parse(raw) as Session;
         setSession(parsed);
-        if (parsed.token) {
-          document.cookie = `mtip_session=${parsed.token}; Path=/; SameSite=Lax`;
-        }
       }
     } catch {
       sessionStorage.removeItem(STORAGE_KEY);
@@ -50,6 +47,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         const response = await fetch(`${apiBase()}/api/v1/auth/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
+          credentials: "include",
           body: JSON.stringify({ email, password }),
         });
         const payload = (await response.json()) as {
@@ -69,13 +67,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         }
         const next = { token: payload.access_token, email, roles: payload.roles ?? [] };
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-        document.cookie = `mtip_session=${payload.access_token}; Path=/; SameSite=Lax`;
         setSession(next);
         return next;
       },
       signOut() {
         sessionStorage.removeItem(STORAGE_KEY);
-        document.cookie = "mtip_session=; Path=/; Max-Age=0; SameSite=Lax";
+        void fetch(`${apiBase()}/api/v1/auth/logout`, {
+          method: "POST",
+          credentials: "include",
+          headers: { Accept: "application/json" },
+        });
         setSession(null);
       },
     }),

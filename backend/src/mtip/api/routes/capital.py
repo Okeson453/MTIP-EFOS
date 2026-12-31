@@ -123,7 +123,7 @@ async def create_cashflow(
     session: AsyncSession = Depends(db_session),
     principal: Principal = Depends(require_principal),
 ) -> dict[str, Any]:
-    principal.require(Permission.CONFIG_WRITE)
+    principal.require(Permission.RISK_OVERRIDE)
     result = await CapitalEngine(session, get_settings()).record_cashflow(
         idempotency_key=body.idempotency_key,
         kind=body.kind,
@@ -152,7 +152,7 @@ async def create_reservation(
     session: AsyncSession = Depends(db_session),
     principal: Principal = Depends(require_principal),
 ) -> dict[str, Any]:
-    principal.require(Permission.CONFIG_WRITE)
+    principal.require(Permission.RISK_OVERRIDE)
     result = await CapitalEngine(session, get_settings()).reserve(
         idempotency_key=body.idempotency_key,
         amount_usd=body.amount_usd,
@@ -171,7 +171,7 @@ async def release_reservation(
     session: AsyncSession = Depends(db_session),
     principal: Principal = Depends(require_principal),
 ) -> dict[str, Any]:
-    principal.require(Permission.CONFIG_WRITE)
+    principal.require(Permission.RISK_OVERRIDE)
     result = await CapitalEngine(session, get_settings()).release(body.idempotency_key, body.reason)
     await session.commit()
     return result
@@ -183,7 +183,7 @@ async def update_compounding(
     session: AsyncSession = Depends(db_session),
     principal: Principal = Depends(require_principal),
 ) -> dict[str, Any]:
-    principal.require(Permission.CONFIG_WRITE)
+    principal.require(Permission.RISK_OVERRIDE)
     if body.confirmation != "AUTHORIZE_COMPOUNDING_CONFIG":
         raise HTTPException(status_code=400, detail="compounding confirmation required")
     result = await CapitalEngine(session, get_settings()).update_config(

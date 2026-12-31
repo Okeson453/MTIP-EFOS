@@ -21,7 +21,7 @@ from mtip.db.models.trading import StrategySignal, TradingStrategy
 from mtip.mse.persist import MseStore
 from mtip.mse.types import FOLLOW_THROUGH_NOTE
 from mtip.security.audit import record_audit_event
-from mtip.security.rbac import Permission
+from mtip.security.rbac import Permission, RoleName
 
 router = APIRouter(prefix="/api/v1/mse", tags=["mse"])
 
@@ -355,7 +355,9 @@ async def promote_strategy_live(
     session: AsyncSession = Depends(db_session),
     principal: Principal = Depends(require_principal),
 ) -> dict[str, Any]:
-    principal.require(Permission.CONFIG_WRITE)
+    principal.require(Permission.RISK_OVERRIDE)
+    if RoleName.OWNER.value not in principal.roles:
+        raise HTTPException(status_code=403, detail="owner role required")
     if body.confirmation != "AUTHORIZE_LIVE_PROMOTION":
         raise HTTPException(status_code=400, detail="live promotion confirmation required")
     row = await session.get(TradingStrategy, strategy_id)

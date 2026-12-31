@@ -157,6 +157,7 @@ class OperationalModeState(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     emergency_triggered_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     emergency_policy: Mapped[str] = mapped_column(String(16), nullable=False, default="hold")
     reason: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    emergency_scope: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
 
 class RiskConfig(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -227,6 +228,8 @@ class RiskAuthorization(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     side: Mapped[str | None] = mapped_column(String(8), nullable=True)
     max_notional_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
     payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    payload_step: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    token_ciphertext: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
 
 class RiskReservation(UUIDPrimaryKeyMixin, TimestampMixin, Base):

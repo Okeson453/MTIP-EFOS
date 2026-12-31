@@ -320,10 +320,16 @@ class RmeStore:
         token = await self.load_token(proposal.token_id) if proposal is not None else None
         chain = await self.load_chain(token.chain_id) if token is not None else None
         key = await self._trading_key_for_chain(chain.id if chain is not None else None)
+        from mtip.config import get_settings
+        from mtip.security.authorization_tokens import store_authorization_token
+
+        raw_token = secrets.token_urlsafe(32)
+        digest, ciphertext = store_authorization_token(get_settings(), raw_token)
         row = RiskAuthorization(
             proposal_id=proposal_id,
             assessment_id=assessment_id,
-            token=secrets.token_urlsafe(32),
+            token=digest,
+            token_ciphertext=ciphertext,
             idempotency_key=idempotency_key[:128],
             status="issued",
             expires_at=utcnow() + timedelta(seconds=AUTHORIZATION_TTL_SECONDS),
@@ -344,7 +350,11 @@ class RmeStore:
         return row
 
     async def bind_authorization_payload(
-        self, authorization: RiskAuthorization, payload_hash: str
+        self,
+        authorization: RiskAuthorization,
+        payload_hash: str,
+        *,
+        step: str = "swap",
     ) -> RiskAuthorization:
         locked = await self.session.scalar(
             select(RiskAuthorization)
@@ -356,11 +366,13 @@ class RmeStore:
         if locked.status != "issued" or locked.consumed_at is not None:
             raise ValueError("authorization_payload_bind_requires_issued_authorization")
         if locked.payload_hash and locked.payload_hash != payload_hash:
-            # Rebind is allowed only while the authorization is still unconsumed so
-            # EVM approve/wrap steps can precede the swap. Consume blocks later binds.
-            locked.payload_hash = payload_hash
-        else:
-            locked.payload_hash = payload_hash
+            previous_step = locked.payload_step or "swap"
+            if previous_step != "preparatory" and step != "preparatory":
+                raise ValueError("authorization_payload_rebind_rejected")
+            if previous_step == "swap" and locked.payload_hash:
+                raise ValueError("authorization_payload_rebind_rejected")
+        locked.payload_hash = payload_hash
+        locked.payload_step = step
         await self.session.flush()
         return locked
 
@@ -376,6 +388,15 @@ class RmeStore:
         )
 
     async def load_authorization(self, token: str) -> RiskAuthorization | None:
+        from mtip.config import get_settings
+        from mtip.security.authorization_tokens import authorization_token_digest
+
+        digest = authorization_token_digest(get_settings(), token)
+        row = await self.session.scalar(
+            select(RiskAuthorization).where(RiskAuthorization.token == digest)
+        )
+        if row is not None:
+            return row
         return await self.session.scalar(
             select(RiskAuthorization).where(RiskAuthorization.token == token)
         )

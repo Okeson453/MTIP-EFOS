@@ -188,7 +188,13 @@ class RmeEngine:
         await self.session.flush()
         return mode_row
 
-    async def trigger_emergency(self, *, actor: str, reason: str) -> OperationalModeState:
+    async def trigger_emergency(
+        self,
+        *,
+        actor: str,
+        reason: str,
+        scope: dict[str, object] | None = None,
+    ) -> OperationalModeState:
         mode_row, config = await self.store.ensure_defaults(self.settings)
         locked = await lock_risk_book(self.session)
         if locked is not None:
@@ -201,6 +207,9 @@ class RmeEngine:
         mode_row.emergency_triggered_by = actor
         mode_row.emergency_policy = config.emergency_policy
         mode_row.reason = reason
+        from mtip.rme.emergency_scope import normalize_scope
+
+        mode_row.emergency_scope = normalize_scope(scope if isinstance(scope, dict) else None)
         cancelled = await self._cancel_eligible_orders()
         await self._apply_emergency_policy(mode_row, correlation_id)
         await self.store.notify(
@@ -223,7 +232,24 @@ class RmeEngine:
                 "reason": reason,
                 "cancelled_orders": cancelled,
                 "policy": mode_row.emergency_policy,
+                "scope": mode_row.emergency_scope,
             },
+        )
+        from mtip.security.alerts import raise_security_alert
+
+        await raise_security_alert(
+            self.session,
+            event_type="emergency_stop_activated",
+            title="Emergency stop activated",
+            body=f"Operator {actor} activated emergency suspension. Reason: {reason}",
+            severity="critical",
+            evidence={
+                "actor": actor,
+                "reason": reason,
+                "scope": mode_row.emergency_scope,
+                "policy": mode_row.emergency_policy,
+            },
+            dedupe_key=f"emergency:{correlation_id}",
         )
         await self.publisher.publish(
             "rme.emergency.activated",
@@ -231,6 +257,7 @@ class RmeEngine:
                 "reason": reason,
                 "cancelled_orders": cancelled,
                 "policy": mode_row.emergency_policy,
+                "scope": mode_row.emergency_scope,
             },
             idempotency_key=f"rme.emergency.activated:{correlation_id}",
             correlation_id=correlation_id,
@@ -249,6 +276,7 @@ class RmeEngine:
         mode_row.reason = reason
         mode_row.emergency_triggered_at = None
         mode_row.emergency_triggered_by = None
+        mode_row.emergency_scope = None
         correlation_id = uuid.uuid4()
         await self.store.notify(
             title="Emergency suspension reset",
@@ -332,6 +360,35 @@ class RmeEngine:
                 strategy_cap = (snapshot.capital_usd * cap_pct).quantize(Decimal("0.00000001"))
                 if Decimal(proposal.size_usd) > strategy_cap:
                     proposal.size_usd = strategy_cap
+        from mtip.rme.emergency_scope import emergency_blocks_entry
+
+        blocked = emergency_blocks_entry(
+            mode_row,
+            side=proposal.side,
+            chain_slug=chain_slug,
+            strategy_id=str(proposal.strategy_id) if proposal.strategy_id else None,
+        )
+        if blocked:
+            assessment = await self.store.record_assessment(
+                proposal_id=proposal.id,
+                token_id=proposal.token_id,
+                position_id=None,
+                order_id=None,
+                phase="pre",
+                decision="suspend",
+                reasons={"reasons": [blocked]},
+                limits_snapshot=limits.as_dict(),
+                sized_usd=None,
+            )
+            proposal.status = "pending_risk"
+            await self.session.flush()
+            return {
+                "proposal_id": str(proposal.id),
+                "assessment_id": str(assessment.id),
+                "decision": "suspend",
+                "reasons": [blocked],
+                "sized_usd": None,
+            }
         chain_exposure = Decimal(snapshot.chain_exposure_usd.get(chain_slug, "0"))
         strategy_exposure = await self._strategy_exposure(proposal.strategy_id)
         mode: Mode = "paper"

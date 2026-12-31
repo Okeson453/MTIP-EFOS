@@ -83,8 +83,24 @@ class AuthenticationMiddleware(BaseHTTPMiddleware):
         if request.method == "OPTIONS":
             return await call_next(request)
         settings = get_settings()
+        content_length = request.headers.get("content-length")
+        if content_length is not None:
+            try:
+                if int(content_length) > settings.api_max_body_bytes:
+                    return JSONResponse({"detail": "request body too large"}, status_code=413)
+            except ValueError:
+                return JSONResponse({"detail": "invalid content length"}, status_code=400)
         if is_public_http_path(request.url.path, environment=settings.environment):
             return await call_next(request)
+        cookie_only = (
+            not request.headers.get("Authorization")
+            and not request.headers.get("X-API-Key")
+            and request.cookies.get("mtip_session")
+        )
+        if cookie_only and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            origin = request.headers.get("origin")
+            if origin and origin not in settings.cors_origin_list:
+                return JSONResponse({"detail": "origin not allowed"}, status_code=403)
         api_key = request.headers.get("X-API-Key")
         authorization = request.headers.get("Authorization")
         if not authorization:
@@ -108,6 +124,18 @@ class AuthenticationMiddleware(BaseHTTPMiddleware):
                         or api_key_usable(row) is not None
                     ):
                         return JSONResponse({"detail": "authentication required"}, status_code=401)
+                    from sqlalchemy.orm import selectinload
+
+                    from mtip.db.models.identity import User, UserRole
+
+                    user = await session.scalar(
+                        select(User)
+                        .options(selectinload(User.roles).selectinload(UserRole.role))
+                        .where(User.id == row.user_id)
+                    )
+                    if user is None or not user.is_active:
+                        return JSONResponse({"detail": "authentication required"}, status_code=401)
+                    roles = [assignment.role.name for assignment in user.roles]
                     needed = required_scope_for(request.url.path, request.method)
                     if needed and not scope_allows(list(row.scopes or []), needed):
                         if needed != "system:read" or not scope_allows(
@@ -115,6 +143,16 @@ class AuthenticationMiddleware(BaseHTTPMiddleware):
                         ):
                             return JSONResponse(
                                 {"detail": f"api key missing scope {needed}"},
+                                status_code=403,
+                            )
+                    if needed:
+                        try:
+                            permission = Permission(needed)
+                        except ValueError:
+                            permission = None
+                        if permission is not None and not has_permission(roles, permission):
+                            return JSONResponse(
+                                {"detail": f"missing permission {needed}"},
                                 status_code=403,
                             )
                     from mtip.core.time import utcnow

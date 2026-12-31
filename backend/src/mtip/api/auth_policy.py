@@ -43,6 +43,10 @@ def required_scope_for(path: str, method: str) -> str | None:
         return "risk:override"
     if path.startswith("/api/v1/rme/sign") or path.startswith("/api/v1/mle/execute"):
         return "trading:execute" if verb != "GET" else "trading:read"
+    if path.startswith("/api/v1/capital") and verb in {"POST", "PUT", "PATCH", "DELETE"}:
+        return "risk:override"
+    if path.startswith("/api/v1/mse/strategies/") and path.endswith("/promote-live"):
+        return "risk:override"
     if path.startswith("/api/v1/auth/api-keys") or path.startswith("/api/v1/security"):
         return "config:write" if verb != "GET" else "system:read"
     if verb in {"POST", "PUT", "PATCH", "DELETE"}:

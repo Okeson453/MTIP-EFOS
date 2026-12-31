@@ -66,6 +66,27 @@ class CopyTradeEngine:
         self.settings = settings
 
     async def run_cycle(self) -> dict[str, Any]:
+        from sqlalchemy import select as sql_select
+
+        from mtip.db.models.risk import OperationalModeState
+        from mtip.rme.emergency_scope import copy_trading_suspended
+
+        mode = await self.session.scalar(
+            sql_select(OperationalModeState).where(OperationalModeState.profile == "default")
+        )
+        if copy_trading_suspended(mode):
+            return {
+                "discovered": 0,
+                "qualified": 0,
+                "events": 0,
+                "signals": 0,
+                "proposals": 0,
+                "reconciled": 0,
+                "exits": 0,
+                "live_execution": False,
+                "mode": "emergency_suspension",
+                "reason": "copy_trading_suspended",
+            }
         config = await self._config()
         discovered = await self._discover()
         qualified = await self._qualify()

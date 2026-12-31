@@ -32,11 +32,11 @@ services:
     image: redis:7.4-alpine
     restart: always
     stop_grace_period: 30s
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -97,7 +97,7 @@ services:
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_CORS_ORIGINS: ${MTIP_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
       MTIP_BOOTSTRAP_OWNER_EMAIL: ${MTIP_BOOTSTRAP_OWNER_EMAIL:-owner@localhost}
@@ -165,7 +165,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-ingestion
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -218,7 +218,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-pumpfun
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -272,7 +272,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-mcie
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -331,7 +331,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-htis
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -385,7 +385,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-wie
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -434,7 +434,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-mse
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -483,7 +483,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-specialists
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -532,7 +532,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-copytrade
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -581,7 +581,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-profit
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -630,7 +630,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-momentum
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -679,7 +679,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-predict
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -728,7 +728,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-tournament
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -777,7 +777,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-multichain
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -826,7 +826,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-capital
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -875,7 +875,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-mae
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -931,7 +931,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-rme
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -984,7 +984,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-hre
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -1039,7 +1039,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-mle
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -1096,7 +1096,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-tae
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -1147,7 +1147,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-aal
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -1206,7 +1206,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       MTIP_KAFKA_CLIENT_ID: mtip-deployment
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
@@ -1256,7 +1256,7 @@ services:
       MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
       MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
       MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
-      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
       MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:?MTIP_BOOTSTRAP_OWNER_PASSWORD is required}
       MTIP_SIGNER_ENABLED: ${MTIP_SIGNER_ENABLED:-false}
