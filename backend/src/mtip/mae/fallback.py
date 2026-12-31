@@ -149,6 +149,9 @@ def apply_machine_gates(
         if mcie != "pass" and gated.get("decision") == "pass":
             gated["decision"] = mcie if mcie in {"reject", "quarantine"} else "reject"
             reasons.append("mcie_pass_required")
+        if facts.get("adversarial_high_risk") is True and gated.get("decision") == "pass":
+            gated["decision"] = "quarantine"
+            reasons.append("adversarial_high_risk")
     if agent == "analyst":
         filter_decision = (history.get("filter") or {}).get("decision")
         score = gated.get("score")

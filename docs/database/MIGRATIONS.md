@@ -30,6 +30,8 @@ Alembic lives in `backend/alembic`. The backend container runs `alembic upgrade 
 | `0022_eoiu_phase6_protection` | Adversarial assessments and MEV protection records |
 | `0023_eoiu_phase7_strategies` | Adaptive strategy families and regime selections |
 | `0024_eoiu_phase8_capital` | Exit optimization events and capital allocations |
+| `0025_eoiu_phase9_tournament` | Strategy tournament runs |
+| `0026_eoiu_phase10_checker` | Decision Checker reviews |
 
 ## Commands
 

@@ -4,6 +4,7 @@ from mtip.db.models.agents import (
     AgentDecision,
     AgentExecution,
     AgentHeartbeat,
+    DecisionCheckerReview,
     GrokIntelligenceCache,
 )
 from mtip.db.models.alerts import AalDeliveryAttempt, AalEvent, AalReport
@@ -76,6 +77,7 @@ from mtip.db.models.trading import (
     Position,
     StrategySelection,
     StrategySignal,
+    StrategyTournamentRun,
     TradeProposal,
     TradingStrategy,
     TransactionReceipt,
@@ -99,6 +101,7 @@ __all__ = [
     "AgentExecution",
     "AgentHeartbeat",
     "GrokIntelligenceCache",
+    "DecisionCheckerReview",
     "ApiKey",
     "AuthSession",
     "AuditEvent",
@@ -136,6 +139,7 @@ __all__ = [
     "StopLossEvent",
     "StrategySignal",
     "StrategySelection",
+    "StrategyTournamentRun",
     "Token",
     "TokenHolder",
     "TokenLaunch",

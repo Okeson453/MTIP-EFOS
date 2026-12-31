@@ -23,6 +23,26 @@ from sqlalchemy.orm import Mapped, mapped_column
 from mtip.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 
+class DecisionCheckerReview(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Independent challenge of a completed handoff. The checker never signs."""
+
+    __tablename__ = "decision_checker_reviews"
+
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tokens.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    correlation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), nullable=False, index=True
+    )
+    allow: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    reasons: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class AgentExecution(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "agent_executions"
     __table_args__ = (

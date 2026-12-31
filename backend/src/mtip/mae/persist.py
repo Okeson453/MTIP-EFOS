@@ -45,6 +45,13 @@ STABLE_FACT_KEYS = (
     "opportunity_status",
     "new_trades_eligible",
     "grok_available",
+    "adversarial_high_risk",
+    "consensus_action",
+    "consensus_auto_trade",
+    "predictive_direction",
+    "predictive_influence_live",
+    "selected_families",
+    "lifecycle_stage",
 )
 
 
@@ -149,6 +156,48 @@ class MaeStore:
             "new_trades_eligible": bool(integrity.get("new_trades_eligible")),
             "grok_available": grok_available,
         }
+
+    async def enrich_facts(self, facts: dict[str, Any], token_id: uuid.UUID) -> dict[str, Any]:
+        from mtip.db.models.intel import (
+            AdversarialAssessment,
+            MomentumForecast,
+            TokenLifecycleAssessment,
+            WalletConsensusSignal,
+        )
+        from mtip.db.models.trading import StrategySelection
+
+        enriched = dict(facts)
+        adversarial = await self.session.scalar(
+            select(AdversarialAssessment).where(AdversarialAssessment.token_id == token_id)
+        )
+        consensus = await self.session.scalar(
+            select(WalletConsensusSignal).where(WalletConsensusSignal.token_id == token_id)
+        )
+        forecast = await self.session.scalar(
+            select(MomentumForecast).where(MomentumForecast.token_id == token_id)
+        )
+        lifecycle = await self.session.scalar(
+            select(TokenLifecycleAssessment).where(TokenLifecycleAssessment.token_id == token_id)
+        )
+        selection = await self.session.scalar(
+            select(StrategySelection).where(StrategySelection.token_id == token_id)
+        )
+        enriched["adversarial_high_risk"] = (
+            bool(adversarial.high_risk) if adversarial is not None else None
+        )
+        enriched["consensus_action"] = consensus.action if consensus is not None else None
+        enriched["consensus_auto_trade"] = (
+            bool(consensus.auto_trade) if consensus is not None else False
+        )
+        enriched["predictive_direction"] = forecast.direction if forecast is not None else None
+        enriched["predictive_influence_live"] = (
+            bool(forecast.influence_live) if forecast is not None else False
+        )
+        enriched["lifecycle_stage"] = lifecycle.stage if lifecycle is not None else None
+        enriched["selected_families"] = (
+            list(selection.selected_families) if selection is not None else []
+        )
+        return enriched
 
     async def recent_same_hash(
         self, token_id: uuid.UUID, input_hash: str, *, reassess_seconds: int
