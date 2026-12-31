@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     trailing_activation_pct: Decimal = Decimal("0.15")
     max_daily_loss_pct: Decimal = Decimal("0.05")
     max_slippage_bps: int = 150
+    solana_max_priority_fee_lamports: int = 1_000_000
+    evm_max_priority_fee_wei: int = 5_000_000_000
     max_concurrent_positions: int = 5
     paper_capital_usd: Decimal | None = None
     experiment_profile: str = ""

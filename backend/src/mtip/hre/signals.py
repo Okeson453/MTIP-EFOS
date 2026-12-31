@@ -37,6 +37,8 @@ def evaluate_family(
     smart_money: dict[str, Any] | None = None,
     top10_pct_ex_infra: Decimal | None = None,
     top10_max_pct: Decimal = Decimal("0.25"),
+    regime: str = "unknown",
+    short_supported: bool = False,
 ) -> dict[str, Any]:
     visible = bars_as_of(bars, as_of)
     independent = evaluate_independent(
@@ -57,19 +59,13 @@ def evaluate_family(
     if family in {"chase_high", "falling_knife", "short_hype", "short_breakdown"}:
         from mtip.mse.adaptive import evaluate_adaptive
 
-        research_regime = {
-            "chase_high": "bull",
-            "falling_knife": "sideways",
-            "short_hype": "bull",
-            "short_breakdown": "bear",
-        }[family]
         return evaluate_adaptive(
             family,
             visible,
-            regime=research_regime,
+            regime=regime,
             mcie_verdict=mcie_verdict,
             market_data_reliable=market_data_reliable,
-            short_supported=False,
+            short_supported=short_supported,
         )
     return evaluate_hybrid(
         mcie_verdict=mcie_verdict,

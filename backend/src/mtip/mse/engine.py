@@ -723,7 +723,7 @@ class MseEngine:
                     .where(
                         StrategySignal.strategy_id == strategy.id,
                         StrategySignal.emitted_at >= lookback,
-                        StrategySignal.direction.in_(("buy", "watch")),
+                        StrategySignal.direction == "buy",
                     )
                     .order_by(StrategySignal.emitted_at.asc())
                 )
@@ -747,9 +747,13 @@ class MseEngine:
             walk = walk_forward(samples)
             decay = degradation(evaluation_state=strategy.evaluation_state, walk=walk)
             expected = catalog.get(strategy.name) or {}
-            risk_unchanged = (strategy.risk_params or {}).get("max_position_pct") == (
-                expected.get("risk_params") or {}
-            ).get("max_position_pct")
+            current_risk = strategy.risk_params or {}
+            expected_risk = expected.get("risk_params") or {}
+            risk_unchanged = current_risk.get("max_position_pct") == expected_risk.get(
+                "max_position_pct"
+            ) and current_risk.get("strategy_max_position_pct") == expected_risk.get(
+                "strategy_max_position_pct"
+            )
             promotion = promotion_state(
                 evaluation_state=strategy.evaluation_state,
                 walk_passed=bool(walk.get("passed")),
@@ -762,10 +766,14 @@ class MseEngine:
             if promotion["paper_eligible"]:
                 paper_eligible += 1
             history = dict(strategy.performance_history or {})
+            prior_live = bool((history.get("live_promotion") or {}).get("authorized"))
+            live_authorized = bool(
+                prior_live and promotion["paper_eligible"] and not decay["degraded"]
+            )
             history["tournament"] = {
                 "stage": promotion["stage"],
                 "paper_eligible": promotion["paper_eligible"],
-                "live_authorized": False,
+                "live_authorized": live_authorized,
                 "walk_forward": walk,
                 "degradation": decay,
                 "parameter_suggestion": research_parameter_suggestion(samples),
@@ -776,7 +784,7 @@ class MseEngine:
                     strategy_id=strategy.id,
                     stage=str(promotion["stage"]),
                     paper_eligible=bool(promotion["paper_eligible"]),
-                    live_authorized=False,
+                    live_authorized=live_authorized,
                     degraded=bool(decay["degraded"]),
                     suspended=bool(decay["degraded"]),
                     evidence={
@@ -794,7 +802,15 @@ class MseEngine:
             "evaluated": len(strategies),
             "paper_eligible": paper_eligible,
             "suspended": suspended,
-            "live_authorized": 0,
+            "live_authorized": sum(
+                1
+                for strategy in strategies
+                if bool(
+                    ((strategy.performance_history or {}).get("tournament") or {}).get(
+                        "live_authorized"
+                    )
+                )
+            ),
         }
 
     async def _price_at_or_before(self, token_id: uuid.UUID, when: datetime) -> Decimal | None:

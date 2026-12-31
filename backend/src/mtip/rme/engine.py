@@ -320,6 +320,18 @@ class RmeEngine:
         cluster_exposure, correlation_status = await self._cluster_exposure(
             proposal.token_id, snapshot
         )
+        volatility = await self._observed_volatility(proposal.token_id)
+        live_authorized = None
+        if strategy is not None:
+            tournament = (strategy.performance_history or {}).get("tournament") or {}
+            live_authorized = bool(tournament.get("live_authorized"))
+            from mtip.rme.capital import strategy_position_cap_pct
+
+            cap_pct = strategy_position_cap_pct(strategy.risk_params, limits.max_position_pct)
+            if proposal.size_usd is not None and snapshot.capital_usd is not None:
+                strategy_cap = (snapshot.capital_usd * cap_pct).quantize(Decimal("0.00000001"))
+                if Decimal(proposal.size_usd) > strategy_cap:
+                    proposal.size_usd = strategy_cap
         chain_exposure = Decimal(snapshot.chain_exposure_usd.get(chain_slug, "0"))
         strategy_exposure = await self._strategy_exposure(proposal.strategy_id)
         mode: Mode = "paper"
@@ -354,6 +366,8 @@ class RmeEngine:
             current_exposure_usd=snapshot.exposure_usd,
             side=proposal.side,
             token_id=proposal.token_id,
+            volatility=volatility,
+            strategy_live_authorized=live_authorized,
         )
         result = evaluate_pre_trade(context, limits)
         assessment = await self.store.record_assessment(
@@ -763,6 +777,24 @@ class RmeEngine:
         if not matched and snapshot.open_positions == 0:
             return Decimal("0"), "verified"
         return exposure, "verified" if matched or snapshot.open_positions == 0 else "unverified"
+
+    async def _observed_volatility(self, token_id: uuid.UUID) -> Decimal | None:
+        from mtip.db.models.market import TokenPerformance
+        from mtip.rme.capital import observed_volatility
+
+        prices = (
+            await self.session.scalars(
+                select(TokenPerformance.price_usd)
+                .where(
+                    TokenPerformance.token_id == token_id,
+                    TokenPerformance.price_usd.is_not(None),
+                )
+                .order_by(TokenPerformance.observed_at.desc())
+                .limit(24)
+            )
+        ).all()
+        ordered = [Decimal(price) for price in reversed(prices) if price is not None]
+        return observed_volatility(ordered)
 
     async def _strategy_exposure(self, strategy_id: uuid.UUID | None) -> Decimal:
         if strategy_id is None:

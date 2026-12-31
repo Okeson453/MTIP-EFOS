@@ -43,6 +43,8 @@ def evaluate_pre_trade(context: PreTradeContext, limits: RiskLimits) -> CheckRes
         reasons.append("mcie_screening_not_passed")
     if context.strategy_enabled is False:
         reasons.append("strategy_disabled")
+    if context.mode == "live" and context.strategy_live_authorized is not True:
+        reasons.append("strategy_live_promotion_required")
     if context.open_position_count >= limits.max_concurrent_positions:
         reasons.append("max_concurrent_positions_reached")
     if context.liquidity_usd is None:

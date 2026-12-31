@@ -65,3 +65,12 @@ def test_filter_gate_quarantines_adversarial_high_risk() -> None:
     )
     assert gated["decision"] == "quarantine"
     assert "adversarial_high_risk" in gated["reasons"]
+    missing = apply_machine_gates(
+        "filter",
+        {"decision": "pass", "reasons": []},
+        {"mcie_verdict": "pass"},
+        {},
+        grok_available=True,
+    )
+    assert missing["decision"] == "quarantine"
+    assert "adversarial_assessment_unavailable" in missing["reasons"]

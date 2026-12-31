@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from mtip.config import Settings
+from mtip.hre.signals import evaluate_family
 from mtip.mse.adaptive import evaluate_adaptive, selected_families, venue_supports_short
 from mtip.mse.catalog import strategy_definitions
 
@@ -72,3 +73,15 @@ def test_falling_knife_requires_observed_drop_and_regime_selection() -> None:
     )
     assert blocked["trade_candidate"] is False
     assert "strategy_not_selected_for_regime" in blocked["reasons"]
+    replay = evaluate_family(
+        "chase_high",
+        bars=_bars(["1", "1.1", "1.2", "1.3", "1.4", "1.5"], volume="40000"),
+        as_of=__import__("datetime").datetime(2026, 3, 1, tzinfo=__import__("datetime").UTC),
+        mcie_verdict="pass",
+        market_data_reliable=True,
+        liquidity_usd=None,
+        volume_60m_usd=None,
+        regime="bear",
+    )
+    assert replay["trade_candidate"] is False
+    assert "strategy_not_selected_for_regime" in replay["reasons"]

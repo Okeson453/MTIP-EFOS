@@ -50,6 +50,32 @@ def efficient_size(
     }
 
 
+def observed_volatility(prices: list[Decimal]) -> Decimal | None:
+    returns = [
+        (current - previous) / previous
+        for previous, current in zip(prices, prices[1:], strict=False)
+        if previous > 0
+    ]
+    if len(returns) < 2:
+        return None
+    mean = sum(returns, Decimal("0")) / Decimal(len(returns))
+    variance = sum((item - mean) ** 2 for item in returns) / Decimal(len(returns))
+    return variance.sqrt()
+
+
+def strategy_position_cap_pct(risk_params: dict[str, object] | None, default: Decimal) -> Decimal:
+    raw = None if risk_params is None else risk_params.get("strategy_max_position_pct")
+    if raw in {None, ""}:
+        return default
+    try:
+        value = Decimal(str(raw))
+    except Exception:  # noqa: BLE001
+        return default
+    if value <= 0:
+        return default
+    return min(value, default)
+
+
 def reserve_allows(
     *,
     capital_usd: Decimal | None,
