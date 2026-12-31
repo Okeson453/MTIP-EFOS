@@ -585,9 +585,9 @@ class MultichainEngine:
         )
         liquidity = pair.get("liquidity") if isinstance(pair.get("liquidity"), dict) else {}
         volume = pair.get("volume") if isinstance(pair.get("volume"), dict) else {}
-        target = token_base if token_base.address == token.address else token
+        # DexScreener price, market cap, and FDV describe the pair base token.
         await self.store.record_performance(
-            target,
+            token_base,
             source="dexscreener",
             price_usd=pair.get("priceUsd"),
             market_cap_usd=pair.get("marketCap"),

@@ -25,6 +25,7 @@ async def run_worker() -> None:
     configure_logging(settings)
     if not settings.multichain_enabled:
         logger.warning("multichain_disabled")
+        await asyncio.to_thread(HEARTBEAT_FILE.write_text, "disabled", encoding="utf-8")
         return
 
     init_engine(settings)

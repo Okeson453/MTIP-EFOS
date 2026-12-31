@@ -91,6 +91,14 @@ def test_security_checks_do_not_cross_apply_families() -> None:
     )
     assert evm["verdict"] == "quarantine"
     assert evm["solana_assumptions_applied"] is False
+    upgradeable = security_checks(
+        chain="base",
+        mint_authority=None,
+        freeze_authority=None,
+        evm_report={"is_proxy": "0", "is_upgradeable": "1"},
+    )
+    assert upgradeable["verdict"] == "reject"
+    assert "upgradeable_or_proxy" in upgradeable["reasons"]
 
 
 def test_price_divergence_is_not_arbitrage_without_execution_feasibility() -> None:

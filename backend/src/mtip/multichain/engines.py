@@ -193,11 +193,9 @@ def security_checks(
     reasons = []
     if str(evm_report.get("is_honeypot")) in {"1", "true", "True"}:
         reasons.append("honeypot")
-    if str(evm_report.get("is_proxy") or evm_report.get("is_upgradeable") or "0") in {
-        "1",
-        "true",
-        "True",
-    }:
+    proxy = str(evm_report.get("is_proxy") or "0")
+    upgradeable = str(evm_report.get("is_upgradeable") or "0")
+    if proxy in {"1", "true", "True"} or upgradeable in {"1", "true", "True"}:
         reasons.append("upgradeable_or_proxy")
     tax = _dec(evm_report.get("sell_tax"))
     if tax is not None and tax > Decimal("0.10"):
