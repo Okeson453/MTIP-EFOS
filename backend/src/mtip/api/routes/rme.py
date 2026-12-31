@@ -63,6 +63,7 @@ class ModeRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=1024)
     mfa_code: str | None = Field(default=None, min_length=6, max_length=8)
     confirmation: str | None = Field(default=None, max_length=64)
+    scope: dict[str, object] | None = None
 
 
 class SignProxyRequest(BaseModel):
@@ -446,12 +447,21 @@ async def trigger_emergency(
         mfa_code=body.mfa_code,
     )
     engine = _engine(session)
-    mode = await engine.trigger_emergency(actor=principal.user.email, reason=body.reason)
+    mode = await engine.trigger_emergency(
+        actor=principal.user.email,
+        reason=body.reason,
+        scope=body.scope,
+    )
     await session.commit()
     return {
         "mode": mode.mode,
         "emergency_policy": mode.emergency_policy,
         "reason": mode.reason,
+        "scope": mode.emergency_scope,
+        "triggered_by": mode.emergency_triggered_by,
+        "triggered_at": (
+            mode.emergency_triggered_at.isoformat() if mode.emergency_triggered_at else None
+        ),
     }
 
 

@@ -212,7 +212,20 @@ class MleEngine:
                     "cancelled",
                 }
                 or (existing.status == "pending" and existing.tx_hash)
+                or existing.failure_reason == "broadcast_status_uncertain"
             ):
+                continue
+            signed_attempt = await self.store.attempt_by_idempotency(
+                f"mle.sign.attempt:{proposal.id}"
+            )
+            evm_signed = await self.store.attempt_by_idempotency(
+                f"mle.sign.attempt:{proposal.id}:swap"
+            )
+            if (signed_attempt is not None and signed_attempt.status == "succeeded") or (
+                evm_signed is not None and evm_signed.status == "succeeded"
+            ):
+                if existing is not None and not existing.tx_hash:
+                    existing.failure_reason = "broadcast_status_uncertain"
                 continue
             emergency_sell = proposal.side == "sell" and emergency_exit_allowed
             if not emergency_sell and proposal_is_expired(
@@ -284,6 +297,9 @@ class MleEngine:
         if authorization is None or authorization.status != "issued":
             await self._block(proposal, "rme_authorization_missing", chain.id)
             return
+        from mtip.security.authorization_tokens import reveal_authorization_token
+
+        authorization_secret = reveal_authorization_token(self.settings, authorization)
         during = evaluate_during_execution(
             mode="emergency_suspension" if emergency_exit else "live",
             order_status="pending",
@@ -301,7 +317,7 @@ class MleEngine:
                 adapter=adapter,
                 token_address=token.address,
                 chain_id=chain.id,
-                authorization_token=authorization.token,
+                authorization_token=authorization_secret,
                 limits=limits,
                 correlation_id=correlation_id,
                 emergency_exit=emergency_exit,
@@ -313,7 +329,7 @@ class MleEngine:
                 adapter=adapter,
                 token_address=token.address,
                 chain_id=chain.id,
-                authorization_token=authorization.token,
+                authorization_token=authorization_secret,
                 correlation_id=correlation_id,
                 emergency_exit=emergency_exit,
             )
@@ -492,7 +508,24 @@ class MleEngine:
             return
         signature = bytes.fromhex(str(signed["signature"]))
         assembled = encode_transaction(insert_signature(decode_transaction(unsigned), signature))
-        broadcast = await adapter.broadcast(assembled)
+        try:
+            broadcast = await adapter.broadcast(assembled)
+        except Exception as exc:  # noqa: BLE001
+            order.status = "pending"
+            order.failure_reason = "broadcast_status_uncertain"
+            await self.store.record_attempt(
+                idempotency_key=f"mle.broadcast:{proposal.id}",
+                stage="broadcast",
+                status="failed",
+                result_label=RESULT_LIVE,
+                reason="broadcast_status_uncertain",
+                order_id=order.id,
+                proposal_id=proposal.id,
+                chain_id=chain_id,
+                broadcast=False,
+                detail={"error": str(exc)[:200]},
+            )
+            return
         await self.store.record_attempt(
             idempotency_key=f"mle.broadcast:{proposal.id}",
             stage="broadcast",
@@ -923,7 +956,25 @@ class MleEngine:
             return False
         raw = bytes.fromhex(str(signed["signature"]))
         assembled = "0x" + signed_eip1559(unsigned, raw).hex()
-        broadcast = await adapter.broadcast(assembled)
+        try:
+            broadcast = await adapter.broadcast(assembled)
+        except Exception as exc:  # noqa: BLE001
+            if order is not None and consume_order:
+                order.status = "pending"
+                order.failure_reason = "broadcast_status_uncertain"
+            await self.store.record_attempt(
+                idempotency_key=f"mle.broadcast:{proposal.id}:{step}",
+                stage="broadcast",
+                status="failed",
+                result_label=RESULT_LIVE,
+                reason="broadcast_status_uncertain",
+                order_id=order.id if order is not None else None,
+                proposal_id=proposal.id,
+                chain_id=chain_id,
+                broadcast=False,
+                detail={"error": str(exc)[:200], "step": step},
+            )
+            return False
         await self.store.record_attempt(
             idempotency_key=f"mle.broadcast:{proposal.id}:{step}",
             stage="broadcast",
@@ -1277,7 +1328,13 @@ class MleEngine:
         payload_hash = payload_sha256(chain_slug, unsigned_payload)
         authorization = await self.rme.load_authorization(authorization_token)
         if authorization is not None:
-            await self.rme.bind_authorization_payload(authorization, payload_hash)
+            from mtip.signer.intent import classify_payload_step
+
+            await self.rme.bind_authorization_payload(
+                authorization,
+                payload_hash,
+                step=classify_payload_step(chain_slug, unsigned_payload),
+            )
             await self.session.commit()
         del simulation_payload
         try:

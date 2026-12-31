@@ -14,14 +14,20 @@ from mtip.core.errors import SigningIsolationError
 from mtip.core.time import utcnow
 from mtip.db.models.chains import Chain
 from mtip.db.models.infra import SigningKeyRef
+from mtip.db.models.market import Token
 from mtip.db.models.risk import RiskAuthorization, SigningAttempt
 from mtip.db.models.trading import TradeProposal
-from mtip.mle.adapters.evm import is_preparatory_evm_payload
 from mtip.mle.solana_tx import b58encode
 from mtip.rme.persist import RmeStore
+from mtip.security.alerts import raise_security_alert
 from mtip.security.audit import record_audit_event
+from mtip.security.authorization_tokens import (
+    authorization_token_digest,
+    authorization_token_matches,
+)
 from mtip.security.signing import FORBIDDEN_SECRET_MARKERS
 from mtip.signer.canonical import CanonicalPayloadError, canonical_unsigned_bytes, payload_sha256
+from mtip.signer.intent import validate_transaction_intent
 from mtip.signer.keccak import keccak256
 from mtip.signer.keystore import EnvKeyStore
 from mtip.signer.primitives import evm_public_key, sign_evm_raw, sign_solana, solana_public_key
@@ -99,8 +105,12 @@ class SignerEngine:
             chain = await self.session.get(Chain, key_ref.chain_id)
             key_chain_slug = chain.slug if chain is not None else None
         proposal = None
+        token_address = None
         if authorization is not None and authorization.proposal_id is not None:
             proposal = await self.session.get(TradeProposal, authorization.proposal_id)
+            if proposal is not None:
+                token = await self.session.get(Token, proposal.token_id)
+                token_address = token.address if token is not None else None
         loaded_address = self._loaded_key_address(intent.chain_slug)
         computed_hash = _safe_payload_hash(intent)
         simulation = await self.simulator.simulate(
@@ -124,8 +134,38 @@ class SignerEngine:
             proposal_side=proposal.side if proposal is not None else None,
             proposal_size_usd=proposal.size_usd if proposal is not None else None,
             proposal_present=proposal is not None,
+            authorization_token_verified=(
+                authorization is not None
+                and authorization_token_matches(
+                    self.settings, authorization, intent.authorization_token
+                )
+            ),
         )
+        if validation.ok:
+            intent_check = validate_transaction_intent(
+                chain_slug=intent.chain_slug,
+                unsigned_payload=intent.unsigned_payload,
+                wallet_address=authorization.wallet_address if authorization is not None else None,
+                token_address=token_address,
+                side=proposal.side if proposal is not None else None,
+            )
+            if not intent_check.ok:
+                validation = type(validation)(False, intent_check.reason)
         if not validation.ok:
+            await raise_security_alert(
+                self.session,
+                event_type="unauthorized_or_invalid_signing",
+                title="Signing request rejected",
+                body=f"Signer rejected a request: {validation.reason}.",
+                severity="critical",
+                evidence={
+                    "reason": validation.reason,
+                    "chain_slug": intent.chain_slug,
+                    "key_id": intent.key_id,
+                    "proposal_id": intent.proposal_id,
+                },
+                dedupe_key=f"signer.reject:{intent.nonce or intent.idempotency_key}"[:128],
+            )
             attempt = await self.store.record_signing_attempt(
                 authorization_id=authorization.id if authorization is not None else None,
                 chain_slug=intent.chain_slug or "unknown",
@@ -195,9 +235,13 @@ class SignerEngine:
             return _attempt_payload(attempt, duplicate=False)
 
         consumed = False
-        preparatory = intent.chain_slug != "solana" and is_preparatory_evm_payload(
-            intent.unsigned_payload
+        from mtip.signer.intent import classify_payload_step
+
+        preparatory = classify_payload_step(intent.chain_slug, intent.unsigned_payload) == (
+            "preparatory"
         )
+        if authorization is not None and preparatory:
+            authorization.payload_step = "preparatory"
         if authorization is not None and not preparatory:
             consumed = await self._consume_authorization(authorization.id)
             if not consumed:
@@ -243,6 +287,12 @@ class SignerEngine:
     async def _lock_authorization(self, token: str) -> RiskAuthorization | None:
         if not token:
             return None
+        digest = authorization_token_digest(self.settings, token)
+        row = await self.session.scalar(
+            select(RiskAuthorization).where(RiskAuthorization.token == digest).with_for_update()
+        )
+        if row is not None:
+            return row
         return await self.session.scalar(
             select(RiskAuthorization).where(RiskAuthorization.token == token).with_for_update()
         )

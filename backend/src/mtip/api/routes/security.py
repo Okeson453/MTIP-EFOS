@@ -233,3 +233,57 @@ async def rotate_secrets(
         "values_exposed": False,
         "note": "Vault records were re-encrypted. Environment secrets must be rotated out of band.",
     }
+
+
+class SigningKeyRevokeRequest(BaseModel):
+    key_id: str = Field(min_length=1, max_length=64)
+    reason: str = Field(min_length=3, max_length=512)
+    mfa_code: str = Field(min_length=6, max_length=8)
+
+
+@router.post("/signing-keys/revoke")
+async def revoke_signing_key(
+    body: SigningKeyRevokeRequest,
+    session: AsyncSession = Depends(db_session),
+    principal: Principal = Depends(require_principal),
+) -> dict[str, Any]:
+    principal.require(Permission.RISK_OVERRIDE)
+    _require_owner(principal)
+    from sqlalchemy import select
+
+    from mtip.db.models.infra import SigningKeyRef
+    from mtip.security.stepup import require_step_up
+
+    await require_step_up(
+        session,
+        settings=get_settings(),
+        redis=get_redis(),
+        user=principal.user,
+        auth_session=None,
+        session_jti=principal.session_jti,
+        mfa_code=body.mfa_code,
+    )
+    row = await session.scalar(select(SigningKeyRef).where(SigningKeyRef.key_id == body.key_id))
+    if row is None:
+        raise HTTPException(status_code=404, detail="signing key reference not found")
+    row.status = "revoked"
+    await record_audit_event(
+        session,
+        actor=principal.user.email,
+        action="security.signing_key.revoked",
+        resource_type="signing_key_ref",
+        resource_id=body.key_id,
+        payload={"reason": body.reason, "private_material_returned": False},
+    )
+    await session.commit()
+    return {"key_id": body.key_id, "status": row.status, "private_material_returned": False}
+
+
+@router.post("/signing-keys/rotate")
+async def rotate_signing_key(
+    body: SigningKeyRevokeRequest,
+    session: AsyncSession = Depends(db_session),
+    principal: Principal = Depends(require_principal),
+) -> dict[str, Any]:
+    """Revoke the public key reference. Replacement key material stays in the signer."""
+    return await revoke_signing_key(body, session, principal)

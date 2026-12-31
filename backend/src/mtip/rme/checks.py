@@ -28,9 +28,26 @@ def evaluate_pre_trade(context: PreTradeContext, limits: RiskLimits) -> CheckRes
         )
     if context.mode == "emergency_suspension" and context.side == "sell":
         sized = context.requested_size_usd
+        exit_reasons = ["emergency_risk_reducing_exit_authorized"]
+        if not context.integrity_reliable:
+            exit_reasons.append("market_data_integrity_failed")
+            exit_reasons.extend(context.integrity_reasons)
+            return CheckResult(
+                decision="reject",
+                reasons=exit_reasons,
+                sized_usd=None,
+                details=details,
+            )
+        if sized is None or sized <= 0:
+            return CheckResult(
+                decision="reject",
+                reasons=["emergency_exit_size_unavailable"],
+                sized_usd=None,
+                details=details,
+            )
         return CheckResult(
             decision="approve",
-            reasons=["emergency_risk_reducing_exit_authorized"],
+            reasons=exit_reasons,
             sized_usd=sized,
             details=details,
         )

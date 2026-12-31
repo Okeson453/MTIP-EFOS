@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -66,6 +66,7 @@ async def _user_by_email(session: AsyncSession, email: str) -> User | None:
 async def login(
     body: LoginRequest,
     request: Request,
+    response: Response,
     session: AsyncSession = Depends(db_session),
     settings: Settings = Depends(settings_dep),
 ) -> dict[str, Any]:
@@ -123,12 +124,14 @@ async def login(
         payload={"roles": roles},
     )
     await session.commit()
+    _set_session_cookie(response, settings, str(issued["access_token"]))
     return {**issued, "roles": roles, "mfa_required": False}
 
 
 @router.post("/mfa/verify")
 async def verify_login_mfa(
     body: MfaVerifyRequest,
+    response: Response,
     session: AsyncSession = Depends(db_session),
     settings: Settings = Depends(settings_dep),
 ) -> dict[str, Any]:
@@ -171,12 +174,14 @@ async def verify_login_mfa(
         payload={"roles": roles, "mfa": True},
     )
     await session.commit()
+    _set_session_cookie(response, settings, str(issued["access_token"]))
     return {**issued, "roles": roles, "mfa_required": False}
 
 
 @router.post("/refresh")
 async def refresh(
     body: RefreshRequest,
+    response: Response,
     session: AsyncSession = Depends(db_session),
     settings: Settings = Depends(settings_dep),
 ) -> dict[str, Any]:
@@ -209,12 +214,14 @@ async def refresh(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="refresh token expired or revoked"
         )
     await session.commit()
+    _set_session_cookie(response, settings, str(issued["access_token"]))
     return {**issued, "roles": roles}
 
 
 @router.post("/logout")
 async def logout(
     request: Request,
+    response: Response,
     session: AsyncSession = Depends(db_session),
     principal: Principal = Depends(require_principal),
 ) -> dict[str, Any]:
@@ -228,6 +235,7 @@ async def logout(
         payload={"revoked": True},
     )
     await session.commit()
+    response.delete_cookie("mtip_session", path="/")
     del request
     return {"revoked": True}
 
@@ -310,3 +318,15 @@ async def revoke_api_key(
     row.revoked_at = utcnow()
     await session.commit()
     return {"id": str(row.id), "revoked": True}
+
+
+def _set_session_cookie(response: Response, settings: Settings, token: str) -> None:
+    response.set_cookie(
+        key="mtip_session",
+        value=token,
+        httponly=True,
+        secure=settings.environment == "production",
+        samesite="lax",
+        max_age=settings.access_token_ttl_seconds,
+        path="/",
+    )

@@ -54,6 +54,7 @@ def validate_pre_sign(
     proposal_side: str | None = None,
     proposal_size_usd: Decimal | None = None,
     proposal_present: bool = False,
+    authorization_token_verified: bool | None = None,
     now: datetime | None = None,
 ) -> ValidationResult:
     current = now or utcnow()
@@ -80,7 +81,12 @@ def validate_pre_sign(
         return ValidationResult(False, "rme_authorization_expired")
     if authorization.consumed_at is not None:
         return ValidationResult(False, "rme_authorization_already_consumed")
-    if authorization.token != intent.authorization_token:
+    token_matches = (
+        authorization.token == intent.authorization_token
+        if authorization_token_verified is None
+        else authorization_token_verified
+    )
+    if not token_matches:
         return ValidationResult(False, "rme_authorization_mismatch")
     if not authorization.proposal_id:
         return ValidationResult(False, "authorization_proposal_unbound")

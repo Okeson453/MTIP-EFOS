@@ -20,6 +20,7 @@ def configure_logging(settings: Settings) -> None:
         structlog.stdlib.add_log_level,
         structlog.stdlib.add_logger_name,
         timestamper,
+        _redact_secrets,
         structlog.processors.StackInfoRenderer(),
         structlog.processors.format_exc_info,
         structlog.processors.UnicodeDecoder(),
@@ -52,6 +53,26 @@ def configure_logging(settings: Settings) -> None:
 
     for noisy in ("uvicorn.access", "aiokafka", "asyncio", "httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
+_SECRET_MARKERS = (
+    "private",
+    "secret",
+    "seed",
+    "password",
+    "token",
+    "authorization",
+    "mnemonic",
+    "api_key",
+)
+
+
+def _redact_secrets(_logger: Any, _method: str, event_dict: dict[str, Any]) -> dict[str, Any]:
+    for key in list(event_dict):
+        lowered = str(key).lower()
+        if any(marker in lowered for marker in _SECRET_MARKERS):
+            event_dict[key] = "[redacted]"
+    return event_dict
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:

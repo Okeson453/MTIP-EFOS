@@ -63,6 +63,7 @@ class Settings(BaseSettings):
 
     secret_key: SecretStr = SecretStr("dev-only-change-me-not-for-production")
     jwt_algorithm: str = "HS256"
+    api_max_body_bytes: int = 1_000_000
     access_token_ttl_seconds: int = 3600
     bootstrap_owner_email: str = "owner@localhost"
     bootstrap_owner_password: SecretStr = SecretStr("dev-only-owner-password")
@@ -344,6 +345,13 @@ class Settings(BaseSettings):
             raise ValueError(f"unknown opportunity score weights: {', '.join(unknown)}")
         if any(weight <= 0 for weight in value.values()):
             raise ValueError("opportunity score weights must be positive")
+        return value
+
+    @field_validator("jwt_algorithm")
+    @classmethod
+    def pin_jwt_algorithm(cls, value: str) -> str:
+        if value != "HS256":
+            raise ValueError("jwt_algorithm must be HS256")
         return value
 
     @field_validator("max_position_pct", "max_daily_loss_pct", "screen_top10_holder_max_pct")

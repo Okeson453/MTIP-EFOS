@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { EmergencyModal } from "@/components/shell/EmergencyModal";
 import { LiveActivationModal } from "@/components/shell/LiveActivationModal";
-import { clientJson, wsUrl } from "@/lib/client-api";
+import { clientJson, wsProtocols, wsUrl } from "@/lib/client-api";
 import { NAV_GROUPS } from "@/lib/nav";
 import { useSession } from "@/lib/session";
 import { useChainFilter } from "@/lib/chain-filter";
@@ -67,8 +67,8 @@ export function AppShell({ children, initialMode, initialAlerts, chains, mfaEnro
         setSocket("DISCONNECTED");
         return;
       }
-      dashboard = new WebSocket(wsUrl("/api/v1/dashboard/ws", session.token));
-      alertsSocket = new WebSocket(wsUrl("/api/v1/aal/ws", session.token));
+      dashboard = new WebSocket(wsUrl("/api/v1/dashboard/ws"), wsProtocols(session.token));
+      alertsSocket = new WebSocket(wsUrl("/api/v1/aal/ws"), wsProtocols(session.token));
       const publish = () => {
         if (closed) {
           return;
