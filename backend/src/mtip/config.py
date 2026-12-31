@@ -233,6 +233,10 @@ class Settings(BaseSettings):
     profit_enabled: bool = True
     profit_interval_seconds: int = 20
     profit_heartbeat_ttl_seconds: int = 180
+    momentum_enabled: bool = True
+    momentum_interval_seconds: int = 20
+    momentum_heartbeat_ttl_seconds: int = 180
+    momentum_max_data_age_seconds: int = 120
 
     @field_validator(*_OPTIONAL_SECRET_FIELDS, mode="before")
     @classmethod

@@ -1,5 +1,5 @@
 import { EmptyState, ErrorState, Kpi, PageHeader } from "@/components/ui/states";
-import { fetchProfitStatus } from "@/lib/api";
+import { fetchMomentumStatus, fetchProfitStatus } from "@/lib/api";
 import { loadPage } from "@/lib/page-load";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +10,12 @@ export default async function ProfitPage() {
     return <ErrorState title="Adaptive Profit Capture" detail={loaded.error || "Backend unavailable"} retryHref="/profit" />;
   }
   const data = loaded.data;
+  const momentum = await loadPage(() => fetchMomentumStatus());
+  const momentumByPosition = new Map(
+    (momentum.data?.assessments ?? [])
+      .filter((row) => row.position_id)
+      .map((row) => [row.position_id as string, row]),
+  );
   return (
     <div className="space-y-5">
       <PageHeader
@@ -36,12 +42,18 @@ export default async function ProfitPage() {
           <EmptyState title="Profit states" detail="No position profit states are persisted yet." />
         ) : (
           <ul className="mt-3 space-y-1 text-sm">
-            {data.positions.map((row) => (
-              <li key={row.position_id}>
-                {row.position_id} · {row.state} · remaining {row.remaining_quantity ?? "unavailable"} ·
-                trail {row.trail_pct ?? "unavailable"}
-              </li>
-            ))}
+            {data.positions.map((row) => {
+              const continuation = momentumByPosition.get(row.position_id);
+              return (
+                <li key={row.position_id}>
+                  {row.position_id} · {row.state} · remaining {row.remaining_quantity ?? "unavailable"} ·
+                  trail {row.trail_pct ?? "unavailable"}
+                  {continuation
+                    ? ` · ${continuation.classification} · ${continuation.action} · score ${continuation.score ?? "unavailable"}`
+                    : " · momentum unavailable"}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

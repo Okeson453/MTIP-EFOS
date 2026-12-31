@@ -40,6 +40,7 @@ from mtip.db.models.copytrade import (
 from mtip.db.models.intel import AdversarialAssessment, MomentumForecast
 from mtip.db.models.market import Token, TokenPerformance
 from mtip.db.models.mcie import TokenIntelligenceReport
+from mtip.db.models.momentum import MomentumContinuationAssessment
 from mtip.db.models.pumpfun import PumpfunTrade
 from mtip.db.models.research import PaperTrade
 from mtip.db.models.risk import RiskReservation
@@ -54,6 +55,7 @@ from mtip.db.models.wallets import (
 from mtip.hre.fills import simulate_fill
 from mtip.hre.series import priced_bars
 from mtip.logging import get_logger
+from mtip.momentum.engines import copy_momentum_divergence
 
 logger = get_logger(__name__)
 
@@ -725,15 +727,44 @@ class CopyTradeEngine:
             forecast = await self.session.scalar(
                 select(MomentumForecast).where(MomentumForecast.token_id == position.token_id)
             )
+            continuation = await self.session.scalar(
+                select(MomentumContinuationAssessment).where(
+                    MomentumContinuationAssessment.token_id == position.token_id
+                )
+            )
+            mt_momentum = forecast.direction if forecast is not None else None
+            liquidity_change = None
+            emergency = False
+            if continuation is not None:
+                if continuation.direction:
+                    mt_momentum = continuation.direction
+                evidence = continuation.evidence or {}
+                liquidity = evidence.get("liquidity") or {}
+                if liquidity.get("liquidity_change") is not None:
+                    liquidity_change = Decimal(str(liquidity["liquidity_change"]))
+                emergency = continuation.classification == "CRITICAL_MARKET_FAILURE"
             decision = copy_exit_decision(
                 mode=config.mode,
                 source_exited=source_exited,
                 source_partial=source_partial,
-                mt_momentum=forecast.direction if forecast is not None else None,
-                liquidity_change=None,
-                emergency=False,
+                mt_momentum=mt_momentum,
+                liquidity_change=liquidity_change,
+                emergency=emergency,
                 trailing_triggered=False,
             )
+            if continuation is not None:
+                decision = {
+                    **decision,
+                    "momentum_classification": continuation.classification,
+                    "momentum_action": continuation.action,
+                    "divergence": copy_momentum_divergence(
+                        source_exited=source_exited,
+                        mt_action=str(continuation.action),
+                        source_momentum=None,
+                        mt_momentum=continuation.classification,
+                    ),
+                    "source_decision_assumed_optimal": False,
+                }
             if decision["action"] == "hold" and decision.get("continue_monitoring"):
                 position.hold_reason = str(decision.get("reason"))
                 updated += 1

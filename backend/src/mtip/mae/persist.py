@@ -276,6 +276,25 @@ class MaeStore:
             )
         else:
             enriched["copy_wallet_qualification"] = None
+        from mtip.db.models.momentum import MomentumContinuationAssessment
+
+        continuation = await self.session.scalar(
+            select(MomentumContinuationAssessment).where(
+                MomentumContinuationAssessment.token_id == token_id
+            )
+        )
+        enriched["momentum_continuation_classification"] = (
+            continuation.classification if continuation is not None else None
+        )
+        enriched["momentum_continuation_action"] = (
+            continuation.action if continuation is not None else None
+        )
+        enriched["momentum_continuation_confidence"] = (
+            str(continuation.confidence)
+            if continuation is not None and continuation.confidence is not None
+            else None
+        )
+        enriched["momentum_authorizes_trade"] = False
         return enriched
 
     async def recent_same_hash(

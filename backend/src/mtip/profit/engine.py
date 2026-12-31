@@ -10,7 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.config import Settings
 from mtip.core.time import utcnow
-from mtip.db.models.copytrade import CopyTradingConfig, FollowerCopyPosition, TrackedCopyWallet
+from mtip.db.models.copytrade import (
+    CopyTradingConfig,
+    CopyWalletPosition,
+    FollowerCopyPosition,
+    TrackedCopyWallet,
+)
 from mtip.db.models.intel import (
     AdversarialAssessment,
     MomentumForecast,
@@ -19,6 +24,7 @@ from mtip.db.models.intel import (
 )
 from mtip.db.models.market import Token, TokenPerformance
 from mtip.db.models.mcie import TokenIntelligenceReport
+from mtip.db.models.momentum import MomentumContinuationAssessment
 from mtip.db.models.profit import (
     CapitalReleaseEvent,
     ExecutableSellQuote,
@@ -28,6 +34,7 @@ from mtip.db.models.profit import (
 )
 from mtip.db.models.risk import CapitalAllocation
 from mtip.db.models.trading import Position
+from mtip.momentum.engines import apply_continuation_overlay, monotonic_trail, propose_trail
 from mtip.profit.engines import (
     adaptive_trail_pct,
     capital_release,
@@ -238,14 +245,38 @@ class ProfitEngine:
                     TokenLifecycleAssessment.token_id == position.token_id
                 )
             )
+            continuation = await self.session.scalar(
+                select(MomentumContinuationAssessment).where(
+                    MomentumContinuationAssessment.token_id == position.token_id
+                )
+            )
+            continuation_evidence = continuation.evidence if continuation is not None else {}
+            structure_state = continuation_evidence.get("structure") or {}
+            frames = continuation_evidence.get("timeframes") or {}
+            liquidity_state = continuation_evidence.get("liquidity") or {}
+            momentum_direction = forecast.direction if forecast is not None else None
+            if continuation is not None and continuation.direction:
+                momentum_direction = continuation.direction
             trail = adaptive_trail_pct(
                 volatility=observed_volatility(bars),
                 liquidity_usd=Decimal(mark.liquidity_usd)
                 if mark is not None and mark.liquidity_usd is not None
                 else None,
-                momentum_direction=forecast.direction if forecast is not None else None,
+                momentum_direction=momentum_direction,
             )
+            if continuation is not None:
+                proposed = propose_trail(
+                    volatility=observed_volatility(bars),
+                    classification=continuation.classification,
+                    liquidity_status=str(liquidity_state.get("status") or "unverified"),
+                    unrealized_return=net_return,
+                )
+                trail = monotonic_trail(trail, proposed)
             state_row = await self._state(position)
+            trail = monotonic_trail(
+                Decimal(state_row.trail_pct) if state_row.trail_pct is not None else None,
+                trail,
+            )
             trail_triggered = False
             if (
                 proceeds is not None
@@ -262,14 +293,20 @@ class ProfitEngine:
             state_row.trail_pct = trail
             hold_seconds = max(int((now - position.opened_at).total_seconds()), 0)
             already_partial = state_row.state == "PARTIALLY_CLOSED"
+            volume_acceleration = None
+            if frames.get("volume_acceleration") is not None:
+                volume_acceleration = Decimal(str(frames["volume_acceleration"]))
+            liquidity_change = None
+            if liquidity_state.get("liquidity_change") is not None:
+                liquidity_change = Decimal(str(liquidity_state["liquidity_change"]))
             decision = decide_profit_action(
                 net_return=net_return,
                 quote_executable=bool(quote["executable"]),
-                momentum_direction=forecast.direction if forecast is not None else None,
-                higher_high=None,
-                higher_low=None,
-                volume_acceleration=None,
-                liquidity_change=None,
+                momentum_direction=momentum_direction,
+                higher_high=structure_state.get("higher_high"),
+                higher_low=structure_state.get("higher_low"),
+                volume_acceleration=volume_acceleration,
+                liquidity_change=liquidity_change,
                 whale_distribution=whale is not None,
                 whale_accumulation=accumulation is not None,
                 adversarial_high_risk=bool(adversarial.high_risk) if adversarial else None,
@@ -284,6 +321,32 @@ class ProfitEngine:
                 max_duration_seconds=config.strategy_max_duration_seconds,
                 partial_fraction=Decimal(config.partial_fraction),
             )
+            continuation_fresh = False
+            freshness = continuation_evidence.get("freshness") or {}
+            bars_freshness = freshness.get("bars") or {}
+            if continuation is not None and bars_freshness.get("fresh") is True:
+                continuation_fresh = True
+            overlay = apply_continuation_overlay(
+                profit_action=str(decision["action"]),
+                profit_reason=str(decision["reason"]),
+                continuation_action=(
+                    continuation.action if continuation is not None and continuation_fresh else None
+                ),
+                continuation_classification=(
+                    continuation.classification
+                    if continuation is not None and continuation_fresh
+                    else None
+                ),
+                quote_executable=bool(quote["executable"]),
+                security_failed=report is not None and report.verdict == "reject",
+            )
+            if overlay["overlaid"]:
+                decision = {
+                    **decision,
+                    "action": overlay["action"],
+                    "reason": overlay["reason"],
+                    "momentum_overlay": True,
+                }
             target = self._target_state(
                 state_row.state, str(decision["action"]), bool(quote["executable"])
             )
@@ -299,6 +362,7 @@ class ProfitEngine:
             divergence = None
             if follower is not None:
                 reliability = None
+                source_exited = False
                 if follower.source_wallet_id is not None:
                     tracked = await self.session.scalar(
                         select(TrackedCopyWallet).where(
@@ -306,12 +370,24 @@ class ProfitEngine:
                         )
                     )
                     reliability = tracked.reliability_score if tracked is not None else None
+                    source = await self.session.scalar(
+                        select(CopyWalletPosition).where(
+                            CopyWalletPosition.wallet_id == follower.source_wallet_id,
+                            CopyWalletPosition.token_id == position.token_id,
+                        )
+                    )
+                    source_exited = source is not None and source.status == "closed"
                 divergence = copy_divergence(
                     mode=copy_mode.mode if copy_mode is not None else "intelligent",
-                    source_exited=False,
+                    source_exited=source_exited,
                     mt_action=str(decision["action"]),
                     reliability=reliability,
                 )
+                if continuation is not None and isinstance(continuation.evidence, dict):
+                    divergence = {
+                        **divergence,
+                        "momentum": continuation.evidence.get("copy_divergence"),
+                    }
             state_row.remaining_quantity = Decimal(position.quantity)
             state_row.remaining_cost_usd = entry_cost
             state_row.evidence = {

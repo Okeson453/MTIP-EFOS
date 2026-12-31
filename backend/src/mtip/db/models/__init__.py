@@ -59,6 +59,12 @@ from mtip.db.models.intel import (
 )
 from mtip.db.models.market import LiquidityPool, Token, TokenLaunch, TokenPerformance, TradingPair
 from mtip.db.models.mcie import DiscoverySignal, McieScreeningConfig, TokenIntelligenceReport
+from mtip.db.models.momentum import (
+    MomentumContinuationAssessment,
+    MomentumContinuationConfig,
+    MomentumDecisionEvent,
+    MomentumOutcomeReview,
+)
 from mtip.db.models.mse import MarketRegimeSnapshot, OpportunityScoreHistory
 from mtip.db.models.profit import (
     CapitalReleaseEvent,
@@ -241,6 +247,10 @@ __all__ = [
     "PositionProfitState",
     "ProfitDecisionEvent",
     "CapitalReleaseEvent",
+    "MomentumContinuationConfig",
+    "MomentumContinuationAssessment",
+    "MomentumDecisionEvent",
+    "MomentumOutcomeReview",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",

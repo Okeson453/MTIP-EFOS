@@ -32,6 +32,7 @@ from mtip.api.routes import (
     market,
     mcie,
     mle,
+    momentum,
     mse,
     profit,
     pumpfun,
@@ -109,6 +110,7 @@ def create_app() -> FastAPI:
     app.include_router(mse.router)
     app.include_router(pumpfun.router)
     app.include_router(profit.router)
+    app.include_router(momentum.router)
     app.include_router(mae.router)
     app.include_router(rme.router)
     app.include_router(hre.router)
