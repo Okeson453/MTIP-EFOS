@@ -1,8 +1,8 @@
 # Phase 3 — Smart-money discovery, wallet qualification, and copy trading
 
 Date: 2026-12-31  
-Stack parent: Phase 2 specialist intelligence on `cursor/phase-2-specialist-intelligence-3e7e`  
-Phase 2 PR #20 was open and mergeable when this phase started. Phase 2 CI had not reported a completed result in this environment.
+Baseline: `main` after Phase 2 merge `e56835c`  
+Phase 2 remaining limits stay documented in `docs/audits/PHASE_2_SPECIALIST_INTELLIGENCE.md`.
 
 A simulated or paper copy fill does not prove live copy execution.
 
@@ -52,7 +52,7 @@ HTIS reconstruction and metrics, WIE relationships and clusters, Pump.fun trades
 
 ## Remaining blockers
 
-- Phase 2 acceptance is still waiting on CI and a live migration run.
+- Phase 2 merged, but its remaining limits still apply: social engagement feeds, public RPC polling, and live execution stay partial or blocked.
 - Copying is disabled until an operator enables the persisted config.
 - Paper capital must be configured before sizing can succeed.
 - Public holder concentration and sell quotes are often unverified, which fail-closes entries.
@@ -61,7 +61,7 @@ HTIS reconstruction and metrics, WIE relationships and clusters, Pump.fun trades
 
 ## Deployment
 
-1. Merge or stack on Phase 2 so specialist tables and 7-day wallet windows exist.
+1. Deploy from `main` after Phase 2 so specialist tables and 7-day wallet windows exist.
 2. `alembic upgrade head` to `0029_copy_trading`.
 3. Start `copytrade` or `python -m mtip.workers.copytrade`.
 4. Authenticate and inspect `GET /api/v1/copytrade/status`.
