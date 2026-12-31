@@ -8,6 +8,8 @@ Specialist worker: `MTIP_SPECIALIST_ENABLED`, `MTIP_SPECIALIST_INTERVAL_SECONDS`
 
 Copy-trading worker: `MTIP_COPYTRADE_ENABLED`, `MTIP_COPYTRADE_INTERVAL_SECONDS`, `MTIP_COPYTRADE_HEARTBEAT_TTL_SECONDS`. Copying stays disabled until an operator enables the persisted config. Live copy execution stays blocked.
 
+Profit worker: `MTIP_PROFIT_ENABLED`, `MTIP_PROFIT_INTERVAL_SECONDS`, `MTIP_PROFIT_HEARTBEAT_TTL_SECONDS`. Net PnL uses executable sell quotes. Displayed marks are not treated as realizable proceeds.
+
 ## Runtime
 
 `MTIP_ENVIRONMENT`, `MTIP_LOG_LEVEL`, `MTIP_APP_NAME`, `MTIP_API_HOST`, `MTIP_API_PORT`, `MTIP_CORS_ORIGINS`

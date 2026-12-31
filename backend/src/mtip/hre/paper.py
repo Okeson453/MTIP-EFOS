@@ -504,6 +504,46 @@ async def evaluate_paper_risk_exits(store: HreStore, limits: RiskLimits) -> int:
             trailing_triggered=trail_hit,
             stop_triggered=stop_hit,
         )
+        from mtip.db.models.profit import PositionProfitState
+
+        profit_state = await store.session.scalar(
+            select(PositionProfitState).where(PositionProfitState.position_id == position.id)
+        )
+        if profit_state is not None and not stop_hit and not trail_hit:
+            latest_decision = (profit_state.evidence or {}).get("decision") or {}
+            action = str(latest_decision.get("action") or "")
+            quote = (profit_state.evidence or {}).get("quote") or {}
+            if action == "HOLD" or action == "TIGHTEN_TRAILING_PROTECTION":
+                decision = {
+                    "action": "hold",
+                    "quantity": None,
+                    "reasons": [str(latest_decision.get("reason") or "adaptive_hold")],
+                    "partial": False,
+                }
+            elif action == "PARTIAL_EXIT" and quote.get("executable") is True:
+                fraction = Decimal(str(latest_decision.get("partial_fraction") or "0.40"))
+                decision = {
+                    "action": "partial_exit",
+                    "quantity": (Decimal(position.quantity) * fraction).quantize(
+                        Decimal("0.000000000000000001")
+                    ),
+                    "reasons": [str(latest_decision.get("reason") or "adaptive_partial")],
+                    "partial": True,
+                }
+            elif action in {"FULL_EXIT", "EMERGENCY_REVIEW"} and quote.get("executable") is True:
+                decision = {
+                    "action": "full_exit",
+                    "quantity": Decimal(position.quantity),
+                    "reasons": [str(latest_decision.get("reason") or "adaptive_full_exit")],
+                    "partial": False,
+                }
+            elif quote.get("executable") is not True:
+                decision = {
+                    "action": "hold",
+                    "quantity": None,
+                    "reasons": ["executable_sell_quote_unavailable"],
+                    "partial": False,
+                }
         if decision["action"] != "hold" or position.status == "closing":
             store.session.add(
                 ExitOptimizationEvent(

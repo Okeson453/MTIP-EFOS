@@ -559,6 +559,55 @@ services:
     networks:
       - mtip
 
+  profit:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    stop_grace_period: 30s
+    entrypoint: ["python", "-m", "mtip.workers.profit"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      copytrade:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      MTIP_ENVIRONMENT: ${MTIP_ENVIRONMENT:-production}
+      MTIP_LOG_LEVEL: ${MTIP_LOG_LEVEL:-INFO}
+      MTIP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtip}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-mtip}
+      MTIP_REDIS_URL: redis://redis:6379/0
+      MTIP_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MTIP_KAFKA_CLIENT_ID: mtip-profit
+      MTIP_SECRET_KEY: ${MTIP_SECRET_KEY:?MTIP_SECRET_KEY is required}
+      MTIP_BOOTSTRAP_OWNER_PASSWORD: ${MTIP_BOOTSTRAP_OWNER_PASSWORD:?MTIP_BOOTSTRAP_OWNER_PASSWORD is required}
+      MTIP_PROFIT_ENABLED: ${MTIP_PROFIT_ENABLED:-true}
+      MTIP_PROFIT_INTERVAL_SECONDS: ${MTIP_PROFIT_INTERVAL_SECONDS:-20}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,time; p=pathlib.Path('/tmp/mtip-profit.heartbeat'); raise SystemExit(0 if p.exists() and time.time()-p.stat().st_mtime<180 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512m
+    networks:
+      - mtip
+
   mae:
     build:
       context: ./backend

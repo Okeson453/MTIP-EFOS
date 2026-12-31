@@ -140,6 +140,7 @@ const STATIC_ROUTES = new Set([
   "/strategies",
   "/backtesting",
   "/paper-trading",
+  "/profit",
   "/execution",
   "/portfolio",
   "/risk",

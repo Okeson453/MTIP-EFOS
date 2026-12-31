@@ -499,6 +499,47 @@ export async function fetchPairDetail(address: string): Promise<PairDetail | nul
   return getJsonOrNull<PairDetail>(`/api/v1/pairs/${encodeURIComponent(address)}`);
 }
 
+export async function fetchProfitStatus(): Promise<{
+  config: {
+    partial_fraction: string;
+    max_quote_age_seconds: number;
+    strategy_max_duration_seconds: number | null;
+  };
+  positions: {
+    position_id: string;
+    state: string;
+    remaining_quantity: string | null;
+    remaining_cost_usd: string | null;
+    trail_pct: string | null;
+    evidence: Record<string, unknown>;
+    observed_at: string;
+  }[];
+  decisions: {
+    position_id: string;
+    action: string;
+    state: string;
+    confidence: string | null;
+    observed_at: string;
+  }[];
+  quotes: {
+    token_id: string;
+    proceeds_usd: string | null;
+    source: string;
+    stale: boolean;
+    observed_at: string;
+  }[];
+  releases: {
+    position_id: string;
+    released_usd: string | null;
+    confirmed: boolean;
+    partial: boolean;
+  }[];
+  live_execution: boolean;
+  note: string;
+}> {
+  return getJson("/api/v1/profit/status");
+}
+
 export async function fetchCopyTradeStatus(): Promise<{
   config: {
     enabled: boolean;

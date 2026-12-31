@@ -60,6 +60,13 @@ from mtip.db.models.intel import (
 from mtip.db.models.market import LiquidityPool, Token, TokenLaunch, TokenPerformance, TradingPair
 from mtip.db.models.mcie import DiscoverySignal, McieScreeningConfig, TokenIntelligenceReport
 from mtip.db.models.mse import MarketRegimeSnapshot, OpportunityScoreHistory
+from mtip.db.models.profit import (
+    CapitalReleaseEvent,
+    ExecutableSellQuote,
+    PositionProfitState,
+    ProfitCaptureConfig,
+    ProfitDecisionEvent,
+)
 from mtip.db.models.pumpfun import (
     PumpfunBondingCurve,
     PumpfunCreator,
@@ -229,6 +236,11 @@ __all__ = [
     "CopyOrder",
     "FollowerCopyPosition",
     "CopyAttribution",
+    "ProfitCaptureConfig",
+    "ExecutableSellQuote",
+    "PositionProfitState",
+    "ProfitDecisionEvent",
+    "CapitalReleaseEvent",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",
