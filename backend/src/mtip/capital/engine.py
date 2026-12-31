@@ -38,6 +38,7 @@ from mtip.db.models.risk import PortfolioEquitySnapshot, RiskReservation
 from mtip.db.models.trading import Position
 from mtip.hre.paper import realized_paper_pnl_from_trades, reconstruct_paper_cash_from_trades
 from mtip.rme.limits import limits_from_settings
+from mtip.rme.persist import RmeStore
 from mtip.rme.reservations import lock_risk_book, reconcile_reservations
 from mtip.tae.metrics import ClosedLot, match_fifo, performance_from_lots
 
@@ -100,8 +101,18 @@ class CapitalEngine:
             )
         ).all()
         config = await self._config()
-        payload = accounting.payload if accounting is not None else {}
+        payload = dict(accounting.payload) if accounting is not None else {}
         daily_payload = daily.payload if daily is not None else {}
+        if payload:
+            live_reserved = await self._active_reserved_usd()
+            payload["reserved_capital_usd"] = str(live_reserved)
+            cash = payload.get("cash_usd")
+            reserve = payload.get("protected_reserve_usd")
+            if cash is not None and reserve is not None:
+                available = Decimal(str(cash)) - live_reserved - Decimal(str(reserve))
+                payload["available_trading_capital_usd"] = str(
+                    available if available > 0 else Decimal("0")
+                )
         return {
             "model_version": MODEL_VERSION,
             "authorizes_trade": False,
@@ -327,7 +338,7 @@ class CapitalEngine:
         return row
 
     async def _persist_accounting(self, config: CompoundingConfig, now: Any) -> dict[str, Any]:
-        limits = limits_from_settings(self.settings)
+        limits = await RmeStore(self.session).load_limits(self.settings)
         starting = limits.paper_capital_usd
         account = await self.session.scalar(
             select(PaperAccount).where(PaperAccount.profile == "default")
@@ -366,12 +377,16 @@ class CapitalEngine:
                 continue
             deployed += Decimal(position.quantity) * Decimal(position.avg_entry_price_usd)
         unrealized: Decimal | None = None
-        if account is not None and account.equity_usd is not None and cash is not None:
-            unrealized = Decimal(account.equity_usd) - cash
+        if account is not None and account.equity_usd is not None and account.cash_usd is not None:
+            # Mark-to-market is the paper book's equity minus its own cash.
+            # Deposits change reconstructed cash and must not become unrealized PnL.
+            unrealized = (Decimal(account.equity_usd) - Decimal(account.cash_usd)).quantize(
+                Decimal("0.00000001")
+            )
         reserved = await self._active_reserved_usd()
         equity = None
-        if account is not None and account.equity_usd is not None:
-            equity = Decimal(account.equity_usd)
+        if cash is not None and unrealized is not None:
+            equity = cash + unrealized
         elif cash is not None:
             equity = cash + deployed
         books = accounting_books(
@@ -388,6 +403,15 @@ class CapitalEngine:
             failed_cost_usd=failed_cost,
         )
         sod = await self._starting_of_day_equity(now, equity)
+        if (
+            starting is not None
+            and sod is not None
+            and equity is not None
+            and sod < starting
+            and equity >= starting
+        ):
+            # A stored baseline from a smaller capital basis is not a trading return.
+            sod = None
         compounded = compound_realized(
             starting_capital_usd=starting,
             realized_net_pnl_usd=realized,
@@ -552,7 +576,7 @@ class CapitalEngine:
         return result
 
     async def _record_limit_deviations(self, now: Any) -> None:
-        limits = limits_from_settings(self.settings)
+        limits = await RmeStore(self.session).load_limits(self.settings)
         latest = await self.session.scalar(
             select(PortfolioAccountingSnapshot)
             .order_by(PortfolioAccountingSnapshot.observed_at.desc())

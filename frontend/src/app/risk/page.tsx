@@ -53,7 +53,15 @@ export default async function RiskPage() {
       </section>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Daily loss" value={exposure.daily_loss_pct ? String(exposure.daily_loss_pct) : "unavailable"} hint={String(exposure.daily_loss_source ?? "")} />
-        <Kpi label="Drawdown" value={exposure.drawdown_pct ? String(exposure.drawdown_pct) : "unavailable"} hint={String(exposure.drawdown_source ?? "")} />
+        <Kpi
+          label="Drawdown"
+          value={
+            exposure.drawdown_pct == null || exposure.drawdown_pct === ""
+              ? "unavailable"
+              : Number(exposure.drawdown_pct).toFixed(4)
+          }
+          hint={String(exposure.drawdown_source ?? "")}
+        />
         <Kpi label="Prices missing" value={String(exposure.prices_missing ?? "unavailable")} />
         <Kpi label="Chain books" value={String(Object.keys(chainExposure).length)} hint="empty chain map stays empty" />
       </section>

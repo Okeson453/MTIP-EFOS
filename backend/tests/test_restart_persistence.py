@@ -19,6 +19,14 @@ def _docker() -> str:
     path = shutil.which("docker")
     if path is None:
         pytest.skip("docker is not available")
+    probe = subprocess.run(  # noqa: S603
+        [path, "compose", "version"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if probe.returncode != 0:
+        pytest.skip("docker compose is not available")
     return path
 
 

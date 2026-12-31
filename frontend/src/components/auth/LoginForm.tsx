@@ -48,17 +48,26 @@ export function LoginForm({ mfaEnrolled }: { mfaEnrolled: boolean }) {
     }
     setError(null);
     try {
-      const payload = await clientJson<{ access_token: string; roles?: string[] }>("/api/v1/auth/mfa/verify", {
+      const response = await fetch("/api/session/mfa", {
         method: "POST",
-        token: null,
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "include",
         body: JSON.stringify({ mfa_token: mfaToken, code }),
       });
+      const payload = (await response.json()) as {
+        access_token?: string;
+        roles?: string[];
+        detail?: string;
+      };
+      if (!response.ok || !payload.access_token) {
+        throw new Error(payload.detail || "MFA verification failed");
+      }
       sessionStorage.setItem(
         "mtip.session",
         JSON.stringify({ token: payload.access_token, email, roles: payload.roles ?? [] }),
       );
-      document.cookie = `mtip_session=${payload.access_token}; Path=/; SameSite=Lax`;
-      window.location.assign(searchParams.get("next") || "/");
+      const next = searchParams.get("next") || "/";
+      window.location.assign(next.startsWith("/") ? next : "/");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "MFA verification failed");
     }

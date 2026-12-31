@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mtip.cache.redis import RedisClient
 from mtip.config import Settings
 from mtip.core.time import utcnow
+from mtip.db.models.capital import PortfolioCashflow
 from mtip.db.models.research import PaperTrade
 from mtip.db.models.risk import OperationalModeState
 from mtip.db.models.trading import Position
@@ -872,8 +873,21 @@ def leftover_paper_inventory(
     return leftover
 
 
+async def paper_cashflow_net(session: AsyncSession, *, book: str = "paper") -> Decimal:
+    rows = (
+        await session.scalars(select(PortfolioCashflow).where(PortfolioCashflow.book == book))
+    ).all()
+    return sum(
+        (Decimal(row.amount_usd) for row in rows if not row.trading_profit),
+        Decimal("0"),
+    )
+
+
 async def reconstruct_paper_cash(store: HreStore, capital: Decimal) -> Decimal | None:
-    return reconstruct_paper_cash_from_trades(capital, await store.filled_paper_trades())
+    cash = reconstruct_paper_cash_from_trades(capital, await store.filled_paper_trades())
+    if cash is None:
+        return None
+    return (cash + await paper_cashflow_net(store.session)).quantize(Decimal("0.00000001"))
 
 
 async def realized_paper_pnl(store: HreStore) -> Decimal | None:

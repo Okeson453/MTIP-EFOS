@@ -325,6 +325,8 @@ async def test_reservations_nonces_and_equity_are_concurrency_safe() -> None:
             or 0
         )
         reserved_count = len(await active_reservations(session, mode="paper"))
+        if open_count > 0:
+            pytest.skip("open paper positions make correlation unverified for a new entry")
         config.max_concurrent_positions = open_count + reserved_count + 1
         if config.paper_capital_usd is None:
             config.paper_capital_usd = Decimal("10000")
@@ -375,8 +377,12 @@ async def test_reservations_nonces_and_equity_are_concurrency_safe() -> None:
             from mtip.db.models.mcie import TokenIntelligenceReport as Report
             from mtip.db.models.risk import RiskAssessment
 
-            config.max_concurrent_positions = previous_slots
-            config.paper_capital_usd = previous_capital
+            restored = await session.scalar(
+                select(RiskConfig).where(RiskConfig.profile == "default")
+            )
+            assert restored is not None
+            restored.max_concurrent_positions = previous_slots
+            restored.paper_capital_usd = previous_capital
             await session.execute(
                 delete(RiskReservation).where(RiskReservation.token_id == token.id)
             )

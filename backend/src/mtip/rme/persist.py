@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import secrets
 import uuid
+from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -96,7 +97,10 @@ class RmeStore:
         row = await self.session.scalar(select(RiskConfig).where(RiskConfig.profile == "default"))
         if row is None:
             return limits_from_settings(settings)
-        return apply_experiment_limits(limits_from_row(row), settings)
+        limits = apply_experiment_limits(limits_from_row(row), settings)
+        if limits.paper_capital_usd is None and settings.paper_capital_usd is not None:
+            limits = replace(limits, paper_capital_usd=settings.paper_capital_usd)
+        return limits
 
     async def pending_proposals(self, limit: int = 50) -> list[TradeProposal]:
         rows = (
@@ -655,10 +659,14 @@ class RmeStore:
         equity_usd: Decimal,
         realized_pnl_usd: Decimal | None,
         unrealized_pnl_usd: Decimal | None,
+        source: str = "ledger",
     ) -> PortfolioEquitySnapshot:
         previous = await self.session.scalar(
             select(PortfolioEquitySnapshot)
-            .where(PortfolioEquitySnapshot.mode == mode)
+            .where(
+                PortfolioEquitySnapshot.mode == mode,
+                PortfolioEquitySnapshot.source == source,
+            )
             .order_by(PortfolioEquitySnapshot.as_of.desc())
             .limit(1)
         )
@@ -673,7 +681,7 @@ class RmeStore:
             realized_pnl_usd=realized_pnl_usd,
             unrealized_pnl_usd=unrealized_pnl_usd,
             fees_usd=None,
-            source="ledger",
+            source=source,
         )
         self.session.add(row)
         await self.session.flush()

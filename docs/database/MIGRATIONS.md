@@ -33,8 +33,15 @@ Alembic lives in `backend/alembic`. The backend container runs `alembic upgrade 
 | `0025_eoiu_phase9_tournament` | Strategy tournament runs |
 | `0026_eoiu_phase10_checker` | Decision Checker reviews |
 | `0027_pumpfun_intelligence` | Pump.fun tokens, curves, trades, creators, graduations, pools, events |
+| `0028_specialist_intelligence` | Specialist outputs, health, and non-authorizing checks |
+| `0029_copy_trading` | Copy wallets, signals, orders, and follower attribution |
+| `0030_adaptive_profit` | Position profit state, decisions, and capital release |
+| `0031_momentum_continuation` | Momentum assessments and continuation state |
+| `0032_phase6_predictive` | Momentum scores, lifecycle predictions, and outcome records |
+| `0033_phase7_tournament` | Strategy registry, versions, rankings, and allocation recommendations |
 | `0034_phase8_multichain` | Normalized chain events, identity relations, opportunities, and execution readiness |
 | `0035_phase9_capital` | Portfolio accounting snapshots, cashflows, daily performance, and compounding |
+| `0036_phase10_security` | Authorization payload step, encrypted tokens, and emergency scope |
 
 ## Commands
 

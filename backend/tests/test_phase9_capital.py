@@ -115,6 +115,32 @@ def test_objective_does_not_force_trades_or_treat_unrealized_as_realized() -> No
     assert progress["progress_uses_unrealized_as_realized"] is False
 
 
+def test_deposit_does_not_become_unrealized_pnl() -> None:
+    paper_cash = Decimal("1000")
+    paper_equity = Decimal("1000")
+    reconstructed_cash = paper_cash + Decimal("50")
+    unrealized = paper_equity - paper_cash
+    equity = reconstructed_cash + unrealized
+    assert unrealized == Decimal("0")
+    assert equity == Decimal("1050")
+    books = accounting_books(
+        starting_capital_usd=Decimal("1000"),
+        cash_usd=reconstructed_cash,
+        equity_usd=equity,
+        realized_pnl_usd=Decimal("0"),
+        unrealized_pnl_usd=unrealized,
+        fees_usd=Decimal("0"),
+        reserved_usd=Decimal("0"),
+        deployed_usd=Decimal("0"),
+        protected_reserve_usd=Decimal("25"),
+        cashflow_net_usd=Decimal("50"),
+        failed_cost_usd=Decimal("0"),
+    )
+    assert books["unrealized_pnl_usd"] == "0"
+    assert books["current_equity_usd"] == "1050"
+    assert books["deposits_counted_as_profit"] is False
+
+
 def test_reservations_cannot_overspend_available_capital() -> None:
     first = reservation_fits(
         available_usd=Decimal("100"),
