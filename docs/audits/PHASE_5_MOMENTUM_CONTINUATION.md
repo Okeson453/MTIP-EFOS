@@ -1,8 +1,8 @@
 # Phase 5 — Momentum continuation and position optimization
 
 Date: 2026-12-31  
-Stack parent: Phase 4 adaptive profit, PR [#22](https://github.com/Okeson453/MTIP-EFOS/pull/22)  
-Phase 4 was still open when this phase started.
+Baseline: `main` after Phase 4 merge `ddec4c4`  
+Phase 4 remaining limits stay documented in `docs/audits/PHASE_4_ADAPTIVE_PROFIT.md`.
 
 A momentum score is not a trading strategy. Phase 5 is not marked complete: the full live decision lifecycle is not verified.
 
@@ -93,7 +93,6 @@ Wallet-cluster joins depend on persisted wallet and cluster membership. The dash
 
 ## Remaining blockers
 
-- Phase 4 acceptance is still waiting on CI and merge.
 - Public bar resolution may be coarser than 15 seconds.
 - USD volume normalization is unavailable for native Pump.fun trade sizes.
 - Replay and shadow comparisons need a populated database.
@@ -101,7 +100,7 @@ Wallet-cluster joins depend on persisted wallet and cluster membership. The dash
 
 ## Deployment
 
-1. Stack on or merge Phase 4.
+1. Merge this branch onto `main` after Phase 4.
 2. `alembic upgrade head` to `0031_momentum_continuation`.
 3. Start `momentum` or `python -m mtip.workers.momentum`.
 4. Inspect `GET /api/v1/momentum/status`.
