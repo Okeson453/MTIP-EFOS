@@ -1121,6 +1121,52 @@ export async function fetchWhaleEvents(): Promise<{
   return getJson("/api/v1/intelligence/whales");
 }
 
+export async function fetchNarratives(): Promise<{
+  narratives: {
+    narrative: string;
+    token_count: number;
+    acceleration_ratio: string | null;
+    saturation_ratio: string | null;
+    volume_usd: string | null;
+    confidence: string | null;
+  }[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/narratives");
+}
+
+export async function fetchPredictive(): Promise<{
+  forecasts: { token_id: string; direction: string; probability: string | null; validated: boolean; influence_live: boolean }[];
+  lifecycles: { token_id: string; stage: string; confidence: string | null }[];
+  wallets: { wallet_id: string; score: string | null; deterioration: boolean; regime: string | null }[];
+  validation: {
+    validated: boolean;
+    oos_hit_rate: string | null;
+    baseline_hit_rate: string | null;
+    sample_size: number;
+    influence_live: boolean;
+  } | null;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/predictive");
+}
+
+export async function fetchSocialAuthenticity(): Promise<{
+  assessments: {
+    token_id: string;
+    verdict: string;
+    confidence: string | null;
+    coordinated_promotion: boolean;
+    artificial_activity: boolean;
+    influencer_reliability: string;
+  }[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/social");
+}
+
 export async function fetchMcieSecurity(): Promise<{
   tokens: McieReport[];
   empty_reason: string | null;
