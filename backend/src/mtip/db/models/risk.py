@@ -326,3 +326,45 @@ class SigningAttempt(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     simulation_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     tx_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+
+class ExitOptimizationEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Auditable exit decision for one position. Missing prices stay unverified."""
+
+    __tablename__ = "exit_optimization_events"
+
+    position_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("positions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(78, 18), nullable=True)
+    reasons: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CapitalAllocation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Position allocation linked to authorization and later reconciled exit."""
+
+    __tablename__ = "capital_allocations"
+    __table_args__ = (UniqueConstraint("position_id", name="uq_capital_allocations_position_id"),)
+
+    position_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("positions.id", ondelete="CASCADE"), nullable=False
+    )
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("trade_proposals.id", ondelete="SET NULL"), nullable=True
+    )
+    authorization_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("risk_authorizations.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    allocated_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    recovered_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

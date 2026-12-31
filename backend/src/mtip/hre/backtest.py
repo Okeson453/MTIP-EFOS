@@ -66,6 +66,19 @@ async def run_strategy_backtest(
     row.status = "running"
     row.started_at = utcnow()
     await store.save_backtest(row)
+    if family in {"short_hype", "short_breakdown"}:
+        row.status = "failed"
+        row.finished_at = utcnow()
+        row.metrics = {
+            "result_label": RESULT_SIMULATED,
+            "reason": "short_exposure_unsupported",
+            "live_realized_pnl": False,
+            "simulated_pnl_usd": None,
+            "pnl_available": False,
+            "note": "Spot venues cannot simulate short exposure.",
+        }
+        await store.session.flush()
+        return row
     if family not in STRATEGY_FAMILIES:
         row.status = "failed"
         row.finished_at = utcnow()

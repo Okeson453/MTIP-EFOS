@@ -42,6 +42,10 @@ def test_strategy_catalog_persists_required_rule_sets() -> None:
         "smart_money",
         "independent",
         "hybrid",
+        "chase_high",
+        "falling_knife",
+        "short_hype",
+        "short_breakdown",
     }
     for item in definitions:
         assert item["entry_rules"]

@@ -23,7 +23,7 @@ The final score is the weighted mean of available components, clamped to `[0, 1]
 
 ## Strategies and regimes
 
-Families: `smart_money`, `independent`, `hybrid`. Regimes: `bull`, `bear`, `sideways`, `high_volatility`, `low_liquidity`, `crash_stress`, `unknown`. Evaluation stays `insufficient_sample` until sample thresholds are met.
+Families: `smart_money`, `independent`, `hybrid`, `chase_high`, `falling_knife`, `short_hype`, `short_breakdown`. Regimes: `bull`, `bear`, `sideways`, `high_volatility`, `low_liquidity`, `crash_stress`, `unknown`. MSE selects families from the current regime. Short families stay blocked on spot venues. Evaluation stays `insufficient_sample` until sample thresholds are met.
 
 ## Current maturity
 

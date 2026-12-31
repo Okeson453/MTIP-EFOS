@@ -54,6 +54,23 @@ def evaluate_family(
         return independent
     if family == "smart_money":
         return smart
+    if family in {"chase_high", "falling_knife", "short_hype", "short_breakdown"}:
+        from mtip.mse.adaptive import evaluate_adaptive
+
+        research_regime = {
+            "chase_high": "bull",
+            "falling_knife": "sideways",
+            "short_hype": "bull",
+            "short_breakdown": "bear",
+        }[family]
+        return evaluate_adaptive(
+            family,
+            visible,
+            regime=research_regime,
+            mcie_verdict=mcie_verdict,
+            market_data_reliable=market_data_reliable,
+            short_supported=False,
+        )
     return evaluate_hybrid(
         mcie_verdict=mcie_verdict,
         market_data_reliable=market_data_reliable,
@@ -69,8 +86,10 @@ def evaluate_family(
 
 
 def wants_entry(family: str, evaluation: dict[str, Any]) -> bool:
-    if family == "independent":
+    if family in {"independent", "chase_high", "falling_knife"}:
         return bool(evaluation.get("trade_candidate"))
+    if family in {"short_hype", "short_breakdown"}:
+        return False
     return bool(evaluation.get("viable"))
 
 

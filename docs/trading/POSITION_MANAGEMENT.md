@@ -10,7 +10,7 @@ Paper exits evaluate later observed prices. Live exit evaluation exists on the M
 
 ## Not implemented
 
-A distinct take-profit exit is not implemented. There is no `take_profit` path in the backend. Trailing-profit protection is the implemented profit-taking control.
+ExitOptimizer can take a partial profit when the observed gain reaches 20 percent, and it can exit on trailing stops, stop-loss, liquidity deterioration, or an observed whale distribution. Missing prices stay unverified. Trailing-profit protection remains in place.
 
 ## Limits
 

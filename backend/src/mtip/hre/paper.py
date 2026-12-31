@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.cache.redis import RedisClient
@@ -264,8 +265,17 @@ async def _evaluate_entries_and_exits(
     opened = 0
     closed = 0
     strategies = [row for row in await store.strategies() if row.is_enabled]
-    family = strategies[0].family if strategies else "independent"
-    strategy_id = strategies[0].id if strategies else None
+    from mtip.db.models.mse import MarketRegimeSnapshot
+    from mtip.mse.adaptive import selected_families, venue_supports_short
+
+    latest_regime = await store.session.scalar(
+        select(MarketRegimeSnapshot).order_by(MarketRegimeSnapshot.observed_at.desc()).limit(1)
+    )
+    regime = latest_regime.regime if latest_regime is not None else "unknown"
+    chosen = selected_families(regime, short_supported=venue_supports_short("solana"))
+    selected = next((row for row in strategies if row.family in chosen), None)
+    family = selected.family if selected is not None else "independent"
+    strategy_id = selected.id if selected is not None else None
     positions = {row.token_id: row for row in await store.open_paper_positions()}
     pending_tokens = {row.token_id for row in await store.pending_paper_trades()}
     pending_notional = sum(
@@ -316,7 +326,7 @@ async def _evaluate_entries_and_exits(
             )
             closed += 1
             continue
-        if position is not None or not wants_entry(family, evaluation):
+        if position is not None or selected is None or not wants_entry(family, evaluation):
             continue
         mode: Mode = mode_row.mode if mode_row.mode in MODES else "paper"
         context = PreTradeContext(
@@ -342,6 +352,7 @@ async def _evaluate_entries_and_exits(
             requested_size_usd=size,
             side="buy",
             token_id=token.id,
+            available_balance_usd=deployable_cash,
         )
         decision = evaluate_pre_trade(context, limits)
         if decision.decision != "approve" or decision.sized_usd is None:
@@ -402,6 +413,10 @@ async def evaluate_paper_risk_exits(store: HreStore, limits: RiskLimits) -> int:
     pending_tokens = {row.token_id for row in await store.pending_paper_trades()}
     strategies = [row for row in await store.strategies() if row.is_enabled]
     strategy_id = strategies[0].id if strategies else None
+    from mtip.db.models.intel import WhaleEvent
+    from mtip.db.models.risk import ExitOptimizationEvent
+    from mtip.rme.exit_optimizer import optimize_exit
+
     for position in await store.open_paper_positions():
         if position.token_id in pending_tokens or position.avg_entry_price_usd is None:
             continue
@@ -421,9 +436,60 @@ async def evaluate_paper_risk_exits(store: HreStore, limits: RiskLimits) -> int:
             activation_pct=limits.trailing_activation_pct,
             trail_pct=limits.trailing_stop_pct,
         )
-        if not stop_hit and not trail_hit and position.status != "closing":
+        previous = bars[-2] if len(bars) >= 2 else None
+        previous_liq = bar_liquidity(previous) if previous is not None else None
+        current_liq = bar_liquidity(latest) if latest is not None else None
+        liquidity_change = None
+        if previous_liq is not None and current_liq is not None and previous_liq > 0:
+            liquidity_change = (current_liq - previous_liq) / previous_liq
+        whale = await store.session.scalar(
+            select(WhaleEvent)
+            .where(
+                WhaleEvent.token_id == position.token_id,
+                WhaleEvent.event_type == "distribution",
+            )
+            .limit(1)
+        )
+        prior_partial = await store.session.scalar(
+            select(ExitOptimizationEvent).where(
+                ExitOptimizationEvent.position_id == position.id,
+                ExitOptimizationEvent.action == "partial_exit",
+            )
+        )
+        decision = optimize_exit(
+            entry_price_usd=entry,
+            current_price_usd=price,
+            quantity=Decimal(position.quantity),
+            liquidity_change=liquidity_change,
+            whale_distribution=True if whale is not None else None,
+            already_partial=prior_partial is not None,
+            trailing_triggered=trail_hit,
+            stop_triggered=stop_hit,
+        )
+        if decision["action"] != "hold" or position.status == "closing":
+            store.session.add(
+                ExitOptimizationEvent(
+                    position_id=position.id,
+                    action=str(decision["action"]),
+                    quantity=decision["quantity"],
+                    reasons=list(decision["reasons"]),
+                    evidence={
+                        "price_usd": str(price),
+                        "entry_price_usd": str(entry),
+                        "liquidity_change": (
+                            str(liquidity_change) if liquidity_change is not None else None
+                        ),
+                        "fabricated": False,
+                    },
+                    observed_at=utcnow(),
+                )
+            )
+        if decision["action"] == "hold" and position.status != "closing":
             continue
-        if position.status != "closing":
+        exit_qty = (
+            decision["quantity"] if decision["quantity"] is not None else Decimal(position.quantity)
+        )
+        if decision["action"] != "partial_exit" and position.status != "closing":
             position.status = "closing"
         await _queue_trade(
             store,
@@ -431,7 +497,7 @@ async def evaluate_paper_risk_exits(store: HreStore, limits: RiskLimits) -> int:
             strategy_id=strategy_id or position.strategy_id,
             side="sell",
             size_usd=cap_paper_exit_size(
-                quantity=Decimal(position.quantity),
+                quantity=Decimal(exit_qty),
                 price=price,
                 liquidity=bar_liquidity(latest) if latest is not None else None,
             ),
@@ -511,15 +577,32 @@ async def apply_paper_fill(store: HreStore, trade: PaperTrade) -> None:
         fill_price = Decimal(trade.simulated_fill_price_usd)
         fill_qty = Decimal(trade.quantity)
         if existing is None:
+            position = Position(
+                token_id=trade.token_id,
+                strategy_id=trade.strategy_id,
+                mode="paper",
+                status="open",
+                quantity=fill_qty,
+                avg_entry_price_usd=fill_price,
+                opened_at=trade.executed_at,
+            )
+            store.session.add(position)
+            await store.session.flush()
+            from mtip.db.models.risk import CapitalAllocation
+
             store.session.add(
-                Position(
-                    token_id=trade.token_id,
-                    strategy_id=trade.strategy_id,
-                    mode="paper",
+                CapitalAllocation(
+                    position_id=position.id,
+                    allocated_usd=notional,
+                    recovered_usd=None,
                     status="open",
-                    quantity=fill_qty,
-                    avg_entry_price_usd=fill_price,
-                    opened_at=trade.executed_at,
+                    evidence={
+                        "mode": "paper",
+                        "fill_price_usd": str(fill_price),
+                        "quantity": str(fill_qty),
+                        "fabricated": False,
+                    },
+                    observed_at=utcnow(),
                 )
             )
         else:
@@ -555,6 +638,16 @@ async def apply_paper_fill(store: HreStore, trade: PaperTrade) -> None:
         else:
             existing.quantity = remaining
             existing.status = "open"
+        from mtip.db.models.risk import CapitalAllocation
+
+        allocation = await store.session.scalar(
+            select(CapitalAllocation).where(CapitalAllocation.position_id == existing.id)
+        )
+        if allocation is not None:
+            recovered = (allocation.recovered_usd or Decimal("0")) + (sold * fill_price)
+            allocation.recovered_usd = recovered
+            allocation.status = "closed" if existing.status == "closed" else "partial"
+            allocation.observed_at = utcnow()
     if cash is not None:
         cash = cash + notional - fees
     if account is not None:

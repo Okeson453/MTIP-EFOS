@@ -29,7 +29,10 @@ class TradingStrategy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("name", "version", name="uq_trading_strategies_name_version"),
         CheckConstraint(
-            "family IN ('smart_money', 'independent', 'hybrid')",
+            "family IN ("
+            "'smart_money', 'independent', 'hybrid', 'chase_high', "
+            "'falling_knife', 'short_hype', 'short_breakdown'"
+            ")",
             name="family",
         ),
         CheckConstraint(
@@ -63,6 +66,23 @@ class TradingStrategy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     last_evaluated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class StrategySelection(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Regime-based strategy selection. Unselected strategies do not open positions."""
+
+    __tablename__ = "strategy_selections"
+    __table_args__ = (UniqueConstraint("token_id", name="uq_strategy_selections_token_id"),)
+
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tokens.id", ondelete="CASCADE"), nullable=False
+    )
+    regime: Mapped[str] = mapped_column(String(32), nullable=False)
+    selected_families: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    blocked_families: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    short_supported: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    reasons: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class StrategySignal(Base):

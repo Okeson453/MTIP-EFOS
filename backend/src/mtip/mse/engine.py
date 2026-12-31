@@ -97,7 +97,8 @@ class MseEngine:
         for _report, token in reports:
             bars = await self._load_bars(token.id)
             token_bars[token.id] = bars
-            series_by_token[str(token.id)] = bars
+            if token.chain_id == chain.id:
+                series_by_token[str(token.id)] = bars
 
         regime = classify_regime(series_by_token)
         await self.store.save_regime(
@@ -256,11 +257,28 @@ class MseEngine:
                     "regime": regime["regime"],
                 },
             }
+            from mtip.mse.adaptive import (
+                ADAPTIVE_FAMILIES,
+                evaluate_adaptive,
+                selected_families,
+                venue_supports_short,
+            )
+
+            short_supported = venue_supports_short("solana")
+            chosen = selected_families(str(regime["regime"]), short_supported=short_supported)
+            await self._persist_selection(
+                token_id=token.id,
+                regime=str(regime["regime"]),
+                chosen=chosen,
+                short_supported=short_supported,
+            )
             for family, payload in family_payloads.items():
                 strategy = by_family.get(family)
                 if strategy is None or not strategy.is_enabled:
                     continue
                 direction = str(payload.get("direction") or "watch")
+                if direction == "buy" and family not in chosen:
+                    continue
                 if family == "smart_money" and not payload.get("purchase_observed"):
                     continue
                 indicators = payload.get("indicators") or {}
@@ -297,6 +315,31 @@ class MseEngine:
                     idempotency_key=f"mse.signal.emitted:{emitted.id}",
                     correlation_id=correlation_id,
                 )
+            for family in ADAPTIVE_FAMILIES:
+                strategy = by_family.get(family)
+                if strategy is None or not strategy.is_enabled:
+                    continue
+                payload = evaluate_adaptive(
+                    family,
+                    bars,
+                    regime=str(regime["regime"]),
+                    mcie_verdict=report.verdict,
+                    market_data_reliable=market_reliable,
+                    short_supported=short_supported,
+                )
+                direction = str(payload.get("direction") or "watch")
+                if direction not in {"buy", "sell", "exit"}:
+                    continue
+                emitted = await self.store.emit_signal(
+                    strategy=strategy,
+                    token_id=token.id,
+                    direction=direction,
+                    confidence=None,
+                    payload=payload,
+                )
+                if emitted is None:
+                    continue
+                signals_emitted += 1
 
         comparison = await self._compare_strategies(strategies, str(regime["regime"]))
         await self.publisher.publish(
@@ -348,6 +391,34 @@ class MseEngine:
         }
         logger.info("mse_cycle_complete", **summary)
         return summary
+
+    async def _persist_selection(
+        self,
+        *,
+        token_id: uuid.UUID,
+        regime: str,
+        chosen: tuple[str, ...],
+        short_supported: bool,
+    ) -> None:
+        from mtip.db.models.trading import StrategySelection
+        from mtip.mse.types import STRATEGY_FAMILIES
+
+        existing = await self.session.scalar(
+            select(StrategySelection).where(StrategySelection.token_id == token_id)
+        )
+        row = existing or StrategySelection(token_id=token_id)
+        row.regime = regime
+        row.selected_families = list(chosen)
+        row.blocked_families = [family for family in STRATEGY_FAMILIES if family not in chosen]
+        row.short_supported = short_supported
+        row.reasons = (
+            ["no_strategy_selected_for_regime"] if not chosen else ["regime_selection_applied"]
+        )
+        if not short_supported:
+            row.reasons.append("spot_venue_blocks_short_strategies")
+        row.observed_at = utcnow()
+        if existing is None:
+            self.session.add(row)
 
     async def _load_bars(self, token_id: uuid.UUID) -> list[dict[str, Any]]:
         rows = list(

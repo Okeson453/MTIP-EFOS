@@ -43,6 +43,7 @@ class RiskLimits:
     experiment_profile: str = ""
     protected_reserve_usd: Decimal | None = None
     max_deployable_usd: Decimal | None = None
+    gas_reserve_usd: Decimal | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -72,6 +73,9 @@ class RiskLimits:
             ),
             "max_deployable_usd": (
                 str(self.max_deployable_usd) if self.max_deployable_usd is not None else None
+            ),
+            "gas_reserve_usd": (
+                str(self.gas_reserve_usd) if self.gas_reserve_usd is not None else None
             ),
         }
 
@@ -116,3 +120,5 @@ class PreTradeContext:
     side: str
     token_id: UUID | None = None
     current_exposure_usd: Decimal = Decimal("0")
+    volatility: Decimal | None = None
+    available_balance_usd: Decimal | None = None
