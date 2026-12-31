@@ -319,6 +319,7 @@ async def test_paper_validation_isolates_live_book(require_stack: None) -> None:
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             headers = await owner_headers(client)
             authed = AuthedClient(client, headers)
+            client.cookies.clear()
             denied = await client.post("/api/v1/hre/paper/validation")
             assert denied.status_code == 401
             headers = await _owner_headers(client)

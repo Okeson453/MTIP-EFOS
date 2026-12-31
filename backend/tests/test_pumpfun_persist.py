@@ -29,6 +29,16 @@ async def test_pumpfun_persist_dedupes_events_and_recovers_checkpoint() -> None:
         pytest.skip("database is not available")
     factory = get_session_factory()
     async with factory() as session:
+        await session.execute(
+            text(
+                "delete from pumpfun_events "
+                "where idempotency_key = 'pumpfun.tx:test-persist-signature'"
+            )
+        )
+        await session.execute(
+            text("delete from pumpfun_trades where signature = 'test-persist-signature'")
+        )
+        await session.commit()
         store = PumpfunStore(session)
         first = await store.record_event(
             idempotency_key="pumpfun.tx:test-persist-signature",

@@ -91,6 +91,7 @@ async def test_readiness_stays_fail_closed_on_fresh_stack(require_stack: None) -
                 "signer_enabled" in body["blocked_reasons"]
                 or "live_trading_enabled" in body["blocked_reasons"]
             )
+            client.cookies.clear()
             denied = await client.post(
                 "/api/v1/deployment/activate-live",
                 json={

@@ -208,6 +208,7 @@ async def test_live_api_health_ready_metrics_and_core_routes(require_stack: None
             assert missing.status_code == 404
             signals = await authed.get("/api/v1/mse/signals")
             assert signals.status_code == 200
+            client.cookies.clear()
             denied_strategy = await client.patch(
                 f"/api/v1/mse/strategies/{strategies.json()['strategies'][0]['id']}",
                 json={"is_enabled": True},

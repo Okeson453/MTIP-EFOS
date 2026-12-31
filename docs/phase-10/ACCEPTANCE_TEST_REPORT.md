@@ -22,13 +22,20 @@ Phase 10 is not marked complete.
 
 ## Commands
 
-Local results are filled from the commands run for this phase:
+Local results:
 
-- `ruff check src tests`
-- `ruff format --check src tests`
-- `mypy src`
-- `alembic upgrade head` to `0036_phase10_security`
-- `pytest` Phase 10, signer, risk, auth, and full suite
+- `ruff check src tests` passed
+- `ruff format --check src tests` passed
+- `mypy src` passed
+- Alembic upgraded to `0036_phase10_security`
+- `pytest tests/test_phase10_security.py` passed
+- Signer runtime tests passed, including consume-once and paper-mode rejection
+- Full backend suite, excluding the Compose restart test: 339 passed, 4 skipped
+- The Compose restart test was not run because this environment has `docker` without `docker compose`
+- Frontend lint, typecheck, and unit tests passed
+- Secret scan found 0 findings
+- Declared backend dependency versions installed in this environment had no known `pip-audit` vulnerabilities
+- `npm audit` reported moderate findings for `@isaacs/nonrecursive-glob-match` and `minimatch`; the repository scan treats only high or critical fixable findings as blocking
 
 ## Remaining gaps
 
