@@ -25,6 +25,7 @@ from mtip.db.models.intel import (
 from mtip.db.models.market import Token, TokenPerformance
 from mtip.db.models.mcie import TokenIntelligenceReport
 from mtip.db.models.momentum import MomentumContinuationAssessment
+from mtip.db.models.predict import PredictiveSignal
 from mtip.db.models.profit import (
     CapitalReleaseEvent,
     ExecutableSellQuote,
@@ -347,6 +348,42 @@ class ProfitEngine:
                     "reason": overlay["reason"],
                     "momentum_overlay": True,
                 }
+            phase6 = await self.session.scalar(
+                select(PredictiveSignal)
+                .where(PredictiveSignal.token_id == position.token_id)
+                .order_by(PredictiveSignal.observed_at.desc())
+                .limit(1)
+            )
+            if (
+                phase6 is not None
+                and phase6.influence_live is False
+                and decision["action"] not in {"FULL_EXIT", "EMERGENCY_REVIEW"}
+            ):
+                mapped = {
+                    "HOLD": "HOLD",
+                    "HOLD_WITH_INCREASED_MONITORING": "HOLD",
+                    "PARTIAL_EXIT_RECOMMENDED": "PARTIAL_EXIT",
+                    "TIGHTEN_TRAILING_PROTECTION": "TIGHTEN_TRAILING_PROTECTION",
+                    "FULL_EXIT_RECOMMENDED": "FULL_EXIT",
+                    "EMERGENCY_REVIEW": "EMERGENCY_REVIEW",
+                }.get(phase6.recommendation)
+                if mapped in {"FULL_EXIT", "EMERGENCY_REVIEW", "PARTIAL_EXIT"} and bool(
+                    quote["executable"]
+                ):
+                    decision = {
+                        **decision,
+                        "action": mapped,
+                        "reason": f"phase6_{phase6.recommendation.lower()}",
+                        "phase6_recommendation": phase6.recommendation,
+                        "requires_risk_authorization": True,
+                    }
+                elif mapped == "TIGHTEN_TRAILING_PROTECTION" and decision["action"] == "HOLD":
+                    decision = {
+                        **decision,
+                        "action": mapped,
+                        "reason": "phase6_tighten_trailing_protection",
+                        "phase6_recommendation": phase6.recommendation,
+                    }
             target = self._target_state(
                 state_row.state, str(decision["action"]), bool(quote["executable"])
             )
