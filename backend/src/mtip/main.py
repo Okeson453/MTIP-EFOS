@@ -32,6 +32,7 @@ from mtip.api.routes import (
     mcie,
     mle,
     mse,
+    pumpfun,
     rme,
     security,
     system,
@@ -103,6 +104,7 @@ def create_app() -> FastAPI:
     app.include_router(htis.router)
     app.include_router(wie.router)
     app.include_router(mse.router)
+    app.include_router(pumpfun.router)
     app.include_router(mae.router)
     app.include_router(rme.router)
     app.include_router(hre.router)

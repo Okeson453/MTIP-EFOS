@@ -98,6 +98,8 @@ Further design notes:
 
 Phase 0 trading-upgrade audit: [repository audit](docs/audits/PHASE_0_REPOSITORY_AUDIT.md), [capability matrix](docs/audits/PHASE_0_CAPABILITY_MATRIX.md), [security](docs/audits/PHASE_0_SECURITY_REPORT.md), [performance](docs/audits/PHASE_0_PERFORMANCE_REPORT.md), [implementation plan](docs/audits/PHASE_0_IMPLEMENTATION_PLAN.md).
 
+Pump.fun intelligence: [docs/blockchain/PUMPFUN.md](docs/blockchain/PUMPFUN.md).
+
 EOIU reports: [repository audit](docs/audits/eoiu-phase-1-repository-audit.md), [capability gap matrix](docs/audits/eoiu-capability-gap-matrix.md), [Phase 2](docs/audits/eoiu-phase-2-implementation-report.md), [Phase 3](docs/audits/eoiu-phase-3-implementation-report.md), [Phase 4](docs/audits/eoiu-phase-4-implementation-report.md), [Phase 5](docs/audits/eoiu-phase-5-implementation-report.md), [Phase 6](docs/audits/eoiu-phase-6-implementation-report.md), [Phase 7](docs/audits/eoiu-phase-7-implementation-report.md), [Phase 8](docs/audits/eoiu-phase-8-implementation-report.md), [Phase 9](docs/audits/eoiu-phase-9-implementation-report.md), [Phase 10](docs/audits/eoiu-phase-10-implementation-report.md).
 
 - [System architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)

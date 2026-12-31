@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Banner, EmptyState, ErrorState, Kpi, PageHeader, StatusBadge } from "@/components/ui/states";
-import { fetchMcieSecurityMint, fetchTokenDetail, formatUsd, shortAddress, tokenLabel } from "@/lib/api";
+import { fetchMcieSecurityMint, fetchPumpfunToken, fetchTokenDetail, formatUsd, shortAddress, tokenLabel } from "@/lib/api";
 import { fetchTokenLinks } from "@/lib/more-api";
 import { holderSharePct } from "@/lib/ui-logic";
 import { loadPage } from "@/lib/page-load";
@@ -15,12 +15,13 @@ export default async function TokenDetailPage({
 }) {
   const { chain, address } = await params;
   const loaded = await loadPage(async () => {
-    const [token, security, tokenLinks] = await Promise.all([
+    const [token, security, tokenLinks, pumpfun] = await Promise.all([
       fetchTokenDetail(address),
       fetchMcieSecurityMint(address),
       fetchTokenLinks(`?mint=${encodeURIComponent(address)}`),
+      chain === "solana" ? fetchPumpfunToken(address).catch(() => null) : Promise.resolve(null),
     ]);
-    return { token, security, tokenLinks };
+    return { token, security, tokenLinks, pumpfun };
   });
   if (loaded.error) {
     return <ErrorState title="Token detail" detail={loaded.error} retryHref={`/market/tokens/${chain}/${address}`} />;
@@ -200,6 +201,38 @@ export default async function TokenDetailPage({
           </table>
         </div>
       )}
+      {loaded.data?.pumpfun ? (
+        <section className="rounded border border-border bg-card p-4">
+          <h2 className="text-sm font-medium">Pump.fun lifecycle</h2>
+          <dl className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-sm">
+            <div><dt className="text-xs text-muted-foreground">Lifecycle</dt><dd>{loaded.data.pumpfun.token.lifecycle}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Creator</dt><dd className="font-mono text-xs">{loaded.data.pumpfun.token.creator_wallet || "unavailable"}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Curve progress</dt><dd>{loaded.data.pumpfun.curve?.progress ?? "unavailable"}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Curve price SOL</dt><dd>{loaded.data.pumpfun.curve?.price_sol ?? "unavailable"}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Graduation</dt><dd>{loaded.data.pumpfun.graduation?.status || (loaded.data.pumpfun.token.complete ? "complete_unverified_pool" : "not_graduated")}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">PumpSwap</dt><dd>{loaded.data.pumpfun.pool?.verified ? loaded.data.pumpfun.pool.pool_address : "unverified"}</dd></div>
+          </dl>
+          {loaded.data.pumpfun.curve?.stale ? <p className="mt-2 text-xs text-warn">Bonding-curve snapshot is stale.</p> : null}
+          <h3 className="mt-4 text-sm font-medium">Early trades</h3>
+          {loaded.data.pumpfun.trades.length === 0 ? (
+            <p className="mt-2 text-xs text-muted-foreground">No decoded Pump.fun trades are persisted for this mint.</p>
+          ) : (
+            <ul className="mt-2 space-y-1 text-xs font-mono">
+              {loaded.data.pumpfun.trades.slice(0, 8).map((trade) => (
+                <li key={`${trade.signature}-${trade.side}`}>{trade.side} {trade.status} {trade.sol_amount_lamports ?? "sol unavailable"} lamports</li>
+              ))}
+            </ul>
+          )}
+          {loaded.data.pumpfun.creator ? (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Creator launches {loaded.data.pumpfun.creator.launch_count}, graduated {loaded.data.pumpfun.creator.graduated_count}.
+              Related wallets {loaded.data.pumpfun.creator.related_wallet_count} are evidence only.
+            </p>
+          ) : null}
+        </section>
+      ) : chain === "solana" ? (
+        <p className="text-xs text-muted-foreground">No persisted Pump.fun lifecycle is available for this mint.</p>
+      ) : null}
       <StatusBadge label={token.security?.risk_classification || "unverified"} />
     </div>
   );

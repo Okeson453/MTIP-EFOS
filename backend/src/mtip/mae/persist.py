@@ -52,6 +52,10 @@ STABLE_FACT_KEYS = (
     "predictive_influence_live",
     "selected_families",
     "lifecycle_stage",
+    "pumpfun_lifecycle",
+    "pumpfun_curve_progress",
+    "pumpfun_complete",
+    "pumpfun_creator",
 )
 
 
@@ -196,6 +200,30 @@ class MaeStore:
         enriched["lifecycle_stage"] = lifecycle.stage if lifecycle is not None else None
         enriched["selected_families"] = (
             list(selection.selected_families) if selection is not None else []
+        )
+        from mtip.db.models.pumpfun import PumpfunBondingCurve, PumpfunToken
+
+        pump_token = await self.session.scalar(
+            select(PumpfunToken).where(PumpfunToken.token_id == token_id)
+        )
+        if pump_token is None:
+            token_row = await self.session.get(Token, token_id)
+            if token_row is not None:
+                pump_token = await self.session.scalar(
+                    select(PumpfunToken).where(PumpfunToken.mint == token_row.address)
+                )
+        curve = None
+        if pump_token is not None and pump_token.bonding_curve:
+            curve = await self.session.scalar(
+                select(PumpfunBondingCurve).where(
+                    PumpfunBondingCurve.bonding_curve == pump_token.bonding_curve
+                )
+            )
+        enriched["pumpfun_lifecycle"] = pump_token.lifecycle if pump_token is not None else None
+        enriched["pumpfun_complete"] = pump_token.complete if pump_token is not None else None
+        enriched["pumpfun_creator"] = pump_token.creator_wallet if pump_token is not None else None
+        enriched["pumpfun_curve_progress"] = (
+            str(curve.progress) if curve is not None and curve.progress is not None else None
         )
         return enriched
 

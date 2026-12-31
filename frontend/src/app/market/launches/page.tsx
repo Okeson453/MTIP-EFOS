@@ -1,5 +1,5 @@
 import { EmptyState, ErrorState, PageHeader } from "@/components/ui/states";
-import { fetchLaunchHunt, fetchMcieLaunches } from "@/lib/api";
+import { fetchLaunchHunt, fetchMcieLaunches, fetchPumpfunStatus } from "@/lib/api";
 import { loadPage } from "@/lib/page-load";
 import { LaunchesBoard } from "@/components/market/LaunchesBoard";
 
@@ -7,8 +7,12 @@ export const dynamic = "force-dynamic";
 
 export default async function LaunchesPage() {
   const loaded = await loadPage(async () => {
-    const [launches, hunt] = await Promise.all([fetchMcieLaunches(), fetchLaunchHunt()]);
-    return { launches, hunt };
+    const [launches, hunt, pumpfun] = await Promise.all([
+      fetchMcieLaunches(),
+      fetchLaunchHunt(),
+      fetchPumpfunStatus(),
+    ]);
+    return { launches, hunt, pumpfun };
   });
   if (!loaded.data) {
     return <ErrorState title="New Token Launches" detail={loaded.error || "Backend unavailable"} retryHref="/market/launches" />;
@@ -20,6 +24,10 @@ export default async function LaunchesPage() {
         title="New Token Launches"
         detail="Launch radar from persisted launchpad events and MCIE pre-screen verdicts. Missing migration status stays unverified."
       />
+      <p className="text-xs text-muted-foreground">
+        Pump.fun feed {loaded.data.pumpfun.provider_status}. Persisted Pump.fun tokens: {loaded.data.pumpfun.tokens}.
+        Failed processing events: {loaded.data.pumpfun.failed_events}.
+      </p>
       {loaded.data.hunt.candidates.length === 0 ? (
         <EmptyState title="LaunchHunter queue" detail={loaded.data.hunt.empty_reason || "No age-ranked launch candidates are persisted yet."} />
       ) : (

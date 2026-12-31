@@ -46,6 +46,7 @@ Base URL: `http://localhost:8000`. Interactive docs: `/docs`. Most `/api/v1/*` r
 | `/api/v1/mae` | `/status`, `/heartbeats`, `/executions`, `/decisions`, `/challenges`, `/proposals`, `/costs`, `POST /runs` |
 | `/api/v1/agents/status` | agent runtime summary |
 | `/api/v1/intelligence` | `/launches`, `/smart-money`, `/consensus`, `/whales`, `/narratives`, `/social`, `/predictive`, `/rankings`, `/cross-chain`, `/adversarial` |
+| `/api/v1/pumpfun` | `/status`, `/launches`, `/tokens/{mint}`, `/events` |
 
 ## Risk, research, execution, analytics
 

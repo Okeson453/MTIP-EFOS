@@ -38,6 +38,10 @@ def test_solana_is_seeded_as_production_priority() -> None:
     assert "wallet_token_links" in Base.metadata.tables
     assert "market_regime_snapshots" in Base.metadata.tables
     assert "opportunity_score_history" in Base.metadata.tables
+    assert "pumpfun_tokens" in Base.metadata.tables
+    assert "pumpfun_bonding_curves" in Base.metadata.tables
+    assert "pumpfun_trades" in Base.metadata.tables
+    assert "pumpfun_events" in Base.metadata.tables
     assert "agent_heartbeats" in Base.metadata.tables
     assert "grok_intelligence_cache" in Base.metadata.tables
     assert "operational_mode_state" in Base.metadata.tables

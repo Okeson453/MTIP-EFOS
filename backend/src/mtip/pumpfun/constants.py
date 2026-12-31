@@ -1,0 +1,23 @@
+"""Verified Pump.fun and PumpSwap program identifiers and curve constants."""
+
+from __future__ import annotations
+
+PUMPFUN_PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
+PUMPSWAP_PROGRAM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
+WRAPPED_SOL = "So11111111111111111111111111111111111111112"
+
+# Observed mainnet bonding-curve account discriminator and launch reserves.
+CURVE_DISCRIMINATOR = bytes.fromhex("17b7f83760d8ac60")
+CREATE_EVENT_DISCRIMINATOR = bytes.fromhex("1b72a94ddeeb6376")
+TRADE_EVENT_DISCRIMINATOR = bytes.fromhex("bddb7fd34ee661ee")
+PUMPSWAP_POOL_DISCRIMINATOR = bytes.fromhex("f19a6d0411b16dbc")
+
+INITIAL_VIRTUAL_TOKEN_RESERVES = 1_073_000_000_000_000
+INITIAL_VIRTUAL_SOL_RESERVES = 30_000_000_000
+INITIAL_REAL_TOKEN_RESERVES = 793_100_000_000_000
+TOKEN_TOTAL_SUPPLY = 1_000_000_000_000_000
+TOKEN_DECIMALS = 6
+LAMPORTS_PER_SOL = 1_000_000_000
+
+WORKER_NAME = "mtip-pumpfun"
+HEARTBEAT_KEY = "mtip:pumpfun:heartbeat"

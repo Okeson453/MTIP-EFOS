@@ -216,6 +216,13 @@ class Settings(BaseSettings):
     ingestion_tx_limit: int = 4
     ingestion_wallet_limit: int = 3
     live_provider_tests: bool = False
+    pumpfun_enabled: bool = True
+    pumpfun_interval_seconds: int = 20
+    pumpfun_heartbeat_ttl_seconds: int = 180
+    pumpfun_http_limit: int = 50
+    pumpfun_signature_limit: int = 25
+    pumpfun_backfill_limit: int = 50
+    pumpfun_curve_limit: int = 25
 
     @field_validator(*_OPTIONAL_SECRET_FIELDS, mode="before")
     @classmethod
