@@ -405,12 +405,27 @@ async def _drawdown(
         if live is None and positions:
             return None, "realized_pnl_unavailable"
         realized = live or Decimal("0")
-    equity = (capital + realized + unrealized).quantize(Decimal("0.00000001"))
+    source = "ledger"
+    if mode == "paper":
+        from mtip.db.models.research import PaperAccount
+
+        account = await store.session.scalar(
+            select(PaperAccount).where(PaperAccount.profile == "default")
+        )
+        if account is not None and account.equity_usd is not None:
+            # Paper account equity already includes cash, deposits, and realized PnL.
+            equity = Decimal(account.equity_usd).quantize(Decimal("0.00000001"))
+            source = "paper_account"
+        else:
+            equity = (capital + realized + unrealized).quantize(Decimal("0.00000001"))
+    else:
+        equity = (capital + realized + unrealized).quantize(Decimal("0.00000001"))
     snapshot = await store.record_equity_snapshot(
         mode=mode if mode in {"paper", "live"} else "paper",
         equity_usd=equity,
         realized_pnl_usd=realized,
         unrealized_pnl_usd=unrealized,
+        source=source,
     )
     peak = Decimal(snapshot.high_water_mark_usd)
     if peak <= 0:

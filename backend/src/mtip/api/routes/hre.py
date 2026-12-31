@@ -253,7 +253,14 @@ async def paper_status(session: AsyncSession = Depends(db_session)) -> dict[str,
             if trades or positions
             else (
                 "Paper trading is active. No paper fills are recorded yet. "
-                "Unconfigured paper capital blocks new entries. Paper PnL is never live profit."
+                + (
+                    "Paper capital is configured. "
+                    if account is not None
+                    and account.cash_usd is not None
+                    and account.capital_source == "owner_configured_paper_capital"
+                    else "Unconfigured paper capital blocks new entries. "
+                )
+                + "Paper PnL is never live profit."
             )
         ),
         "note": SIMULATED_NOTE,

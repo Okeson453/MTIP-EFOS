@@ -19,6 +19,13 @@ import { loadPage } from "@/lib/page-load";
 
 export const dynamic = "force-dynamic";
 
+function money(value: unknown): string {
+  if (value === null || value === undefined || value === "") {
+    return "unavailable";
+  }
+  return formatUsd(String(value));
+}
+
 function metric(value: unknown): string {
   if (value === null || value === undefined || value === "") {
     return "unavailable";
@@ -88,12 +95,12 @@ export default async function OverviewPage({
         {readiness.blocked_reasons.length ? ` · ${readiness.blocked_reasons.join(", ")}` : ""}
       </Banner>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Total equity" value={metric(accounting.current_equity_usd)} hint="paper accounting snapshot" />
-        <Kpi label="Available capital" value={metric(accounting.available_trading_capital_usd)} hint="backend accounting" />
-        <Kpi label="Reserved capital" value={metric(accounting.reserved_capital_usd)} hint="open reservations" />
-        <Kpi label="Protected reserve" value={metric(accounting.protected_reserve_usd)} hint="not deployable" />
-        <Kpi label="Realized net PnL" value={metric(accounting.realized_net_pnl_usd)} hint="paper realized, not live" />
-        <Kpi label="Unrealized PnL" value={metric(accounting.unrealized_pnl_usd)} hint="never treated as realized" />
+        <Kpi label="Total equity" value={money(accounting.current_equity_usd)} hint="paper accounting snapshot" />
+        <Kpi label="Available capital" value={money(accounting.available_trading_capital_usd)} hint="backend accounting" />
+        <Kpi label="Reserved capital" value={money(accounting.reserved_capital_usd)} hint="open reservations" />
+        <Kpi label="Protected reserve" value={money(accounting.protected_reserve_usd)} hint="not deployable" />
+        <Kpi label="Realized net PnL" value={money(accounting.realized_net_pnl_usd)} hint="paper realized, not live" />
+        <Kpi label="Unrealized PnL" value={money(accounting.unrealized_pnl_usd)} hint="never treated as realized" />
         <Kpi
           label="Daily net return"
           value={daily.daily_net_return_pct == null ? "unavailable" : String(daily.daily_net_return_pct)}
@@ -115,7 +122,17 @@ export default async function OverviewPage({
         <Kpi label="Active strategies" value={String(strategies.strategies.filter((row) => row.is_enabled).length)} />
         <Kpi label="Chain exposure" value={metric(exposure.exposure_usd ?? exposure.total_exposure_usd)} hint="RME exposure" />
         <Kpi label="System health" value={dashboard.health.status} hint={`stale workers ${dashboard.health.stale_workers.length}`} />
-        <Kpi label="Market feed" value={dashboard.market.reliable ? "reliable" : "unreliable"} hint={dashboard.market.heartbeat_ok ? "heartbeat fresh" : "heartbeat stale"} />
+        <Kpi
+          label="Market feed"
+          value={dashboard.market.reliable ? "reliable" : "unreliable"}
+          hint={
+            dashboard.market.reliable
+              ? dashboard.market.heartbeat_ok
+                ? "market data reliable"
+                : "heartbeat stale"
+              : dashboard.market.reasons.join(", ") || "market data unreliable"
+          }
+        />
       </section>
       <SignalChart title="Compounded capital history" points={chart} />
       <section className="rounded border border-border bg-card p-4">

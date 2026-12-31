@@ -187,17 +187,16 @@ async def test_enrolled_mfa_login_requires_challenge(require_stack: None) -> Non
                 body = challenged.json()
                 assert body["mfa_required"] is True
                 assert "access_token" not in body
-                await asyncio.sleep(1)
+                confirm_code = totp_code(secret)
+                await asyncio.sleep(31)
+                next_code = totp_code(secret)
+                if next_code == confirm_code:
+                    await asyncio.sleep(31)
+                    next_code = totp_code(secret)
                 verified = await client.post(
                     "/api/v1/auth/mfa/verify",
-                    json={"mfa_token": body["mfa_token"], "code": totp_code(secret)},
+                    json={"mfa_token": body["mfa_token"], "code": next_code},
                 )
-                if verified.status_code != 200:
-                    await asyncio.sleep(30)
-                    verified = await client.post(
-                        "/api/v1/auth/mfa/verify",
-                        json={"mfa_token": body["mfa_token"], "code": totp_code(secret)},
-                    )
                 assert verified.status_code == 200, verified.text
                 assert verified.json()["access_token"]
             finally:

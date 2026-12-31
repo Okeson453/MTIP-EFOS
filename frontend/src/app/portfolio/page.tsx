@@ -1,5 +1,5 @@
 import { Banner, ErrorState, PageHeader } from "@/components/ui/states";
-import { fetchCapitalStatus, fetchPortfolio, fetchTaeStatus, formatDashboardMetric } from "@/lib/api";
+import { fetchCapitalStatus, fetchPortfolio, fetchTaeStatus, formatDashboardMetric, formatUsd } from "@/lib/api";
 import { fetchLedgerOrders, fetchLedgerPositions, fetchLedgerWallets, fetchTaeCosts, fetchTaePerformance, fetchTransactions } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
 import { PortfolioBooks } from "@/components/portfolio/PortfolioBooks";
@@ -57,7 +57,12 @@ export default async function PortfolioPage() {
             <li>Start-of-day equity {String(loaded.data.capital.accounting.starting_of_day_equity_usd ?? "unavailable")}</li>
             <li>Current equity {String(loaded.data.capital.accounting.current_equity_usd ?? "unavailable")}</li>
             <li>Realized net PnL {String(loaded.data.capital.accounting.realized_net_pnl_usd ?? "unavailable")}</li>
-            <li>Unrealized PnL {String(loaded.data.capital.accounting.unrealized_pnl_usd ?? "unavailable")}</li>
+            <li>
+              Unrealized PnL{" "}
+              {loaded.data.capital.accounting.unrealized_pnl_usd == null
+                ? "unavailable"
+                : formatUsd(String(loaded.data.capital.accounting.unrealized_pnl_usd))}
+            </li>
             <li>Available capital {String(loaded.data.capital.accounting.available_trading_capital_usd ?? "unavailable")}</li>
             <li>Protected reserve {String(loaded.data.capital.accounting.protected_reserve_usd ?? "unavailable")}</li>
             <li>Reserved capital {String(loaded.data.capital.accounting.reserved_capital_usd ?? "unavailable")}</li>
