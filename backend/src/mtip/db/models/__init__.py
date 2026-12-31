@@ -66,6 +66,14 @@ from mtip.db.models.momentum import (
     MomentumOutcomeReview,
 )
 from mtip.db.models.mse import MarketRegimeSnapshot, OpportunityScoreHistory
+from mtip.db.models.multichain import (
+    ChainExecutionReadiness,
+    ChainProviderHealth,
+    CrossChainOpportunity,
+    CrossChainWalletRelation,
+    NormalizedChainEvent,
+    TokenIdentityRelation,
+)
 from mtip.db.models.predict import (
     LifecyclePrediction,
     LifecyclePredictionTransition,
@@ -281,6 +289,12 @@ __all__ = [
     "OptimizationExperiment",
     "AllocationRecommendation",
     "StrategyCapitalReservation",
+    "NormalizedChainEvent",
+    "TokenIdentityRelation",
+    "CrossChainWalletRelation",
+    "CrossChainOpportunity",
+    "ChainExecutionReadiness",
+    "ChainProviderHealth",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",

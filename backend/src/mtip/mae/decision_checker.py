@@ -45,6 +45,10 @@ def challenge_handoff(
         reasons.append("predictive_model_must_not_influence_live")
     if facts.get("specialist_authorizes_trade") is True:
         reasons.append("specialist_must_not_authorize_trade")
+    if facts.get("phase8_authorizes_trade") is True:
+        reasons.append("phase8_must_not_authorize_trade")
+    if facts.get("phase8_live_execution_authorized") is True:
+        reasons.append("phase8_must_not_authorize_live_execution")
     if executor.get("decision") == "propose" and facts.get("specialist_authorizes_trade") is True:
         reasons.append("executor_received_specialist_authorization")
     return {

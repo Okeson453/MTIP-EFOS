@@ -244,6 +244,11 @@ class Settings(BaseSettings):
     tournament_enabled: bool = True
     tournament_interval_seconds: int = 60
     tournament_heartbeat_ttl_seconds: int = 180
+    multichain_enabled: bool = True
+    multichain_interval_seconds: int = 45
+    multichain_heartbeat_ttl_seconds: int = 180
+    multichain_max_data_age_seconds: int = 180
+    multichain_discovery_limit: int = 6
 
     @field_validator(*_OPTIONAL_SECRET_FIELDS, mode="before")
     @classmethod

@@ -33,6 +33,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/market/specialists", label: "Specialist Intelligence" },
       { href: "/market/security", label: "Token Security MCIE" },
       { href: "/market/pairs", label: "Pairs & Liquidity" },
+      { href: "/market/multichain", label: "Cross-Chain Intelligence" },
     ],
   },
   {

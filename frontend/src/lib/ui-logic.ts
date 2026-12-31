@@ -129,6 +129,7 @@ const STATIC_ROUTES = new Set([
   "/market/adversarial",
   "/market/security",
   "/market/pairs",
+  "/market/multichain",
   "/wallets",
   "/wallets/new",
   "/wallets/import",

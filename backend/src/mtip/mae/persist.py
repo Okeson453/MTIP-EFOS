@@ -59,6 +59,8 @@ STABLE_FACT_KEYS = (
     "specialist_contract_version",
     "specialist_authorizes_trade",
     "copy_signal_status",
+    "phase8_authorizes_trade",
+    "phase8_live_execution_authorized",
 )
 
 
@@ -350,6 +352,35 @@ class MaeStore:
         ]
         enriched["phase7_live_trading_enabled"] = False
         enriched["phase7_authorizes_trade"] = False
+        from mtip.db.models.multichain import ChainExecutionReadiness, CrossChainOpportunity
+
+        readiness = (
+            await self.session.scalars(
+                select(ChainExecutionReadiness).order_by(ChainExecutionReadiness.chain)
+            )
+        ).all()
+        opportunities = (
+            await self.session.scalars(
+                select(CrossChainOpportunity)
+                .order_by(CrossChainOpportunity.observed_at.desc())
+                .limit(8)
+            )
+        ).all()
+        enriched["phase8_readiness"] = [
+            {
+                "chain": row.chain,
+                "ingestion": row.ingestion,
+                "execution": row.execution,
+                "live_execution_authorized": False,
+            }
+            for row in readiness
+        ]
+        enriched["phase8_opportunities"] = [
+            {"chain": row.chain, "token": row.token, "confidence": str(row.confidence)}
+            for row in opportunities
+        ]
+        enriched["phase8_authorizes_trade"] = False
+        enriched["phase8_live_execution_authorized"] = False
         return enriched
 
     async def recent_same_hash(
