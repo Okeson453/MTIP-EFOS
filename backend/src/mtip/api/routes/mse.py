@@ -30,6 +30,10 @@ class StrategyUpdate(BaseModel):
     is_enabled: bool
 
 
+class LivePromotionRequest(BaseModel):
+    confirmation: str
+
+
 def _strategy_payload(row: TradingStrategy) -> dict[str, Any]:
     return {
         "id": str(row.id),
@@ -306,6 +310,81 @@ async def list_opportunities(
             "Opportunity scores are null and blocked whenever MCIE security or "
             "market-data integrity checks fail."
         ),
+    }
+
+
+@router.get("/tournament")
+async def strategy_tournament(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    from mtip.db.models.trading import StrategyTournamentRun
+
+    rows = (
+        await session.execute(
+            select(StrategyTournamentRun, TradingStrategy)
+            .join(TradingStrategy, TradingStrategy.id == StrategyTournamentRun.strategy_id)
+            .order_by(StrategyTournamentRun.observed_at.desc())
+            .limit(50)
+        )
+    ).all()
+    return {
+        "runs": [
+            {
+                "strategy_id": str(row.strategy_id),
+                "strategy": strategy.name,
+                "stage": row.stage,
+                "paper_eligible": row.paper_eligible,
+                "live_authorized": row.live_authorized,
+                "degraded": row.degraded,
+                "suspended": row.suspended,
+                "evidence": row.evidence,
+                "observed_at": row.observed_at.isoformat(),
+            }
+            for row, strategy in rows
+        ],
+        "empty_reason": None if rows else "No strategy tournament runs have been persisted yet.",
+        "note": (
+            "Tournament promotion can make a strategy paper-eligible. Live promotion requires "
+            "explicit authorization and never rewrites risk limits."
+        ),
+    }
+
+
+@router.post("/strategies/{strategy_id}/promote-live")
+async def promote_strategy_live(
+    strategy_id: UUID,
+    body: LivePromotionRequest,
+    session: AsyncSession = Depends(db_session),
+    principal: Principal = Depends(require_principal),
+) -> dict[str, Any]:
+    principal.require(Permission.CONFIG_WRITE)
+    if body.confirmation != "AUTHORIZE_LIVE_PROMOTION":
+        raise HTTPException(status_code=400, detail="live promotion confirmation required")
+    row = await session.get(TradingStrategy, strategy_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="strategy not found")
+    tournament = (row.performance_history or {}).get("tournament") or {}
+    if not tournament.get("paper_eligible"):
+        raise HTTPException(status_code=409, detail="strategy is not paper-eligible")
+    history = dict(row.performance_history or {})
+    history["live_promotion"] = {
+        "authorized": True,
+        "authorized_by": principal.user.email,
+        "live_trading_enabled": False,
+    }
+    row.performance_history = history
+    await record_audit_event(
+        session,
+        actor=principal.user.email,
+        action="mse.strategy.live_promotion_authorized",
+        resource_type="trading_strategy",
+        resource_id=str(row.id),
+        payload={"live_trading_enabled": False},
+    )
+    await session.commit()
+    return {
+        "strategy_id": str(row.id),
+        "live_authorized": True,
+        "live_trading_enabled": False,
+        "note": "Authorization does not enable live trading or bypass RME.",
     }
 
 

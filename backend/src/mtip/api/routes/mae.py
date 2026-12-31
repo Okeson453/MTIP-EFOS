@@ -178,6 +178,38 @@ async def mae_decision_detail(
     return _decision_payload(row, token)
 
 
+@router.get("/mae/challenges")
+async def mae_challenges(
+    session: AsyncSession = Depends(db_session),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    from mtip.db.models.agents import DecisionCheckerReview
+
+    rows = (
+        await session.scalars(
+            select(DecisionCheckerReview)
+            .order_by(DecisionCheckerReview.observed_at.desc())
+            .limit(limit)
+        )
+    ).all()
+    return {
+        "challenges": [
+            {
+                "token_id": str(row.token_id),
+                "allow": row.allow,
+                "reasons": row.reasons,
+                "observed_at": row.observed_at.isoformat(),
+            }
+            for row in rows
+        ],
+        "empty_reason": None if rows else "No Decision Checker reviews have been persisted yet.",
+        "note": (
+            "The Decision Checker challenges the six-agent handoff. It cannot sign, "
+            "authorize risk, or create a proposal by itself."
+        ),
+    }
+
+
 @router.get("/mae/proposals")
 async def mae_proposals(
     session: AsyncSession = Depends(db_session),

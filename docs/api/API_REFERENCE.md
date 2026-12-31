@@ -42,8 +42,8 @@ Base URL: `http://localhost:8000`. Interactive docs: `/docs`. Most `/api/v1/*` r
 | `/api/v1/mcie` | `/status`, `/scanner`, `/launches`, `/security`, `/security/{mint}`, `/screening`, `/signals` |
 | `/api/v1/htis` | `/status`, `/wallets`, `/rankings`, `/smart-money`, `/jobs`, `/watchlists` |
 | `/api/v1/wie` | `/status`, `/clusters`, `/graph`, `/wallets/{address}`, `/token-links` |
-| `/api/v1/mse` | `/status`, `/strategies`, `/signals`, `/regime`, `/selection`, `/opportunities`, `/comparison` |
-| `/api/v1/mae` | `/status`, `/heartbeats`, `/executions`, `/decisions`, `/proposals`, `/costs`, `POST /runs` |
+| `/api/v1/mse` | `/status`, `/strategies`, `/signals`, `/regime`, `/selection`, `/tournament`, `/opportunities`, `/comparison` |
+| `/api/v1/mae` | `/status`, `/heartbeats`, `/executions`, `/decisions`, `/challenges`, `/proposals`, `/costs`, `POST /runs` |
 | `/api/v1/agents/status` | agent runtime summary |
 | `/api/v1/intelligence` | `/launches`, `/smart-money`, `/consensus`, `/whales`, `/narratives`, `/social`, `/predictive`, `/rankings`, `/cross-chain`, `/adversarial` |
 

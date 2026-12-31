@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Banner, ErrorState, Kpi, PageHeader, StatusBadge } from "@/components/ui/states";
-import { fetchMaeDecisions, fetchMaeExecutions, fetchMaeStatus } from "@/lib/api";
+import { Banner, EmptyState, ErrorState, Kpi, PageHeader, StatusBadge } from "@/components/ui/states";
+import { fetchMaeChallenges, fetchMaeDecisions, fetchMaeExecutions, fetchMaeStatus } from "@/lib/api";
 import { fetchMaeHeartbeats } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
 import { MaeRunButton } from "@/components/agents/MaeRunButton";
@@ -9,18 +9,19 @@ export const dynamic = "force-dynamic";
 
 export default async function AgentsPage() {
   const loaded = await loadPage(async () => {
-    const [status, decisions, executions, heartbeats] = await Promise.all([
+    const [status, decisions, executions, heartbeats, challenges] = await Promise.all([
       fetchMaeStatus(),
       fetchMaeDecisions(),
       fetchMaeExecutions(),
       fetchMaeHeartbeats(),
+      fetchMaeChallenges(),
     ]);
-    return { status, decisions, executions, heartbeats };
+    return { status, decisions, executions, heartbeats, challenges };
   });
   if (!loaded.data) {
     return <ErrorState title="Six-agent command center" detail={loaded.error || "Backend unavailable"} retryHref="/agents" />;
   }
-  const { status, decisions, executions, heartbeats } = loaded.data;
+  const { status, decisions, executions, heartbeats, challenges } = loaded.data;
   return (
     <div className="space-y-5">
       <PageHeader
@@ -98,6 +99,21 @@ export default async function AgentsPage() {
         </table>
         <p className="px-4 py-3 text-xs text-muted-foreground">{executions.executions.length} recent executions loaded.</p>
       </section>
+      <p className="text-xs text-muted-foreground">{challenges.note}</p>
+      {challenges.challenges.length === 0 ? (
+        <EmptyState
+          title="Decision Checker"
+          detail={challenges.empty_reason || "No Decision Checker reviews have been persisted yet."}
+        />
+      ) : (
+        <ul className="space-y-1 text-sm">
+          {challenges.challenges.slice(0, 12).map((row) => (
+            <li key={`${row.token_id}:${row.observed_at}`}>
+              {row.token_id}: {row.allow ? "allow" : "challenge"} · {row.reasons.join(", ") || "none"}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

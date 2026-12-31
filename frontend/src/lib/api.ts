@@ -1435,6 +1435,30 @@ export async function fetchMseSignals(): Promise<{
   return getJson("/api/v1/mse/signals");
 }
 
+export async function fetchMseTournament(): Promise<{
+  runs: {
+    strategy_id: string;
+    strategy: string;
+    stage: string;
+    paper_eligible: boolean;
+    live_authorized: boolean;
+    degraded: boolean;
+    suspended: boolean;
+  }[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/mse/tournament");
+}
+
+export async function fetchMaeChallenges(): Promise<{
+  challenges: { token_id: string; allow: boolean; reasons: string[]; observed_at: string }[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/mae/challenges");
+}
+
 export async function fetchMseSelection(): Promise<{
   selections: {
     token_id: string;

@@ -137,6 +137,7 @@ class MaeOrchestrator:
         facts = self.store.facts_for(
             report, token, integrity=integrity, grok_available=grok_available
         )
+        facts = await self.store.enrich_facts(facts, token.id)
         input_hash = facts_hash(facts)
         if await self.store.recent_same_hash(
             token.id, input_hash, reassess_seconds=self.settings.mae_reassess_seconds
@@ -192,6 +193,24 @@ class MaeOrchestrator:
                 correlation_id=correlation_id,
             )
 
+        from mtip.db.models.agents import DecisionCheckerReview
+        from mtip.mae.decision_checker import challenge_handoff
+
+        challenge = challenge_handoff(history, facts)
+        self.session.add(
+            DecisionCheckerReview(
+                token_id=token.id,
+                correlation_id=correlation_id,
+                allow=bool(challenge["allow"]),
+                reasons=list(challenge["reasons"]),
+                evidence={
+                    "decisions": {name: row.get("decision") for name, row in history.items()},
+                    "independent": True,
+                    "signed": False,
+                },
+                observed_at=utcnow(),
+            )
+        )
         proposal_created = False
         proposal_suspended = True
         executor = history.get("executor") or {}
@@ -207,6 +226,7 @@ class MaeOrchestrator:
             and executor.get("decision") == "propose"
             and (history.get("filter") or {}).get("decision") == "pass"
             and (history.get("risk") or {}).get("decision") == "approve"
+            and challenge["allow"]
         ):
             score = analyst.get("score")
             proposal = await self.store.create_proposal(

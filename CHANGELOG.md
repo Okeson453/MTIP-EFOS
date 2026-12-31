@@ -14,6 +14,8 @@ All notable changes to MTIP are recorded here. The format follows [Keep a Change
 - EOIU Phase 6 AdversarialDetector and MEVGuardian with pre-sign rejection
 - EOIU Phase 7 adaptive MSE strategy selection with spot-venue short blocking
 - EOIU Phase 8 ExitOptimizer and CapitalEfficiency with auditable allocations
+- EOIU Phase 9 StrategyTournament with paper promotion and degradation suspension
+- EOIU Phase 10 MAE fact integration and independent Decision Checker
 
 ## [1.0.0] - 2026-12-24
 
