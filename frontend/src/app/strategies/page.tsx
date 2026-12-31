@@ -6,6 +6,7 @@ import {
   fetchMseSignals,
   fetchMseStrategies,
   fetchMseTournament,
+  fetchTournamentStatus,
 } from "@/lib/api";
 import { loadPage } from "@/lib/page-load";
 import { StrategyBoard } from "@/components/strategies/StrategyBoard";
@@ -19,14 +20,15 @@ export const dynamic = "force-dynamic";
 
 export default async function StrategiesPage() {
   const loaded = await loadPage(async () => {
-    const [strategies, comparison, signals, selection, tournament] = await Promise.all([
+    const [strategies, comparison, signals, selection, tournament, registry] = await Promise.all([
       fetchMseStrategies(),
       fetchMseComparison(),
       fetchMseSignals(),
       fetchMseSelection(),
       fetchMseTournament(),
+      fetchTournamentStatus(),
     ]);
-    return { strategies, comparison, signals, selection, tournament };
+    return { strategies, comparison, signals, selection, tournament, registry };
   });
   if (!loaded.data) {
     return <ErrorState title="Strategies" detail={loaded.error || "Backend unavailable"} retryHref="/strategies" />;
@@ -77,6 +79,34 @@ export default async function StrategiesPage() {
           ))}
         </ul>
       )}
+      <p className="text-xs text-muted-foreground">{loaded.data.registry.note}</p>
+      {loaded.data.registry.registry.length === 0 ? (
+        <EmptyState title="Strategy registry" detail="No Phase 7 registry entries are persisted yet." />
+      ) : (
+        <ul className="space-y-1 text-sm">
+          {loaded.data.registry.registry.map((row) => (
+            <li key={row.strategy_id}>
+              {row.name} · {row.category} · v{row.version} · {row.status}
+            </li>
+          ))}
+        </ul>
+      )}
+      {loaded.data.registry.leaderboard.length === 0 ? (
+        <EmptyState title="Tournament leaderboard" detail="No Phase 7 tournament evaluations are persisted yet." />
+      ) : (
+        <ul className="space-y-1 text-sm">
+          {loaded.data.registry.leaderboard.slice(0, 12).map((row) => (
+            <li key={`${row.strategy_id}-${row.rank}`}>
+              rank {row.rank ?? "unavailable"} · {row.strategy_id} · {row.status} · realized{" "}
+              {String(row.metrics.net_realized_pnl_usd ?? "unavailable")}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Optimization experiments {loaded.data.registry.experiments.length}. Allocation recommendations
+        stay unauthorized until RME reserves capital.
+      </p>
       <p className="text-xs text-muted-foreground">{loaded.data.tournament.note}</p>
       {loaded.data.tournament.runs.length === 0 ? (
         <EmptyState

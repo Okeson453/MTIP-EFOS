@@ -241,6 +241,9 @@ class Settings(BaseSettings):
     predict_interval_seconds: int = 30
     predict_heartbeat_ttl_seconds: int = 180
     predict_max_data_age_seconds: int = 120
+    tournament_enabled: bool = True
+    tournament_interval_seconds: int = 60
+    tournament_heartbeat_ttl_seconds: int = 180
 
     @field_validator(*_OPTIONAL_SECRET_FIELDS, mode="before")
     @classmethod
