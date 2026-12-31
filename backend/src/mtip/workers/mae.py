@@ -25,7 +25,7 @@ from mtip.mae.persist import MaeStore
 logger = get_logger(__name__)
 HEARTBEAT_FILE = Path("/tmp/mtip-mae.heartbeat")  # noqa: S108
 HEARTBEAT_KEY = "mtip:mae:heartbeat"
-CONSUME_TOPICS = ("mtip.mse", "mtip.mcie")
+CONSUME_TOPICS = ("mtip.mse", "mtip.mcie", "mtip.pumpfun")
 
 
 async def run_worker() -> None:

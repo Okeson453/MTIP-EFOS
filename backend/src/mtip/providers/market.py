@@ -6,6 +6,7 @@ from typing import Any
 from urllib.parse import quote
 
 from mtip.config import Settings
+from mtip.providers.errors import ProviderError
 from mtip.providers.http import HttpProvider
 
 
@@ -129,12 +130,27 @@ class PumpFunClient:
             f"{self._base}/coins?offset=0&limit={limit}&sort=created_timestamp"
             "&order=DESC&includeNsfw=false"
         )
-        payload = await self._http.get_json("pumpfun", url)
+        try:
+            payload = await self._http.get_json("pumpfun", url)
+        except ProviderError:
+            # The public newest path has returned HTTP 404. Fall back to the live list
+            # without inventing coins that the live endpoint did not return.
+            return await self.currently_live(limit=limit)
         return payload if isinstance(payload, list) else []
 
     async def coin(self, mint: str) -> dict[str, Any] | None:
-        rows = await self.search(mint, limit=5)
+        try:
+            rows = await self.search(mint, limit=5)
+        except ProviderError:
+            rows = []
         for row in rows:
+            if row.get("mint") == mint:
+                return row
+        try:
+            live = await self.currently_live(limit=50)
+        except ProviderError:
+            return None
+        for row in live:
             if row.get("mint") == mint:
                 return row
         return None
@@ -144,7 +160,19 @@ class PumpFunClient:
             f"{self._base}/coins/search-unrestricted?searchTerm={quote(term)}"
             f"&offset=0&limit={limit}&includeNsfw=false"
         )
-        payload = await self._http.get_json("pumpfun", url)
+        try:
+            payload = await self._http.get_json("pumpfun", url)
+        except ProviderError:
+            live = await self.currently_live(limit=max(limit, 20))
+            needle = term.lower()
+            matched = [
+                row
+                for row in live
+                if needle in str(row.get("mint") or "").lower()
+                or needle in str(row.get("symbol") or "").lower()
+                or needle in str(row.get("name") or "").lower()
+            ]
+            return matched[:limit]
         return payload if isinstance(payload, list) else []
 
 

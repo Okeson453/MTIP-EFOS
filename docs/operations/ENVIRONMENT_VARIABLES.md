@@ -2,6 +2,8 @@
 
 Canonical templates: [`.env.example`](../../.env.example) and [`.env.production.example`](../../.env.production.example). Settings load from `backend/src/mtip/config.py` with prefix `MTIP_`. Empty optional secrets become unset.
 
+Pump.fun worker: `MTIP_PUMPFUN_ENABLED`, `MTIP_PUMPFUN_INTERVAL_SECONDS`, `MTIP_PUMPFUN_HTTP_LIMIT`, `MTIP_PUMPFUN_SIGNATURE_LIMIT`, `MTIP_PUMPFUN_BACKFILL_LIMIT`, `MTIP_PUMPFUN_CURVE_LIMIT`.
+
 ## Runtime
 
 `MTIP_ENVIRONMENT`, `MTIP_LOG_LEVEL`, `MTIP_APP_NAME`, `MTIP_API_HOST`, `MTIP_API_PORT`, `MTIP_CORS_ORIGINS`

@@ -316,6 +316,8 @@ class McieEngine:
             self._safe_list(lambda: self.jupiter.token_search(token.address)),
         )
         pump = gathered[0] if isinstance(gathered[0], dict) else None
+        if pump is None:
+            pump = await self._persisted_pumpfun(token)
         rug = gathered[1] if isinstance(gathered[1], dict) else None
         goplus = gathered[2] if isinstance(gathered[2], dict) else None
         solscan = gathered[3] if isinstance(gathered[3], dict) else None
@@ -1048,6 +1050,55 @@ class McieEngine:
             "migration": migration,
             "venues": venues,
         }
+
+    async def _persisted_pumpfun(self, token: Token) -> dict[str, Any] | None:
+        from mtip.db.models.pumpfun import PumpfunBondingCurve, PumpfunToken
+
+        row = await self.session.scalar(
+            select(PumpfunToken).where(PumpfunToken.mint == token.address)
+        )
+        if row is None:
+            return None
+        payload: dict[str, Any] = {
+            "mint": row.mint,
+            "creator": row.creator_wallet,
+            "name": row.name,
+            "symbol": row.symbol,
+            "metadata_uri": row.metadata_uri,
+            "bonding_curve": row.bonding_curve,
+            "associated_bonding_curve": row.associated_bonding_curve,
+            "complete": row.complete,
+            "pump_swap_pool": row.pumpswap_pool,
+            "source": "pumpfun-persisted",
+        }
+        if row.bonding_curve:
+            curve = await self.session.scalar(
+                select(PumpfunBondingCurve).where(
+                    PumpfunBondingCurve.bonding_curve == row.bonding_curve
+                )
+            )
+            if curve is not None:
+                payload["virtual_sol_reserves"] = (
+                    int(curve.virtual_sol_reserves)
+                    if curve.virtual_sol_reserves is not None
+                    else None
+                )
+                payload["virtual_token_reserves"] = (
+                    int(curve.virtual_token_reserves)
+                    if curve.virtual_token_reserves is not None
+                    else None
+                )
+                payload["real_sol_reserves"] = (
+                    int(curve.real_sol_reserves) if curve.real_sol_reserves is not None else None
+                )
+                payload["real_token_reserves"] = (
+                    int(curve.real_token_reserves)
+                    if curve.real_token_reserves is not None
+                    else None
+                )
+                if curve.complete is not None:
+                    payload["complete"] = curve.complete
+        return payload
 
     async def _safe(self, factory: Any) -> Any:
         try:

@@ -1739,3 +1739,74 @@ export async function fetchHreShadow(): Promise<{
 }> {
   return getJson("/api/v1/hre/shadow");
 }
+
+export type PumpfunStatus = {
+  heartbeat_ok: boolean;
+  provider_status: string;
+  tokens: number;
+  trades: number;
+  failed_events: number;
+  empty_reason: string | null;
+};
+
+export type PumpfunLaunch = {
+  mint: string;
+  creator_wallet: string | null;
+  name: string | null;
+  symbol: string | null;
+  bonding_curve: string | null;
+  complete: boolean | null;
+  lifecycle: string;
+  pumpswap_pool: string | null;
+  last_observed_at: string | null;
+};
+
+export async function fetchPumpfunStatus(): Promise<PumpfunStatus> {
+  return getJson("/api/v1/pumpfun/status");
+}
+
+export async function fetchPumpfunLaunches(): Promise<{
+  launches: PumpfunLaunch[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/pumpfun/launches");
+}
+
+export async function fetchPumpfunToken(mint: string): Promise<{
+  token: PumpfunLaunch & { metadata_uri: string | null; create_signature: string | null };
+  curve: {
+    progress: string | null;
+    price_sol: string | null;
+    complete: boolean | null;
+    stale: boolean;
+    virtual_sol_reserves: string | null;
+    virtual_token_reserves: string | null;
+    real_sol_reserves: string | null;
+    real_token_reserves: string | null;
+    observed_at: string;
+  } | null;
+  trades: {
+    signature: string;
+    wallet: string | null;
+    side: string;
+    token_amount: string | null;
+    sol_amount_lamports: string | null;
+    status: string;
+  }[];
+  creator: {
+    wallet: string;
+    launch_count: number;
+    graduated_count: number;
+    related_wallet_count: number;
+    assessment: string;
+    evidence: { note?: string };
+  } | null;
+  graduation: {
+    status: string;
+    destination_pool: string | null;
+    pumpswap_available: boolean | null;
+  } | null;
+  pool: { pool_address: string; verified: boolean; quote_mint: string | null } | null;
+}> {
+  return getJson(`/api/v1/pumpfun/tokens/${encodeURIComponent(mint)}`);
+}

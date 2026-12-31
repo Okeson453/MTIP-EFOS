@@ -237,6 +237,15 @@ class SolanaAdapter:
         value = result.get("value") if isinstance(result, dict) else None
         return value if isinstance(value, dict) else None
 
+    async def get_parsed_account_raw(self, address: str) -> dict[str, Any] | None:
+        """Return a base64 account payload for program-owned accounts."""
+        result = await self._rpc.call(
+            "getAccountInfo",
+            [address, {"encoding": "base64", "commitment": "confirmed"}],
+        )
+        value = result.get("value") if isinstance(result, dict) else None
+        return value if isinstance(value, dict) else None
+
     async def get_token_largest_accounts(self, mint: str) -> list[dict[str, Any]] | None:
         """Return largest token accounts, or None when the RPC refuses the indexed call."""
         try:

@@ -25,6 +25,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/market/scanner", label: "Live Token Scanner" },
       { href: "/market/directory", label: "Token Directory" },
       { href: "/market/launches", label: "New Launches" },
+      { href: "/market/pumpfun", label: "Pump.fun Intelligence" },
       { href: "/market/whales", label: "Whale Tracker" },
       { href: "/market/narratives", label: "Narrative Hunter" },
       { href: "/market/predictive", label: "Predictive Intelligence" },

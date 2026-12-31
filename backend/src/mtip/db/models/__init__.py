@@ -50,6 +50,15 @@ from mtip.db.models.intel import (
 from mtip.db.models.market import LiquidityPool, Token, TokenLaunch, TokenPerformance, TradingPair
 from mtip.db.models.mcie import DiscoverySignal, McieScreeningConfig, TokenIntelligenceReport
 from mtip.db.models.mse import MarketRegimeSnapshot, OpportunityScoreHistory
+from mtip.db.models.pumpfun import (
+    PumpfunBondingCurve,
+    PumpfunCreator,
+    PumpfunEvent,
+    PumpfunGraduation,
+    PumpfunPool,
+    PumpfunToken,
+    PumpfunTrade,
+)
 from mtip.db.models.research import (
     HistoricalBacktest,
     PaperAccount,
@@ -185,6 +194,13 @@ __all__ = [
     "CrossChainLink",
     "AdversarialAssessment",
     "MevAssessment",
+    "PumpfunBondingCurve",
+    "PumpfunCreator",
+    "PumpfunEvent",
+    "PumpfunGraduation",
+    "PumpfunPool",
+    "PumpfunToken",
+    "PumpfunTrade",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",

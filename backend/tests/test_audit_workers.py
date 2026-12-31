@@ -24,6 +24,7 @@ WORKER_FLAGS = {
     "mtip.workers.aal": "aal_enabled",
     "mtip.workers.mcie": "mcie_enabled",
     "mtip.workers.ingestion": "ingestion_enabled",
+    "mtip.workers.pumpfun": "pumpfun_enabled",
     "mtip.workers.deployment": "deployment_enabled",
 }
 

@@ -7,6 +7,7 @@ All notable changes to MTIP are recorded here. The format follows [Keep a Change
 ### Added
 
 - Phase 0 repository audit, capability matrix, security report, performance report, and implementation plan for the trading-intelligence upgrade
+- Phase 1 Pump.fun intelligence: on-chain create/buy/sell decoding, bonding-curve monitoring, creator evidence, graduation and PumpSwap verification, APIs, and dashboard views
 - EOIU Phase 1 repository audit, capability gap matrix, and security/accounting remediation
 - EOIU Phase 2 LaunchHunter, SmartMoneyMapper, and WhaleTracker as deterministic extensions of MCIE, HTIS, and WIE
 - EOIU Phase 3 NarrativeHunter and SocialAuthenticity with fail-closed social evidence

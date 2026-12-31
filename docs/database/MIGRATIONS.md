@@ -32,6 +32,7 @@ Alembic lives in `backend/alembic`. The backend container runs `alembic upgrade 
 | `0024_eoiu_phase8_capital` | Exit optimization events and capital allocations |
 | `0025_eoiu_phase9_tournament` | Strategy tournament runs |
 | `0026_eoiu_phase10_checker` | Decision Checker reviews |
+| `0027_pumpfun_intelligence` | Pump.fun tokens, curves, trades, creators, graduations, pools, events |
 
 ## Commands
 
