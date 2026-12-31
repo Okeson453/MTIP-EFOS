@@ -33,6 +33,7 @@ def score_opportunity(
     wallet_reliability: Decimal | None = None,
     exit_liquidity_usd: Decimal | None = None,
     adversarial_high_risk: bool = False,
+    adversarial_assessed: bool = True,
     weights: dict[str, Decimal] | None = None,
 ) -> dict[str, Any]:
     reasons: list[str] = []
@@ -48,6 +49,8 @@ def score_opportunity(
         reasons.append("volume is unverified")
     if social_verdict == "artificial":
         reasons.append("social authenticity verdict is artificial")
+    if not adversarial_assessed:
+        reasons.append("adversarial assessment is missing")
     if adversarial_high_risk:
         reasons.append("adversarial market risk is high")
     if reasons:
@@ -91,10 +94,29 @@ def score_opportunity(
     if social_verdict == "observed":
         components["social"] = "0.70"
         default_weights["social"] = Decimal("0.05")
-    if lifecycle_stage in {"launch", "accumulation", "expansion"}:
-        components["lifecycle"] = "0.80" if lifecycle_stage != "launch" else "0.60"
+    if lifecycle_stage in {
+        "launch",
+        "newly_launched",
+        "early_bonding_curve",
+        "developing_bonding_curve",
+        "accumulation",
+        "expansion",
+        "expanding",
+        "graduated",
+        "pumpswap_active",
+        "near_graduation",
+    }:
+        components["lifecycle"] = (
+            "0.60" if lifecycle_stage in {"launch", "newly_launched"} else "0.80"
+        )
         default_weights["lifecycle"] = Decimal("0.05")
-    elif lifecycle_stage in {"distribution", "decline"}:
+    elif lifecycle_stage in {
+        "distribution",
+        "distributing",
+        "decline",
+        "declining",
+        "abandoned_or_inactive",
+    }:
         components["lifecycle"] = "0.20"
         default_weights["lifecycle"] = Decimal("0.05")
     if wallet_reliability is not None:

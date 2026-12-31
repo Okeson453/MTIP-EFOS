@@ -24,4 +24,4 @@ QUOTE_MINTS = frozenset(
     }
 )
 
-WINDOWS = ("30d", "90d", "lifetime")
+WINDOWS = ("7d", "30d", "90d", "lifetime")

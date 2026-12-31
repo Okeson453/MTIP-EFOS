@@ -56,6 +56,8 @@ STABLE_FACT_KEYS = (
     "pumpfun_curve_progress",
     "pumpfun_complete",
     "pumpfun_creator",
+    "specialist_contract_version",
+    "specialist_authorizes_trade",
 )
 
 
@@ -225,6 +227,33 @@ class MaeStore:
         enriched["pumpfun_curve_progress"] = (
             str(curve.progress) if curve is not None and curve.progress is not None else None
         )
+        from mtip.db.models.specialists import SpecialistOutput
+        from mtip.intel.contract import CONTRACT_VERSION, MAE_ROUTING
+
+        outputs = (
+            await self.session.scalars(
+                select(SpecialistOutput).where(
+                    (SpecialistOutput.token_id == token_id) | (SpecialistOutput.token_id.is_(None))
+                )
+            )
+        ).all()
+        by_component = {
+            row.component: {
+                "result": row.result,
+                "confidence": str(row.confidence) if row.confidence is not None else None,
+                "data_freshness": row.data_freshness,
+                "warnings": row.warnings,
+                "recommended_next_action": row.recommended_next_action,
+                "authorizes_trade": False,
+            }
+            for row in outputs
+        }
+        enriched["specialist_contract_version"] = CONTRACT_VERSION
+        enriched["specialist_authorizes_trade"] = False
+        enriched["specialist_outputs"] = by_component
+        enriched["mae_specialist_routing"] = {
+            agent: list(names) for agent, names in MAE_ROUTING.items()
+        }
         return enriched
 
     async def recent_same_hash(

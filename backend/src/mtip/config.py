@@ -223,6 +223,10 @@ class Settings(BaseSettings):
     pumpfun_signature_limit: int = 25
     pumpfun_backfill_limit: int = 50
     pumpfun_curve_limit: int = 25
+    specialist_enabled: bool = True
+    specialist_interval_seconds: int = 60
+    specialist_heartbeat_ttl_seconds: int = 180
+    specialist_retention_days: int = 90
 
     @field_validator(*_OPTIONAL_SECRET_FIELDS, mode="before")
     @classmethod

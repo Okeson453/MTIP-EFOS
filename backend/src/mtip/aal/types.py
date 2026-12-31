@@ -26,6 +26,7 @@ AAL_NOTE = (
 WORKER_HEARTBEATS: tuple[tuple[str, str], ...] = (
     ("ingestion", "mtip:ingestion:heartbeat"),
     ("pumpfun", "mtip:pumpfun:heartbeat"),
+    ("specialists", "mtip:specialists:heartbeat"),
     ("mcie", "mtip:mcie:heartbeat"),
     ("htis", "mtip:htis:heartbeat"),
     ("wie", "mtip:wie:heartbeat"),

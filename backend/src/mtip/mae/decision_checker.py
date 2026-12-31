@@ -43,6 +43,10 @@ def challenge_handoff(
         reasons.append("consensus_must_not_auto_trade")
     if facts.get("predictive_influence_live") is True:
         reasons.append("predictive_model_must_not_influence_live")
+    if facts.get("specialist_authorizes_trade") is True:
+        reasons.append("specialist_must_not_authorize_trade")
+    if executor.get("decision") == "propose" and facts.get("specialist_authorizes_trade") is True:
+        reasons.append("executor_received_specialist_authorization")
     return {
         "allow": not reasons,
         "decision": "allow" if not reasons else "challenge",

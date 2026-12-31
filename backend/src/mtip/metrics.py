@@ -75,6 +75,22 @@ NEW_TRADES_ELIGIBLE = Gauge(
     "mtip_new_trades_eligible",
     "1 when new trades are allowed by the data-integrity gate.",
 )
+SPECIALIST_LATENCY = Histogram(
+    "mtip_specialist_duration_seconds",
+    "Specialist processing latency in seconds.",
+    ["component"],
+    buckets=(0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 15.0),
+)
+SPECIALIST_ERRORS = Counter(
+    "mtip_specialist_errors_total",
+    "Specialist processing failures.",
+    ["component"],
+)
+SPECIALIST_OUTPUTS = Counter(
+    "mtip_specialist_outputs_total",
+    "Specialist outputs persisted.",
+    ["component"],
+)
 
 
 def metrics_payload() -> tuple[bytes, str]:
