@@ -1,19 +1,37 @@
 import Link from "next/link";
 import { Banner, EmptyState, ErrorState, Kpi, PageHeader, StatusBadge } from "@/components/ui/states";
+import { SignalChart } from "@/components/ui/SignalChart";
 import {
   fetchAalStatus,
+  fetchCapitalStatus,
   fetchDashboardStatus,
   fetchDeploymentReadiness,
   fetchHrePaper,
   fetchMaeStatus,
   fetchMseOpportunities,
+  fetchMseStrategies,
   formatDashboardMetric,
   formatUsd,
   tokenLabel,
 } from "@/lib/api";
+import { fetchRmeExposure, fetchTaePerformance } from "@/lib/more-api";
 import { loadPage } from "@/lib/page-load";
 
 export const dynamic = "force-dynamic";
+
+function metric(value: unknown): string {
+  if (value === null || value === undefined || value === "") {
+    return "unavailable";
+  }
+  if (typeof value === "object") {
+    const record = value as { value?: unknown; state?: unknown; available?: unknown };
+    if (record.available === false || record.value === null || record.value === undefined) {
+      return typeof record.state === "string" ? record.state : "unavailable";
+    }
+    return metric(record.value);
+  }
+  return String(value);
+}
 
 export default async function OverviewPage({
   searchParams,
@@ -22,48 +40,84 @@ export default async function OverviewPage({
 }) {
   const chain = (await searchParams).chain || "all";
   const loaded = await loadPage(async () => {
-    const [dashboard, mae, opportunities, paper, alerts, readiness] = await Promise.all([
-      fetchDashboardStatus(),
-      fetchMaeStatus(),
-      fetchMseOpportunities(),
-      fetchHrePaper(),
-      fetchAalStatus(),
-      fetchDeploymentReadiness(),
-    ]);
-    return { dashboard, mae, opportunities, paper, alerts, readiness };
+    const [dashboard, mae, opportunities, paper, alerts, readiness, capital, paperPerf, exposure, strategies] =
+      await Promise.all([
+        fetchDashboardStatus(),
+        fetchMaeStatus(),
+        fetchMseOpportunities(),
+        fetchHrePaper(),
+        fetchAalStatus(),
+        fetchDeploymentReadiness(),
+        fetchCapitalStatus(),
+        fetchTaePerformance("paper"),
+        fetchRmeExposure(),
+        fetchMseStrategies(),
+      ]);
+    return { dashboard, mae, opportunities, paper, alerts, readiness, capital, paperPerf, exposure, strategies };
   });
 
   if (!loaded.data) {
     return <ErrorState title="Executive Overview" detail={loaded.error || "Backend unavailable"} retryHref="/" />;
   }
 
-  const { dashboard, mae, opportunities, paper, alerts, readiness } = loaded.data;
+  const { dashboard, mae, opportunities, paper, alerts, readiness, capital, paperPerf, exposure, strategies } =
+    loaded.data;
   const scored = opportunities.opportunities.filter(
     (row) => row.opportunity_status === "scored" && (chain === "all" || row.chain === chain),
   );
+  const accounting = capital.accounting;
+  const daily = capital.daily;
+  const chart = capital.compounding_events.map((row, index) => ({
+    label: row.observed_at || String(index),
+    value:
+      row.compounded_capital_usd != null && Number.isFinite(Number(row.compounded_capital_usd))
+        ? Number(row.compounded_capital_usd)
+        : null,
+  }));
 
   return (
     <div className="space-y-5">
       <PageHeader
         kicker="Command"
-        title="Executive Overview"
-        detail={`Live platform state from persisted backend snapshots. Missing prices, scores, and live PnL stay unavailable. Chain filter ${chain}.`}
+        title="Trading control center"
+        detail={`Backend snapshots only. Missing prices, scores, and live PnL stay unavailable. Chain filter ${chain}. Paper, shadow, and live books stay separate.`}
       />
       <Banner tone={readiness.ready ? "up" : "warn"}>
-        Live readiness {readiness.ready ? "ready" : "blocked"} · mode {readiness.mode} · broadcast{" "}
+        Mode {dashboard.trading_mode} · live readiness {readiness.ready ? "ready" : "blocked"} · broadcast{" "}
         {readiness.live_broadcast_allowed ? "allowed" : "blocked"}
         {readiness.blocked_reasons.length ? ` · ${readiness.blocked_reasons.join(", ")}` : ""}
       </Banner>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi label="Total equity" value={metric(accounting.current_equity_usd)} hint="paper accounting snapshot" />
+        <Kpi label="Available capital" value={metric(accounting.available_trading_capital_usd)} hint="backend accounting" />
+        <Kpi label="Reserved capital" value={metric(accounting.reserved_capital_usd)} hint="open reservations" />
+        <Kpi label="Protected reserve" value={metric(accounting.protected_reserve_usd)} hint="not deployable" />
+        <Kpi label="Realized net PnL" value={metric(accounting.realized_net_pnl_usd)} hint="paper realized, not live" />
+        <Kpi label="Unrealized PnL" value={metric(accounting.unrealized_pnl_usd)} hint="never treated as realized" />
         <Kpi
-          label="Market"
-          value={String(dashboard.market.tokens)}
-          hint={`${dashboard.market.reliable ? "reliable" : "unreliable"} · ${dashboard.market.pairs} pairs`}
+          label="Daily net return"
+          value={daily.daily_net_return_pct == null ? "unavailable" : String(daily.daily_net_return_pct)}
+          hint="start-of-day equity"
         />
-        <Kpi label="Opportunity scored" value={String(dashboard.scores.opportunity_scored)} hint={`blocked ${dashboard.scores.opportunity_blocked}`} />
-        <Kpi label="Live PnL" value={formatDashboardMetric(dashboard.portfolio.live_pnl)} hint="never inferred from paper" />
-        <Kpi label="Paper value" value={formatDashboardMetric(dashboard.portfolio.paper_value)} hint="label paper" />
+        <Kpi label="Live PnL" value={formatDashboardMetric(dashboard.portfolio.live_pnl)} hint="unavailable until verified live fills" />
+        <Kpi label="Paper positions" value={String(dashboard.portfolio.paper_positions)} hint="paper book" />
+        <Kpi label="Live positions" value={String(dashboard.portfolio.live_positions)} hint="live book" />
+        <Kpi
+          label="Win rate"
+          value={metric(paperPerf.performance.win_rate ?? paperPerf.pnl.win_rate?.value)}
+          hint={`paper · ${paperPerf.pnl.win_rate?.state ?? "see performance book"}`}
+        />
+        <Kpi
+          label="Max drawdown"
+          value={metric(paperPerf.performance.max_drawdown ?? paperPerf.pnl.max_drawdown?.value)}
+          hint="paper book"
+        />
+        <Kpi label="Active strategies" value={String(strategies.strategies.filter((row) => row.is_enabled).length)} />
+        <Kpi label="Chain exposure" value={metric(exposure.exposure_usd ?? exposure.total_exposure_usd)} hint="RME exposure" />
+        <Kpi label="System health" value={dashboard.health.status} hint={`stale workers ${dashboard.health.stale_workers.length}`} />
+        <Kpi label="Market feed" value={dashboard.market.reliable ? "reliable" : "unreliable"} hint={dashboard.market.heartbeat_ok ? "heartbeat fresh" : "heartbeat stale"} />
       </section>
+      <SignalChart title="Compounded capital history" points={chart} />
       <section className="rounded border border-border bg-card p-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-medium">Six-agent status</h2>

@@ -27,6 +27,7 @@ test("terminal exposes the six Obsidian Signal navigation groups", () => {
     "Strategies",
     "Backtesting Lab",
     "Paper Trading",
+    "Position Management",
     "Live Execution & Orders",
     "Portfolio & Accounting TAE",
     "Risk Console RME",
@@ -38,7 +39,7 @@ test("terminal exposes the six Obsidian Signal navigation groups", () => {
   for (const label of labels) {
     assert.match(navSource, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
-  assert.equal(labels.length, 28);
+  assert.equal(labels.length, 29);
 });
 
 test("navigation source contains no fabricated market figures", () => {

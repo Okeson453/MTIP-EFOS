@@ -2,6 +2,7 @@ import Link from "next/link";
 import { EmptyState, ErrorState, Kpi, PageHeader } from "@/components/ui/states";
 import { fetchCopyTradeStatus } from "@/lib/api";
 import { loadPage } from "@/lib/page-load";
+import { CopyConfigForm } from "@/components/copytrade/CopyConfigForm";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ export default async function CopyTradePage() {
         <Kpi label="Established" value={String(established.length)} />
         <Kpi label="Emerging" value={String(emerging.length)} />
       </section>
+      <CopyConfigForm mode={data.config.mode} enabled={data.config.enabled} />
       <section className="rounded border border-border bg-card p-4">
         <h2 className="text-sm font-medium">Wallet discovery and reliability</h2>
         {data.wallets.length === 0 ? (
