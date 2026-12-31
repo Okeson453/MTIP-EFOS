@@ -1,8 +1,8 @@
 # Phase 4 — Adaptive profit capture and dynamic position management
 
 Date: 2026-12-31  
-Stack parent: Phase 3 copy trading on `cursor/phase-3-copy-trading-3e7e`  
-Phase 3 PR #21 was open and CI was still running when this phase started.
+Baseline: `main` after Phase 3 merge `9ae6402`  
+Phase 3 remaining limits stay documented in `docs/audits/PHASE_3_COPY_TRADING.md`.
 
 A paper decision or simulated fill is not live exit execution. Displayed token marks are not treated as executable proceeds.
 
@@ -44,7 +44,7 @@ A paper decision or simulated fill is not live exit execution. Displayed token m
 
 ## Remaining blockers
 
-- Phase 3 acceptance is still waiting on CI.
+- Phase 3 merged, but live copy execution and public quote coverage remain partial or blocked.
 - Jupiter sell quotes can be rate-limited or unavailable; missing quotes flag RECOVERY_REQUIRED.
 - Token decimals are required to size a raw sell quote.
 - On-chain balance reconciliation and live exits remain blocked.
@@ -52,7 +52,7 @@ A paper decision or simulated fill is not live exit execution. Displayed token m
 
 ## Deployment
 
-1. Stack on or merge Phase 3.
+1. Deploy from `main` after Phase 3.
 2. `alembic upgrade head` to `0030_adaptive_profit`.
 3. Start `profit` or `python -m mtip.workers.profit`.
 4. Inspect `GET /api/v1/profit/status`.
