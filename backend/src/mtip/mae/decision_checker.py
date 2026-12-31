@@ -49,6 +49,8 @@ def challenge_handoff(
         reasons.append("phase8_must_not_authorize_trade")
     if facts.get("phase8_live_execution_authorized") is True:
         reasons.append("phase8_must_not_authorize_live_execution")
+    if facts.get("phase9_authorizes_trade") is True:
+        reasons.append("phase9_must_not_authorize_trade")
     if executor.get("decision") == "propose" and facts.get("specialist_authorizes_trade") is True:
         reasons.append("executor_received_specialist_authorization")
     return {

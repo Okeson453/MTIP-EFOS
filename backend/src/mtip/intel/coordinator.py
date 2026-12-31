@@ -1302,11 +1302,20 @@ class SpecialistCoordinator:
             or 0
         )
         capital = limits.paper_capital_usd
+        from mtip.db.models.capital import PortfolioAccountingSnapshot
+
+        snapshot = await self.session.scalar(
+            select(PortfolioAccountingSnapshot)
+            .order_by(PortfolioAccountingSnapshot.observed_at.desc())
+            .limit(1)
+        )
+        if snapshot is not None and snapshot.compounded_capital_usd is not None:
+            capital = Decimal(snapshot.compounded_capital_usd)
         allocation = allocate_capital(
             available_usd=capital,
             reserved_usd=reserved_usd,
             requested_usd=(capital * limits.max_position_pct) if capital is not None else None,
-            liquidity_usd=Decimal("50000") if capital is not None else None,
+            liquidity_usd=None,
             open_positions=open_positions,
             max_positions=limits.max_concurrent_positions,
             token_exposure_usd=Decimal("0"),
