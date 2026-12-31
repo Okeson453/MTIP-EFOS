@@ -48,6 +48,7 @@ class TaeEngine:
         self.publisher = publisher
         self.redis = redis
         self.store = TaeStore(session)
+        self._incomplete_books: set[str] = set()
 
     async def run_cycle(self) -> dict[str, Any]:
         as_of = utcnow()
@@ -480,8 +481,15 @@ class TaeEngine:
         del marked_value
         now = utcnow()
         starts = period_starts(now)
-        realized = window_pnl(lots, since=None)
-        performance = performance_from_lots(lots, capital=drawdown_capital, book=book)
+        if book in self._incomplete_books:
+            realized = unavailable(
+                "unavailable",
+                reason="FIFO matching skipped incomplete fills; realized PnL stays unavailable",
+            )
+            performance = performance_from_lots([], capital=drawdown_capital, book=book)
+        else:
+            realized = window_pnl(lots, since=None)
+            performance = performance_from_lots(lots, capital=drawdown_capital, book=book)
         return {
             "book": book,
             "result_label": RESULT_LABELS[book],
@@ -570,7 +578,11 @@ class TaeEngine:
             }
             for row in trades
         ]
-        lots, _skipped = match_fifo(fills)
+        lots, skipped = match_fifo(fills)
+        if skipped:
+            self._incomplete_books.add("paper")
+            return []
+        self._incomplete_books.discard("paper")
         return lots
 
     async def _shadow_lots(self) -> list[ClosedLot]:
@@ -591,7 +603,11 @@ class TaeEngine:
             }
             for row in trades
         ]
-        lots, _skipped = match_fifo(fills)
+        lots, skipped = match_fifo(fills)
+        if skipped:
+            self._incomplete_books.add("shadow")
+            return []
+        self._incomplete_books.discard("shadow")
         return lots
 
     async def _live_lots(self) -> list[ClosedLot]:
@@ -630,7 +646,11 @@ class TaeEngine:
                     "realized_slippage_bps": _verified_realized_slippage(order, receipt),
                 }
             )
-        lots, _skipped = match_fifo(fills)
+        lots, skipped = match_fifo(fills)
+        if skipped:
+            self._incomplete_books.add("live")
+            return []
+        self._incomplete_books.discard("live")
         return lots
 
     async def _live_ledger(

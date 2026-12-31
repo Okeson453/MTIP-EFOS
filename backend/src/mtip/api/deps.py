@@ -107,8 +107,12 @@ async def optional_principal(
     user = await _load_user(session, str(payload["sub"]))
     if user is None or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="unknown user")
+    if not payload.get("jti"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="token session identifier required"
+        )
     auth_session = await load_active_session(session, payload.get("jti"))
-    if payload.get("jti") and auth_session is None:
+    if auth_session is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="session expired or revoked"
         )
@@ -166,7 +170,7 @@ async def authenticate_websocket_token(
     user = await _load_user(session, str(payload["sub"]))
     if user is None or not user.is_active:
         return None
-    if payload.get("jti") and await load_active_session(session, payload.get("jti")) is None:
+    if not payload.get("jti") or await load_active_session(session, payload.get("jti")) is None:
         return None
     roles = [assignment.role.name for assignment in user.roles]
     return Principal(user, roles, session_jti=payload.get("jti"))

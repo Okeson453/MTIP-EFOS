@@ -22,6 +22,7 @@ Alembic lives in `backend/alembic`. The backend container runs `alembic upgrade 
 | `0014_audit_remediation` | Auth sessions, API-key scopes, signer binding, risk reservations, equity snapshots, nonce reservations |
 | `0015_nonce_reservation_indexes` | Partial unique index so released nonces can be reused |
 | `0016_performance_indexes` | Query-aligned indexes for dashboard, scanner, wallet, graph, and price lookups |
+| `0017_eoiu_phase1_integrity` | Unique signed signing nonces and one order per proposal |
 
 ## Commands
 

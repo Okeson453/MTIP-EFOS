@@ -126,10 +126,9 @@ class AuthenticationMiddleware(BaseHTTPMiddleware):
                     payload = decode_access_token(token, settings)
                     if payload.get("token_use") not in {None, "access"}:
                         return JSONResponse({"detail": "authentication required"}, status_code=401)
-                    if (
-                        payload.get("jti")
-                        and await load_active_session(session, str(payload.get("jti"))) is None
-                    ):
+                    if not payload.get("jti"):
+                        return JSONResponse({"detail": "authentication required"}, status_code=401)
+                    if await load_active_session(session, str(payload.get("jti"))) is None:
                         return JSONResponse(
                             {"detail": "session expired or revoked"}, status_code=401
                         )

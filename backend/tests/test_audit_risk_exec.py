@@ -35,7 +35,7 @@ def test_live_fill_price_and_fees_fail_closed_when_missing() -> None:
     assert _order_fill_price(priced) == Decimal("1.25")
     assert _order_fees_usd(priced, None) == Decimal("0.02")
     derived = SimpleNamespace(route={"size_usd": "10"}, filled_qty=Decimal("4"))
-    assert _order_fill_price(derived) == Decimal("2.50000000")
+    assert _order_fill_price(derived) is None
 
 
 def test_paper_realized_pnl_ignores_open_lots_and_requires_fees() -> None:

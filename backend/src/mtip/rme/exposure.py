@@ -210,7 +210,16 @@ async def _daily_loss(
     return loss_pct, "realized_paper_trades"
 
 
+def _lifetime_realized_from_paper_trades(trades: list[PaperTrade]) -> Decimal | None:
+    daily_or_none = _paper_lots_realized(trades, today_only=False)
+    return daily_or_none
+
+
 def _realized_from_paper_trades(trades: list[PaperTrade]) -> Decimal | None:
+    return _paper_lots_realized(trades, today_only=True)
+
+
+def _paper_lots_realized(trades: list[PaperTrade], *, today_only: bool) -> Decimal | None:
     if not trades:
         return Decimal("0")
     fills: list[dict[str, Any]] = []
@@ -232,11 +241,13 @@ def _realized_from_paper_trades(trades: list[PaperTrade]) -> Decimal | None:
     lots, skipped = match_fifo(fills)
     if skipped:
         return None
-    start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    closed_today = [lot for lot in lots if lot.closed_at >= start]
-    if not closed_today:
+    selected = lots
+    if today_only:
+        start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        selected = [lot for lot in lots if lot.closed_at >= start]
+    if not selected:
         return Decimal("0")
-    return sum((lot.pnl_usd for lot in closed_today), Decimal("0"))
+    return sum((lot.pnl_usd for lot in selected), Decimal("0"))
 
 
 async def _realized_live_today(store: RmeStore) -> tuple[Decimal | None, str]:
@@ -282,6 +293,43 @@ async def _realized_live_today(store: RmeStore) -> tuple[Decimal | None, str]:
     return sum((lot.pnl_usd for lot in closed_today), Decimal("0")), "realized_live_fills"
 
 
+async def _realized_live_lifetime(store: RmeStore) -> tuple[Decimal | None, str]:
+    today, source = await _realized_live_today(store)
+    if today is None:
+        return None, source
+    orders = await store.live_filled_orders()
+    if not orders:
+        return Decimal("0"), source
+    fills: list[dict[str, Any]] = []
+    for order in orders:
+        receipt = await store.receipt_for_order(order.id)
+        if receipt is not None and receipt.confirmation_status in {"failed", "dropped"}:
+            continue
+        price = _order_fill_price(order)
+        fees = _order_fees_usd(order, receipt)
+        executed_at = order.confirmed_at or order.submitted_at
+        quantity = Decimal(order.filled_qty or 0)
+        if price is None or fees is None or executed_at is None or quantity <= 0:
+            return None, "realized_pnl_unavailable"
+        fills.append(
+            {
+                "id": order.id,
+                "token_id": order.token_id,
+                "side": order.side,
+                "quantity": quantity,
+                "price_usd": price,
+                "fees_usd": fees,
+                "executed_at": executed_at,
+            }
+        )
+    lots, skipped = match_fifo(fills)
+    if skipped:
+        return None, "realized_pnl_unavailable"
+    if not lots:
+        return Decimal("0"), "realized_live_fills"
+    return sum((lot.pnl_usd for lot in lots), Decimal("0")), "realized_live_fills"
+
+
 def _order_fill_price(order: Order) -> Decimal | None:
     route = order.route or {}
     for key in ("fill_price_usd", "price_usd", "avg_fill_price_usd"):
@@ -291,14 +339,8 @@ def _order_fill_price(order: Order) -> Decimal | None:
             except Exception:  # noqa: BLE001
                 return None
             return price if price > 0 else None
-    size = route.get("size_usd")
-    qty = Decimal(order.filled_qty or 0)
-    if size is None or qty <= 0:
-        return None
-    try:
-        return (Decimal(str(size)) / qty).quantize(Decimal("0.00000001"))
-    except Exception:  # noqa: BLE001
-        return None
+    # Requested notional is not a verified fill price.
+    return None
 
 
 def _order_fees_usd(order: Order, receipt: TransactionReceipt | None) -> Decimal | None:
@@ -338,12 +380,12 @@ async def _drawdown(
         unrealized += (price - Decimal(position.avg_entry_price_usd)) * Decimal(position.quantity)
     realized = Decimal("0")
     if mode == "paper":
-        paper = _realized_from_paper_trades(await store.filled_paper_trades())
+        paper = _lifetime_realized_from_paper_trades(await store.filled_paper_trades())
         if paper is None:
             return None, "realized_pnl_unavailable"
         realized = paper
     elif mode == "live":
-        live, _source = await _realized_live_today(store)
+        live, _source = await _realized_live_lifetime(store)
         if live is None and positions:
             return None, "realized_pnl_unavailable"
         realized = live or Decimal("0")

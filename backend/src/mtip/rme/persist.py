@@ -39,7 +39,7 @@ from mtip.db.models.trading import (
 )
 from mtip.db.models.wallets import WalletClusterMember
 from mtip.db.models.wie import WalletTokenLink
-from mtip.rme.limits import limits_from_row, limits_from_settings
+from mtip.rme.limits import apply_experiment_limits, limits_from_row, limits_from_settings
 from mtip.rme.types import AUTHORIZATION_TTL_SECONDS, RiskLimits
 
 
@@ -96,7 +96,7 @@ class RmeStore:
         row = await self.session.scalar(select(RiskConfig).where(RiskConfig.profile == "default"))
         if row is None:
             return limits_from_settings(settings)
-        return limits_from_row(row)
+        return apply_experiment_limits(limits_from_row(row), settings)
 
     async def pending_proposals(self, limit: int = 50) -> list[TradeProposal]:
         rows = (
@@ -226,7 +226,7 @@ class RmeStore:
         rows = (
             await self.session.scalars(
                 select(PaperTrade)
-                .where(PaperTrade.status == "filled")
+                .where(PaperTrade.status == "filled", PaperTrade.result_label == "paper")
                 .order_by(PaperTrade.executed_at.asc(), PaperTrade.id.asc())
             )
         ).all()
@@ -352,8 +352,15 @@ class RmeStore:
             .with_for_update()
         )
         if locked is None:
-            return authorization
-        locked.payload_hash = payload_hash
+            raise ValueError("authorization_missing_for_payload_bind")
+        if locked.status != "issued" or locked.consumed_at is not None:
+            raise ValueError("authorization_payload_bind_requires_issued_authorization")
+        if locked.payload_hash and locked.payload_hash != payload_hash:
+            # Rebind is allowed only while the authorization is still unconsumed so
+            # EVM approve/wrap steps can precede the swap. Consume blocks later binds.
+            locked.payload_hash = payload_hash
+        else:
+            locked.payload_hash = payload_hash
         await self.session.flush()
         return locked
 

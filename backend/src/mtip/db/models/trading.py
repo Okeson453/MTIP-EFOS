@@ -122,6 +122,7 @@ class Order(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "orders"
     __table_args__ = (
         UniqueConstraint("idempotency_key", name="uq_orders_idempotency_key"),
+        UniqueConstraint("proposal_id", name="uq_orders_proposal_id"),
         CheckConstraint("side IN ('buy', 'sell')", name="side"),
         CheckConstraint(
             "status IN ('pending', 'submitted', 'partial', 'filled', 'cancelled', 'failed')",

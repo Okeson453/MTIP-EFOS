@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 
 from mtip.config import Settings
@@ -15,6 +16,10 @@ from mtip.rme.types import (
     DEFAULT_TRAILING_STOP_PCT,
     RiskLimits,
 )
+
+USD20_CAPITAL = Decimal("20")
+USD20_DEPLOYABLE = Decimal("12")
+USD20_RESERVE = Decimal("8")
 
 
 def limits_from_settings(settings: Settings) -> RiskLimits:
@@ -35,6 +40,25 @@ def limits_from_settings(settings: Settings) -> RiskLimits:
         live_capital_usd=None,
         emergency_policy="hold",
         order_failure_timeout_seconds=settings.rme_order_failure_timeout_seconds,
+        experiment_profile=settings.experiment_profile,
+        protected_reserve_usd=USD20_RESERVE if settings.experiment_profile == "usd20" else None,
+        max_deployable_usd=USD20_DEPLOYABLE if settings.experiment_profile == "usd20" else None,
+    )
+
+
+def apply_experiment_limits(limits: RiskLimits, settings: Settings) -> RiskLimits:
+    if settings.experiment_profile != "usd20":
+        return replace(
+            limits,
+            experiment_profile=settings.experiment_profile,
+            protected_reserve_usd=None,
+            max_deployable_usd=None,
+        )
+    return replace(
+        limits,
+        experiment_profile="usd20",
+        protected_reserve_usd=USD20_RESERVE,
+        max_deployable_usd=USD20_DEPLOYABLE,
     )
 
 
@@ -62,3 +86,7 @@ def limits_from_row(row: RiskConfig) -> RiskLimits:
         emergency_policy=policy,  # type: ignore[arg-type]
         order_failure_timeout_seconds=int(row.order_failure_timeout_seconds),
     )
+
+
+def limits_from_row_with_settings(row: RiskConfig, settings: Settings) -> RiskLimits:
+    return apply_experiment_limits(limits_from_row(row), settings)

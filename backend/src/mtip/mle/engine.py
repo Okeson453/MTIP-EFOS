@@ -202,13 +202,17 @@ class MleEngine:
             chain = await self.store.load_chain(token.chain_id) if token is not None else None
             chain_slug = chain.slug if chain is not None else "unknown"
             existing = await self.store.order_by_idempotency(f"mle.order:{proposal.id}")
-            if existing is not None and existing.status in {
-                "submitted",
-                "partial",
-                "filled",
-                "failed",
-                "cancelled",
-            }:
+            if existing is not None and (
+                existing.status
+                in {
+                    "submitted",
+                    "partial",
+                    "filled",
+                    "failed",
+                    "cancelled",
+                }
+                or (existing.status == "pending" and existing.tx_hash)
+            ):
                 continue
             emergency_sell = proposal.side == "sell" and emergency_exit_allowed
             if not emergency_sell and proposal_is_expired(
@@ -432,7 +436,7 @@ class MleEngine:
                 "size_usd": str(proposal.size_usd) if proposal.size_usd is not None else None,
             },
         )
-        if duplicate and order.status in {"submitted", "filled"}:
+        if duplicate and (order.status in {"submitted", "filled"} or order.tx_hash):
             return
         signed = await self._sign(
             chain_slug="solana",
@@ -620,7 +624,7 @@ class MleEngine:
                 "native_price_usd": native_price.get("price_usd"),
             },
         )
-        if duplicate and order.status in {"submitted", "filled"}:
+        if duplicate and (order.status in {"submitted", "filled"} or order.tx_hash):
             return
         deadline = int(utcnow().timestamp()) + 120
         if adapter.config["quote_kind"] == "v2" and proposal.side == "buy":
@@ -821,7 +825,7 @@ class MleEngine:
         unsigned_hex = "0x" + unsigned.hex()
         signed = await self._sign(
             chain_slug=adapter.slug,
-            key_id="evm-trading",
+            key_id=f"{adapter.slug}-trading",
             unsigned_payload=unsigned_hex,
             authorization_token=authorization_token,
             idempotency_key=f"mle.sign:{proposal.id}:{step}",
@@ -1052,8 +1056,13 @@ class MleEngine:
                 raw=status if isinstance(status, dict) else None,
             )
             if receipt_status == "confirmed":
+                route = order.route if isinstance(order.route, dict) else {}
+                token_qty = route.get("filled_token_qty")
+                if token_qty is None:
+                    order.failure_reason = "verified_fill_quantity_unavailable"
+                    continue
                 order.status = "filled"
-                order.filled_qty = order.requested_qty
+                order.filled_qty = Decimal(str(token_qty))
                 order.confirmed_at = utcnow()
                 await self.store.apply_confirmed_fill(order)
                 if order.proposal_id is not None:

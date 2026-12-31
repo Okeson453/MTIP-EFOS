@@ -244,9 +244,11 @@ async def create_api_key(
     settings: Settings = Depends(settings_dep),
     principal: Principal = Depends(require_principal),
 ) -> dict[str, Any]:
-    from mtip.security.rbac import Permission
+    from mtip.security.rbac import Permission, RoleName
 
     principal.require(Permission.CONFIG_WRITE)
+    if RoleName.OWNER.value not in principal.roles:
+        raise HTTPException(status_code=403, detail="owner role required")
     raw, prefix = generate_api_key()
     expires_at = None
     if body.expires_in_seconds:

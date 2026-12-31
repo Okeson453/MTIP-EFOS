@@ -190,6 +190,9 @@ class RmeEngine:
 
     async def trigger_emergency(self, *, actor: str, reason: str) -> OperationalModeState:
         mode_row, config = await self.store.ensure_defaults(self.settings)
+        locked = await lock_risk_book(self.session)
+        if locked is not None:
+            mode_row = locked
         correlation_id = uuid.uuid4()
         if mode_row.mode != "emergency_suspension":
             mode_row.previous_mode = mode_row.mode
@@ -348,6 +351,7 @@ class RmeEngine:
             requested_size_usd=(
                 Decimal(proposal.size_usd) if proposal.size_usd is not None else None
             ),
+            current_exposure_usd=snapshot.exposure_usd,
             side=proposal.side,
             token_id=proposal.token_id,
         )
@@ -648,8 +652,9 @@ class RmeEngine:
                     await release_reservation(
                         self.session, proposal_id=order.proposal_id, reason="order_cancelled"
                     )
-                elif status == "failed" and order.status != "submitted":
-                    order.status = "failed"
+                elif status == "failed":
+                    if order.status in {"pending", "submitted", "partial"}:
+                        order.status = "failed"
                     from mtip.rme.reservations import release_reservation
 
                     await release_reservation(
