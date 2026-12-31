@@ -159,6 +159,10 @@ class McieEngine:
         hunt = await LaunchHunter(self.session).run_cycle()
         whales = await WhaleTracker(self.session).run_cycle()
         narratives = await NarrativeHunter(self.session).run_cycle()
+        from mtip.intel.cross_chain import CrossChainIntel
+
+        cross_chain = await CrossChainIntel(self.session, self.goplus).screen_evm()
+        await CrossChainIntel(self.session).correlate()
         await self.session.commit()
         logger.info(
             "mcie_cycle_complete",
@@ -174,6 +178,7 @@ class McieEngine:
             "launch_hunt": hunt,
             "whales": whales,
             "narratives": narratives,
+            "cross_chain": cross_chain,
         }
 
     async def _discover_structure(self, correlation_id: uuid.UUID) -> int:

@@ -10,6 +10,7 @@ All notable changes to MTIP are recorded here. The format follows [Keep a Change
 - EOIU Phase 2 LaunchHunter, SmartMoneyMapper, and WhaleTracker as deterministic extensions of MCIE, HTIS, and WIE
 - EOIU Phase 3 NarrativeHunter and SocialAuthenticity with fail-closed social evidence
 - EOIU Phase 4 EarlyMomentum, TokenLifecycle, and WalletReliability with walk-forward validation
+- EOIU Phase 5 OpportunityRanker and CrossChainIntel with fail-closed security gates
 
 ## [1.0.0] - 2026-12-24
 

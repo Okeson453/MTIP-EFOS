@@ -12,6 +12,7 @@ from mtip.api.deps import db_session
 from mtip.db.models.chains import Chain
 from mtip.db.models.intel import LaunchHuntCandidate
 from mtip.db.models.market import Token
+from mtip.intel.cross_chain import CrossChainIntel
 from mtip.intel.narrative import NarrativeHunter, SocialAuthenticity
 from mtip.intel.predictive import PredictiveIntelligence
 from mtip.intel.smart_money import SmartMoneyMapper
@@ -104,3 +105,27 @@ async def social_authenticity(session: AsyncSession = Depends(db_session)) -> di
 @router.get("/predictive")
 async def predictive(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
     return await PredictiveIntelligence(session).snapshot()
+
+
+@router.get("/rankings")
+async def rankings(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    payload = await CrossChainIntel(session).snapshot()
+    return {
+        "rankings": payload["rankings"],
+        "note": payload["note"],
+        "empty_reason": None
+        if payload["rankings"]
+        else "No opportunity rankings have been persisted yet.",
+    }
+
+
+@router.get("/cross-chain")
+async def cross_chain(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    payload = await CrossChainIntel(session).snapshot()
+    return {
+        "links": payload["links"],
+        "note": payload["note"],
+        "empty_reason": None
+        if payload["links"]
+        else "No cross-chain correlations have been persisted yet.",
+    }

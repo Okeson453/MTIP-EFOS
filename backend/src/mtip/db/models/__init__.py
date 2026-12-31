@@ -29,10 +29,12 @@ from mtip.db.models.identity import ApiKey, AuthSession, Role, User, UserRole
 from mtip.db.models.infra import OutboxEvent, ProcessedEvent, SigningKeyRef, TransactionLedgerKey
 from mtip.db.models.ingestion import AdapterHealthSnapshot, IngestionCheckpoint
 from mtip.db.models.intel import (
+    CrossChainLink,
     LaunchHuntCandidate,
     ModelValidationRun,
     MomentumForecast,
     NarrativeAssessment,
+    OpportunityRanking,
     SocialAuthenticityAssessment,
     SocialSignal,
     TokenHolderSnapshot,
@@ -167,6 +169,8 @@ __all__ = [
     "TokenLifecycleAssessment",
     "WalletReliabilityScore",
     "ModelValidationRun",
+    "OpportunityRanking",
+    "CrossChainLink",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",

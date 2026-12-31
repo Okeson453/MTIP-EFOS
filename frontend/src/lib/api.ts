@@ -1136,6 +1136,22 @@ export async function fetchNarratives(): Promise<{
   return getJson("/api/v1/intelligence/narratives");
 }
 
+export async function fetchOpportunityRankings(): Promise<{
+  rankings: {
+    token_id: string;
+    rank: number;
+    score: string | null;
+    status: string;
+    confidence: string | null;
+    rejection_reasons: string[];
+    observed_at: string;
+  }[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/rankings");
+}
+
 export async function fetchPredictive(): Promise<{
   forecasts: { token_id: string; direction: string; probability: string | null; validated: boolean; influence_live: boolean }[];
   lifecycles: { token_id: string; stage: string; confidence: string | null }[];

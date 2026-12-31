@@ -28,6 +28,12 @@ def score_opportunity(
     qualified_smart_money: bool,
     wie_cluster_risk: bool,
     htis_quality: Decimal | None,
+    social_verdict: str | None = None,
+    lifecycle_stage: str | None = None,
+    wallet_reliability: Decimal | None = None,
+    exit_liquidity_usd: Decimal | None = None,
+    adversarial_high_risk: bool = False,
+    weights: dict[str, Decimal] | None = None,
 ) -> dict[str, Any]:
     reasons: list[str] = []
     if not market_data_reliable:
@@ -40,6 +46,10 @@ def score_opportunity(
         reasons.append("liquidity is unverified")
     if volume_60m_usd is None:
         reasons.append("volume is unverified")
+    if social_verdict == "artificial":
+        reasons.append("social authenticity verdict is artificial")
+    if adversarial_high_risk:
+        reasons.append("adversarial market risk is high")
     if reasons:
         return {
             "score": None,
@@ -56,27 +66,49 @@ def score_opportunity(
         "liquidity": str(_clamp(liquidity_usd / Decimal("100000"))),
         "volume": str(_clamp(volume_60m_usd / max(min_volume_usd, Decimal("1")))),
     }
-    weights: dict[str, Decimal] = {
+    default_weights: dict[str, Decimal] = {
         "security": Decimal("0.30"),
         "liquidity": Decimal("0.20"),
         "volume": Decimal("0.15"),
     }
+    configured = weights or {}
     if top10_pct_ex_infra is not None and top10_max_pct > 0:
         holder = _clamp(Decimal("1") - (top10_pct_ex_infra / top10_max_pct) * Decimal("0.5"))
         components["holders"] = str(holder)
-        weights["holders"] = Decimal("0.10")
+        default_weights["holders"] = Decimal("0.10")
     if momentum is not None:
         components["momentum"] = str(_clamp((momentum + Decimal("0.10")) / Decimal("0.20")))
-        weights["momentum"] = Decimal("0.10")
+        default_weights["momentum"] = Decimal("0.10")
     if qualified_smart_money:
         components["smart_money"] = "1"
-        weights["smart_money"] = Decimal("0.10")
+        default_weights["smart_money"] = Decimal("0.10")
     if wie_cluster_risk:
         components["cluster_risk"] = "0.20"
-        weights["cluster_risk"] = Decimal("0.05")
+        default_weights["cluster_risk"] = Decimal("0.05")
     if htis_quality is not None:
         components["htis"] = str(_clamp(htis_quality))
-        weights["htis"] = Decimal("0.05")
+        default_weights["htis"] = Decimal("0.05")
+    if social_verdict == "observed":
+        components["social"] = "0.70"
+        default_weights["social"] = Decimal("0.05")
+    if lifecycle_stage in {"launch", "accumulation", "expansion"}:
+        components["lifecycle"] = "0.80" if lifecycle_stage != "launch" else "0.60"
+        default_weights["lifecycle"] = Decimal("0.05")
+    elif lifecycle_stage in {"distribution", "decline"}:
+        components["lifecycle"] = "0.20"
+        default_weights["lifecycle"] = Decimal("0.05")
+    if wallet_reliability is not None:
+        components["wallet_reliability"] = str(_clamp(wallet_reliability))
+        default_weights["wallet_reliability"] = Decimal("0.05")
+    exit_liquidity = exit_liquidity_usd if exit_liquidity_usd is not None else liquidity_usd
+    if exit_liquidity is not None:
+        components["exit_feasibility"] = str(_clamp(exit_liquidity / Decimal("50000")))
+        default_weights["exit_feasibility"] = Decimal("0.05")
+    weights = {
+        name: configured.get(name, default_weights[name])
+        for name in default_weights
+        if name in components
+    }
 
     total_weight = sum(weights.values(), Decimal("0"))
     weighted = sum(
@@ -89,5 +121,9 @@ def score_opportunity(
         "status": "scored" if score is not None else "blocked",
         "reasons": [],
         "components": components,
+        "weights": {name: str(weight) for name, weight in weights.items()},
+        "confidence": str(score) if score is not None else None,
+        "probability_of_profit": None,
         "fail_closed": True,
+        "note": "Opportunity scores are explainable rankings, not probabilities of profit.",
     }

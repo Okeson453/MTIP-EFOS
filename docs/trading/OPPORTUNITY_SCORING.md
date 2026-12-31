@@ -19,7 +19,7 @@ A score stays null and status stays `blocked` when integrity is unreliable or MC
 | cluster risk | 0.05 | Included when WIE reports cluster risk |
 | HTIS quality | 0.05 | Included when HTIS quality is known |
 
-The final score is the weighted mean of available components, clamped to `[0, 1]`.
+The final score is the weighted mean of available components, clamped to `[0, 1]`. Optional Phase 5 components include social authenticity, lifecycle stage, wallet reliability, and exit feasibility when those observations exist. Artificial social verdicts block the score. Scores are rankings, not probabilities of profit.
 
 ## Strategies and regimes
 
