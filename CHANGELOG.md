@@ -11,6 +11,7 @@ All notable changes to MTIP are recorded here. The format follows [Keep a Change
 - Phase 2 specialist intelligence: versioned contracts, coordinated worker, 7-day wallet windows, MAE fact routing, and fail-closed ranking penalties
 - Phase 3 copy trading: established and emerging wallet qualification, Pump.fun activity monitoring, direct/intelligent/consensus modes, and paper-only follower attribution
 - Phase 4 adaptive profit capture: executable-quote net PnL, partial exits, volatility-adjusted trailing protection, and capital recycling after confirmed exits
+- Phase 5 momentum continuation: multi-timeframe evidence, buying and selling pressure, whale independence, executable exit capacity, and hold/exit recommendations that do not authorize trades
 - EOIU Phase 1 repository audit, capability gap matrix, and security/accounting remediation
 - EOIU Phase 2 LaunchHunter, SmartMoneyMapper, and WhaleTracker as deterministic extensions of MCIE, HTIS, and WIE
 - EOIU Phase 3 NarrativeHunter and SocialAuthenticity with fail-closed social evidence

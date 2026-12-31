@@ -540,6 +540,54 @@ export async function fetchProfitStatus(): Promise<{
   return getJson("/api/v1/profit/status");
 }
 
+export async function fetchMomentumStatus(): Promise<{
+  config: {
+    max_data_age_seconds: number;
+    max_monitor_seconds: number;
+    strategy_expiry_seconds: number | null;
+    weights_statistically_proven: boolean;
+  };
+  assessments: {
+    token_id: string;
+    address: string | null;
+    position_id: string | null;
+    score: string | null;
+    confidence: string | null;
+    classification: string;
+    action: string;
+    direction: string | null;
+    regime: string | null;
+    evidence: Record<string, unknown>;
+    observed_at: string;
+  }[];
+  decisions: {
+    token_id: string;
+    position_id: string | null;
+    action: string;
+    classification: string;
+    confidence: string | null;
+    observed_at: string;
+  }[];
+  reviews: {
+    token_id: string;
+    decision: string;
+    evidence: Record<string, unknown>;
+    observed_at: string;
+  }[];
+  market_regime: { regime: string | null; mse_regime: string | null };
+  calibration: {
+    sample_size: number;
+    hit_rate: string | null;
+    calibrated: boolean;
+    auto_live_parameter_change: boolean;
+  };
+  live_execution: boolean;
+  authorizes_trade: boolean;
+  note: string;
+}> {
+  return getJson("/api/v1/momentum/status");
+}
+
 export async function fetchCopyTradeStatus(): Promise<{
   config: {
     enabled: boolean;

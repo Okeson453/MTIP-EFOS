@@ -62,6 +62,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/paper-trading", label: "Paper Trading" },
       { href: "/profit", label: "Adaptive Profit Capture" },
+      { href: "/momentum", label: "Momentum Continuation" },
       { href: "/execution", label: "Live Execution & Orders" },
       { href: "/portfolio", label: "Portfolio & Accounting TAE" },
     ],
