@@ -28,6 +28,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/market/whales", label: "Whale Tracker" },
       { href: "/market/narratives", label: "Narrative Hunter" },
       { href: "/market/predictive", label: "Predictive Intelligence" },
+      { href: "/market/adversarial", label: "Adversarial Detection" },
       { href: "/market/security", label: "Token Security MCIE" },
       { href: "/market/pairs", label: "Pairs & Liquidity" },
     ],

@@ -86,10 +86,7 @@ class MseEngine:
             await self.session.execute(
                 select(TokenIntelligenceReport, Token)
                 .join(Token, Token.id == TokenIntelligenceReport.token_id)
-                .where(
-                    TokenIntelligenceReport.chain_id == chain.id,
-                    Token.address.notin_(QUOTE_MINTS),
-                )
+                .where(Token.address.notin_(QUOTE_MINTS))
                 .order_by(TokenIntelligenceReport.assessed_at.desc())
                 .limit(self.settings.mse_token_limit)
             )
@@ -165,6 +162,36 @@ class MseEngine:
                 last = _decimal(bars[-1].get("price_usd"))
                 if first is not None and last is not None and first > 0:
                     momentum = (last - first) / first
+            from mtip.db.models.intel import (
+                AdversarialAssessment,
+                SocialAuthenticityAssessment,
+                TokenLifecycleAssessment,
+                WalletReliabilityScore,
+            )
+
+            social = await self.session.scalar(
+                select(SocialAuthenticityAssessment).where(
+                    SocialAuthenticityAssessment.token_id == token.id
+                )
+            )
+            lifecycle = await self.session.scalar(
+                select(TokenLifecycleAssessment).where(
+                    TokenLifecycleAssessment.token_id == token.id
+                )
+            )
+            adversarial = await self.session.scalar(
+                select(AdversarialAssessment).where(AdversarialAssessment.token_id == token.id)
+            )
+            wallet_reliability = None
+            wallet_id = smart.get("wallet_id")
+            if isinstance(wallet_id, str):
+                reliability = await self.session.scalar(
+                    select(WalletReliabilityScore).where(
+                        WalletReliabilityScore.wallet_id == uuid.UUID(wallet_id)
+                    )
+                )
+                if reliability is not None:
+                    wallet_reliability = reliability.score
             opportunity = score_opportunity(
                 mcie_verdict=report.verdict,
                 market_data_reliable=market_reliable,
@@ -178,6 +205,11 @@ class MseEngine:
                 qualified_smart_money=bool(smart.get("viable")),
                 wie_cluster_risk=token.id in cluster_risk_tokens,
                 htis_quality=_decimal(smart.get("htis_quality")),
+                social_verdict=social.verdict if social is not None else None,
+                lifecycle_stage=lifecycle.stage if lifecycle is not None else None,
+                wallet_reliability=wallet_reliability,
+                exit_liquidity_usd=liquidity,
+                adversarial_high_risk=bool(adversarial.high_risk) if adversarial else False,
             )
             await self.store.save_opportunity(
                 report,
@@ -296,13 +328,18 @@ class MseEngine:
                 "qualified_wallets": len(qualified),
             },
         )
+        from mtip.intel.cross_chain import CrossChainIntel, OpportunityRanker
         from mtip.intel.predictive import PredictiveIntelligence
 
         predictive = await PredictiveIntelligence(self.session).run_market_cycle()
+        ranked = await OpportunityRanker(self.session).run_cycle()
+        cross_chain = await CrossChainIntel(self.session).correlate()
         await self.session.commit()
         summary = {
             "regime": regime["regime"],
             "predictive": predictive,
+            "ranked": ranked,
+            "cross_chain": cross_chain,
             "tokens": len(reports),
             "signals_emitted": signals_emitted,
             "scored": scored,

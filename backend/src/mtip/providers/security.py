@@ -57,6 +57,29 @@ class GoPlusClient:
         row = result.get(mint) or result.get(mint.lower())
         return row if isinstance(row, dict) else None
 
+    async def evm_token(self, chain_id_numeric: int, address: str) -> dict[str, Any] | None:
+        headers = None
+        if self._api_key and self._api_key.get_secret_value():
+            headers = {"Authorization": self._api_key.get_secret_value()}
+        try:
+            payload = await self._http.get_json(
+                "goplus",
+                (
+                    f"{self._base}/api/v1/token_security/{chain_id_numeric}"
+                    f"?contract_addresses={quote(address)}"
+                ),
+                headers=headers,
+            )
+        except ProviderError:
+            return None
+        if not isinstance(payload, dict):
+            return None
+        result = payload.get("result")
+        if not isinstance(result, dict):
+            return None
+        row = result.get(address) or result.get(address.lower())
+        return row if isinstance(row, dict) else None
+
 
 class SolscanClient:
     """Solscan public APIs currently require a key; unconfigured calls stay unused."""

@@ -26,6 +26,8 @@ Alembic lives in `backend/alembic`. The backend container runs `alembic upgrade 
 | `0018_eoiu_phase2_intelligence` | Launch hunt, wallet independence, consensus, holder snapshots, whale events |
 | `0019_eoiu_phase3_social` | Social listings, narrative assessments, authenticity verdicts |
 | `0020_eoiu_phase4_predictive` | Momentum forecasts, lifecycle stages, wallet reliability, validation runs |
+| `0021_eoiu_phase5_ranking` | Opportunity rankings and cross-chain links |
+| `0022_eoiu_phase6_protection` | Adversarial assessments and MEV protection records |
 
 ## Commands
 

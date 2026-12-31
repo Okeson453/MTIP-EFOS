@@ -1,4 +1,4 @@
-"""EOIU Phase 2 intelligence APIs for launches, smart money, and whales."""
+"""EOIU intelligence APIs for launches, rankings, cross-chain links, and protection."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ from mtip.api.deps import db_session
 from mtip.db.models.chains import Chain
 from mtip.db.models.intel import LaunchHuntCandidate
 from mtip.db.models.market import Token
+from mtip.intel.adversarial import AdversarialDetector
+from mtip.intel.cross_chain import CrossChainIntel
 from mtip.intel.narrative import NarrativeHunter, SocialAuthenticity
 from mtip.intel.predictive import PredictiveIntelligence
 from mtip.intel.smart_money import SmartMoneyMapper
@@ -104,3 +106,34 @@ async def social_authenticity(session: AsyncSession = Depends(db_session)) -> di
 @router.get("/predictive")
 async def predictive(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
     return await PredictiveIntelligence(session).snapshot()
+
+
+@router.get("/rankings")
+async def rankings(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    payload = await CrossChainIntel(session).snapshot()
+    return {
+        "rankings": payload["rankings"],
+        "note": payload["note"],
+        "empty_reason": None
+        if payload["rankings"]
+        else "No opportunity rankings have been persisted yet.",
+    }
+
+
+@router.get("/cross-chain")
+async def cross_chain(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    payload = await CrossChainIntel(session).snapshot()
+    return {
+        "links": payload["links"],
+        "note": (
+            "Cross-chain links use shared ticker symbols only. They are correlation, not identity."
+        ),
+        "empty_reason": None
+        if payload["links"]
+        else "No cross-chain correlations have been persisted yet.",
+    }
+
+
+@router.get("/adversarial")
+async def adversarial(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    return await AdversarialDetector(session).snapshot()

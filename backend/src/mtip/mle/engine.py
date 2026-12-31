@@ -418,8 +418,26 @@ class MleEngine:
             chain_id=chain_id,
             detail={"units": simulation.get("units")},
         )
-        if not simulation.get("ok"):
-            await self._block(proposal, str(simulation.get("reason")), chain_id)
+        from mtip.intel.adversarial import MevGuardian
+
+        report = await self.rme.latest_report(proposal.token_id)
+        mev = await MevGuardian(self.session).assess(
+            proposal_id=proposal.id,
+            chain_slug="solana",
+            simulation_ok=bool(simulation.get("ok")),
+            slippage_bps=impact_bps,
+            max_slippage_bps=int(limits.max_slippage_bps),
+            liquidity_usd=report.liquidity_usd if report is not None else None,
+            priority_fee=priority,
+            max_priority_fee=None,
+        )
+        if not mev["allowed"]:
+            reason = (
+                str(simulation.get("reason"))
+                if not simulation.get("ok")
+                else ";".join(mev["reasons"])[:120]
+            )
+            await self._block(proposal, reason, chain_id)
             return
         filled_raw = quote.get("out_amount") if proposal.side == "buy" else str(amount)
         order, duplicate = await self.store.create_order(
@@ -802,6 +820,30 @@ class MleEngine:
                 "step": step,
             },
         )
+        from mtip.intel.adversarial import MevGuardian
+
+        limits = await self.rme.load_limits(self.settings)
+        report = await self.rme.latest_report(proposal.token_id)
+        mev = await MevGuardian(self.session).assess(
+            proposal_id=proposal.id,
+            chain_slug=adapter.slug,
+            simulation_ok=bool(simulation.get("ok")),
+            slippage_bps=None,
+            max_slippage_bps=int(limits.max_slippage_bps),
+            configured_slippage_bps=int(limits.max_slippage_bps),
+            liquidity_usd=report.liquidity_usd if report is not None else None,
+            priority_fee=int(max_priority) if max_priority is not None else None,
+            max_priority_fee=None,
+        )
+        if not mev["allowed"]:
+            await self.store.release_nonce(
+                chain_id=chain_id,
+                address=owner,
+                reserved=reserved,
+                proposal_key=f"mle.nonce:{proposal.id}:{step}",
+            )
+            await self._block(proposal, ";".join(mev["reasons"])[:120], chain_id)
+            return False
         if not simulation.get("ok") or not isinstance(gas_estimate, int) or gas_estimate <= 0:
             await self.store.release_nonce(
                 chain_id=chain_id,
