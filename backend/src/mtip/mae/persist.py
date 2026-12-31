@@ -61,6 +61,7 @@ STABLE_FACT_KEYS = (
     "copy_signal_status",
     "phase8_authorizes_trade",
     "phase8_live_execution_authorized",
+    "phase9_authorizes_trade",
 )
 
 
@@ -381,6 +382,39 @@ class MaeStore:
         ]
         enriched["phase8_authorizes_trade"] = False
         enriched["phase8_live_execution_authorized"] = False
+        from mtip.db.models.capital import DailyPerformanceRecord, PortfolioAccountingSnapshot
+
+        accounting = await self.session.scalar(
+            select(PortfolioAccountingSnapshot)
+            .order_by(PortfolioAccountingSnapshot.observed_at.desc())
+            .limit(1)
+        )
+        daily = await self.session.scalar(
+            select(DailyPerformanceRecord)
+            .order_by(DailyPerformanceRecord.observed_at.desc())
+            .limit(1)
+        )
+        enriched["phase9_available_capital_usd"] = (
+            str(accounting.compounded_capital_usd)
+            if accounting is not None and accounting.compounded_capital_usd is not None
+            else None
+        )
+        enriched["phase9_realized_pnl_usd"] = (
+            str(accounting.realized_net_pnl_usd)
+            if accounting is not None and accounting.realized_net_pnl_usd is not None
+            else None
+        )
+        enriched["phase9_unrealized_pnl_usd"] = (
+            str(accounting.unrealized_pnl_usd)
+            if accounting is not None and accounting.unrealized_pnl_usd is not None
+            else None
+        )
+        enriched["phase9_daily_return_pct"] = (
+            str(daily.daily_net_return_pct)
+            if daily is not None and daily.daily_net_return_pct is not None
+            else None
+        )
+        enriched["phase9_authorizes_trade"] = False
         return enriched
 
     async def recent_same_hash(

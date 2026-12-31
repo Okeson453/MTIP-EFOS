@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import select
+
 from mtip.core.time import utcnow
 from mtip.db.models.research import PaperTrade
 from mtip.db.models.trading import Order, PortfolioBalance, Position, TransactionReceipt
@@ -123,6 +125,20 @@ async def measure_exposure(
 
 async def _capital(store: RmeStore, *, mode: str, limits: RiskLimits) -> tuple[Decimal | None, str]:
     if mode == "paper":
+        from mtip.db.models.capital import PortfolioAccountingSnapshot
+
+        snapshot = await store.session.scalar(
+            select(PortfolioAccountingSnapshot)
+            .order_by(PortfolioAccountingSnapshot.observed_at.desc())
+            .limit(1)
+        )
+        if (
+            snapshot is not None
+            and snapshot.compounded_capital_usd is not None
+            and limits.paper_capital_usd is not None
+            and snapshot.starting_capital_usd == limits.paper_capital_usd
+        ):
+            return Decimal(snapshot.compounded_capital_usd), "phase9_compounded_paper_capital"
         if limits.paper_capital_usd is not None and limits.paper_capital_usd > 0:
             return limits.paper_capital_usd, "owner_configured_paper_capital"
         return None, "paper_capital_unconfigured"

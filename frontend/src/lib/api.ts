@@ -2096,3 +2096,49 @@ export async function fetchPumpfunToken(mint: string): Promise<{
 }> {
   return getJson(`/api/v1/pumpfun/tokens/${encodeURIComponent(mint)}`);
 }
+
+export async function fetchCapitalStatus(): Promise<{
+  model_version: string;
+  authorizes_trade: boolean;
+  live_trading_enabled: boolean;
+  config: {
+    enabled: boolean;
+    reinvestment_fraction: string;
+    daily_objective_pct: string;
+    protected_reserve_usd: string;
+    objective_is_aspiration: boolean;
+  };
+  accounting: Record<string, unknown>;
+  daily: Record<string, unknown>;
+  compounding_events: {
+    realized_net_pnl_usd: string | null;
+    reinvested_usd: string | null;
+    compounded_capital_usd: string | null;
+    used_unrealized: boolean;
+    observed_at: string;
+  }[];
+  cashflows: {
+    kind: string;
+    amount_usd: string;
+    trading_profit: boolean;
+    book: string;
+    chain: string | null;
+    observed_at: string;
+  }[];
+  reservations: {
+    idempotency_key: string;
+    amount_usd: string;
+    status: string;
+    strategy_id: string | null;
+    token: string | null;
+  }[];
+  deviations: {
+    limit: string;
+    observed: string;
+    configured: string;
+    observed_at: string;
+  }[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/capital/status");
+}

@@ -18,6 +18,7 @@ from mtip.api.middleware import (
 from mtip.api.routes import (
     aal,
     auth,
+    capital,
     chains,
     copytrade,
     dashboard,
@@ -117,6 +118,7 @@ def create_app() -> FastAPI:
     app.include_router(predict.router)
     app.include_router(tournament.router)
     app.include_router(multichain.router)
+    app.include_router(capital.router)
     app.include_router(mae.router)
     app.include_router(rme.router)
     app.include_router(hre.router)
