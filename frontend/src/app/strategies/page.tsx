@@ -1,6 +1,6 @@
 import nextDynamic from "next/dynamic";
 import { EmptyState, ErrorState, PageHeader } from "@/components/ui/states";
-import { fetchMseComparison, fetchMseSignals, fetchMseStrategies } from "@/lib/api";
+import { fetchMseComparison, fetchMseSelection, fetchMseSignals, fetchMseStrategies } from "@/lib/api";
 import { loadPage } from "@/lib/page-load";
 import { StrategyBoard } from "@/components/strategies/StrategyBoard";
 import { numericChartPoints } from "@/lib/ui-logic";
@@ -13,8 +13,13 @@ export const dynamic = "force-dynamic";
 
 export default async function StrategiesPage() {
   const loaded = await loadPage(async () => {
-    const [strategies, comparison, signals] = await Promise.all([fetchMseStrategies(), fetchMseComparison(), fetchMseSignals()]);
-    return { strategies, comparison, signals };
+    const [strategies, comparison, signals, selection] = await Promise.all([
+      fetchMseStrategies(),
+      fetchMseComparison(),
+      fetchMseSignals(),
+      fetchMseSelection(),
+    ]);
+    return { strategies, comparison, signals, selection };
   });
   if (!loaded.data) {
     return <ErrorState title="Strategies" detail={loaded.error || "Backend unavailable"} retryHref="/strategies" />;
@@ -49,6 +54,22 @@ export default async function StrategiesPage() {
       <p className="text-sm text-muted-foreground">
         Comparison validated {loaded.data.comparison.validated} · insufficient sample {loaded.data.comparison.insufficient_sample}. Signals {loaded.data.signals.signals.length}.
       </p>
+      <p className="text-xs text-muted-foreground">{loaded.data.selection.note}</p>
+      {loaded.data.selection.selections.length === 0 ? (
+        <EmptyState
+          title="Strategy selection"
+          detail={loaded.data.selection.empty_reason || "No regime-based strategy selections have been persisted yet."}
+        />
+      ) : (
+        <ul className="space-y-1 text-sm">
+          {loaded.data.selection.selections.slice(0, 12).map((row) => (
+            <li key={row.token_id}>
+              {row.token_id}: {row.regime} · {row.selected_families.join(", ") || "none selected"} · short venue{" "}
+              {row.short_supported ? "supported" : "unsupported"}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

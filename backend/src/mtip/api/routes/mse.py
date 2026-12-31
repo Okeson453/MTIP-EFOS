@@ -192,6 +192,38 @@ async def list_signals(
     }
 
 
+@router.get("/selection")
+async def strategy_selection(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    from mtip.db.models.trading import StrategySelection
+
+    rows = (
+        await session.scalars(
+            select(StrategySelection).order_by(StrategySelection.observed_at.desc()).limit(50)
+        )
+    ).all()
+    return {
+        "selections": [
+            {
+                "token_id": str(row.token_id),
+                "regime": row.regime,
+                "selected_families": row.selected_families,
+                "blocked_families": row.blocked_families,
+                "short_supported": row.short_supported,
+                "reasons": row.reasons,
+                "observed_at": row.observed_at.isoformat(),
+            }
+            for row in rows
+        ],
+        "empty_reason": None
+        if rows
+        else "No regime-based strategy selections have been persisted yet.",
+        "note": (
+            "Strategies are selected from the current regime. Short families stay blocked "
+            "on spot venues that do not support short exposure."
+        ),
+    }
+
+
 @router.get("/regime")
 async def current_regime(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
     latest = await session.scalar(

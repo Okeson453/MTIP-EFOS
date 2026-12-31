@@ -96,4 +96,65 @@ def strategy_definitions(settings: Settings) -> list[dict[str, Any]]:
             "sizing_rules": sizing,
             "risk_params": risk,
         },
+        *_adaptive_definitions(risk, sizing),
     ]
+
+
+def _adaptive_definitions(risk: dict[str, Any], sizing: dict[str, Any]) -> list[dict[str, Any]]:
+    specs = (
+        (
+            "chase-the-high",
+            "chase_high",
+            {"momentum_breakout": True, "volume_expansion": True, "regimes": ["bull"]},
+            {"momentum_fade": True, "stop_loss_pct": risk["initial_stop_loss_pct"]},
+        ),
+        (
+            "catch-the-falling-knife",
+            "falling_knife",
+            {
+                "observed_drop_pct": "-0.12",
+                "require_liquidity_intact": True,
+                "regimes": ["bear", "sideways", "high_volatility"],
+            },
+            {"bounce_exit": True, "stop_loss_pct": risk["initial_stop_loss_pct"]},
+        ),
+        (
+            "short-the-hype",
+            "short_hype",
+            {
+                "extended_runup": True,
+                "requires_short_exposure": True,
+                "spot_execution": False,
+            },
+            {"distribution_exit": True, "requires_short_exposure": True},
+        ),
+        (
+            "short-the-breakdown",
+            "short_breakdown",
+            {
+                "lower_lows": True,
+                "requires_short_exposure": True,
+                "spot_execution": False,
+            },
+            {"structure_repair_exit": True, "requires_short_exposure": True},
+        ),
+    )
+    rows: list[dict[str, Any]] = []
+    for name, family, entry, exit_rules in specs:
+        rows.append(
+            {
+                "name": name,
+                "family": family,
+                "version": 1,
+                "entry_rules": entry,
+                "exit_rules": exit_rules,
+                "sizing_rules": {**sizing, "max_position_pct": "0.05"},
+                "risk_params": {
+                    **risk,
+                    "strategy_max_position_pct": "0.05",
+                    "live_execution": "authorization_required",
+                    "short_requires_supported_venue": family.startswith("short_"),
+                },
+            }
+        )
+    return rows

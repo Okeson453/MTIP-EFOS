@@ -1435,6 +1435,20 @@ export async function fetchMseSignals(): Promise<{
   return getJson("/api/v1/mse/signals");
 }
 
+export async function fetchMseSelection(): Promise<{
+  selections: {
+    token_id: string;
+    regime: string;
+    selected_families: string[];
+    short_supported: boolean;
+    reasons: string[];
+  }[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/mse/selection");
+}
+
 export async function fetchMseRegime(): Promise<{
   regime: string;
   confidence: string | null;

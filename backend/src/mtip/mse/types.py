@@ -18,7 +18,15 @@ EVALUATION_STATES: tuple[str, ...] = ("insufficient_sample", "validated")
 
 OPPORTUNITY_STATUSES: tuple[str, ...] = ("unscored", "scored", "blocked")
 
-STRATEGY_FAMILIES: tuple[str, ...] = ("smart_money", "independent", "hybrid")
+STRATEGY_FAMILIES: tuple[str, ...] = (
+    "smart_money",
+    "independent",
+    "hybrid",
+    "chase_high",
+    "falling_knife",
+    "short_hype",
+    "short_breakdown",
+)
 
 QUALIFIED_CLASSIFICATIONS: frozenset[str] = frozenset({"smart_money", "consistently_profitable"})
 
