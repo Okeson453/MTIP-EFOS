@@ -60,9 +60,27 @@ def evaluate_pre_trade(context: PreTradeContext, limits: RiskLimits) -> CheckRes
     elif context.drawdown_pct >= limits.max_drawdown_pct:
         reasons.append("drawdown_limit_breached")
 
-    sized, size_reason = size_position(
+    from mtip.rme.capital import efficient_size, reserve_allows
+
+    efficient = efficient_size(
         capital_usd=context.capital_usd,
         requested_size_usd=context.requested_size_usd,
+        liquidity_usd=context.liquidity_usd,
+        volatility=context.volatility,
+        limits=limits,
+    )
+    details["capital_efficiency"] = {
+        key: (str(value) if isinstance(value, Decimal) else value)
+        for key, value in efficient.items()
+    }
+    requested = efficient["size_usd"] if efficient["reason"] is None else context.requested_size_usd
+    if efficient["reason"] is not None and context.side == "buy":
+        reasons.append(str(efficient["reason"]))
+    sized, size_reason = size_position(
+        capital_usd=context.capital_usd,
+        requested_size_usd=(
+            requested if isinstance(requested, Decimal) else context.requested_size_usd
+        ),
         limits=limits,
     )
     if size_reason is not None:
@@ -90,6 +108,29 @@ def evaluate_pre_trade(context: PreTradeContext, limits: RiskLimits) -> CheckRes
         details["remaining_capital_usd"] = str(remaining)
         if sized > remaining:
             reasons.append("remaining_capital_insufficient")
+        gas_reserve = limits.gas_reserve_usd or Decimal("25")
+        if limits.experiment_profile == "usd20":
+            # The $8 protected experiment reserve already keeps operating capital aside.
+            gas_reserve = Decimal("0")
+        if context.side == "buy" and not reserve_allows(
+            capital_usd=context.capital_usd,
+            exposure_usd=context.current_exposure_usd,
+            size_usd=sized,
+            gas_reserve_usd=gas_reserve,
+        ):
+            reasons.append("gas_reserve_insufficient")
+        if (
+            context.available_balance_usd is not None
+            and context.side == "buy"
+            and sized > context.available_balance_usd
+        ):
+            reasons.append("available_balance_insufficient")
+        if (
+            context.side == "buy"
+            and context.open_position_count > 0
+            and context.correlation_status != "verified"
+        ):
+            reasons.append("correlated_exposure_unverified")
         if limits.experiment_profile == "usd20":
             if context.capital_usd != Decimal("20"):
                 reasons.append("experiment_capital_must_be_20")

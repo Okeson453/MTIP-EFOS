@@ -42,7 +42,7 @@ Base URL: `http://localhost:8000`. Interactive docs: `/docs`. Most `/api/v1/*` r
 | `/api/v1/mcie` | `/status`, `/scanner`, `/launches`, `/security`, `/security/{mint}`, `/screening`, `/signals` |
 | `/api/v1/htis` | `/status`, `/wallets`, `/rankings`, `/smart-money`, `/jobs`, `/watchlists` |
 | `/api/v1/wie` | `/status`, `/clusters`, `/graph`, `/wallets/{address}`, `/token-links` |
-| `/api/v1/mse` | `/status`, `/strategies`, `/signals`, `/regime`, `/opportunities`, `/comparison` |
+| `/api/v1/mse` | `/status`, `/strategies`, `/signals`, `/regime`, `/selection`, `/opportunities`, `/comparison` |
 | `/api/v1/mae` | `/status`, `/heartbeats`, `/executions`, `/decisions`, `/proposals`, `/costs`, `POST /runs` |
 | `/api/v1/agents/status` | agent runtime summary |
 | `/api/v1/intelligence` | `/launches`, `/smart-money`, `/consensus`, `/whales`, `/narratives`, `/social`, `/predictive`, `/rankings`, `/cross-chain`, `/adversarial` |
@@ -51,7 +51,7 @@ Base URL: `http://localhost:8000`. Interactive docs: `/docs`. Most `/api/v1/*` r
 
 | Prefix | Representative paths |
 |---|---|
-| `/api/v1/rme` | `/status`, `/config`, `/exposure`, `/mode`, `/emergency`, `/signer`, `/authorizations` |
+| `/api/v1/rme` | `/status`, `/config`, `/exposure`, `/exits`, `/mode`, `/emergency`, `/signer`, `/authorizations` |
 | `/api/v1/hre` | `/status`, `/coverage`, `/backtests`, `/paper`, `/shadow`, `POST /runs`, `POST /paper/validation` |
 | `/api/v1/mle` | `/status`, `/readiness`, `/venues`, `/quote`, `/orders`, `/positions`, `/receipts`, `POST /execute` |
 | `/api/v1/tae` | `/status`, `/portfolio`, `/performance`, `/costs`, `/attribution`, `/agents` |

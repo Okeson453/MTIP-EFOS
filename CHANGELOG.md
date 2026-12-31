@@ -12,6 +12,8 @@ All notable changes to MTIP are recorded here. The format follows [Keep a Change
 - EOIU Phase 4 EarlyMomentum, TokenLifecycle, and WalletReliability with walk-forward validation
 - EOIU Phase 5 OpportunityRanker and CrossChainIntel with fail-closed security gates
 - EOIU Phase 6 AdversarialDetector and MEVGuardian with pre-sign rejection
+- EOIU Phase 7 adaptive MSE strategy selection with spot-venue short blocking
+- EOIU Phase 8 ExitOptimizer and CapitalEfficiency with auditable allocations
 
 ## [1.0.0] - 2026-12-24
 

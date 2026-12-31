@@ -43,6 +43,7 @@ def limits_from_settings(settings: Settings) -> RiskLimits:
         experiment_profile=settings.experiment_profile,
         protected_reserve_usd=USD20_RESERVE if settings.experiment_profile == "usd20" else None,
         max_deployable_usd=USD20_DEPLOYABLE if settings.experiment_profile == "usd20" else None,
+        gas_reserve_usd=Decimal("25"),
     )
 
 
@@ -85,6 +86,7 @@ def limits_from_row(row: RiskConfig) -> RiskLimits:
         ),
         emergency_policy=policy,  # type: ignore[arg-type]
         order_failure_timeout_seconds=int(row.order_failure_timeout_seconds),
+        gas_reserve_usd=Decimal("25"),
     )
 
 

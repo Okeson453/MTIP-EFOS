@@ -16,6 +16,8 @@ from mtip.cache.redis import get_redis
 from mtip.config import get_settings
 from mtip.db.models.market import Token
 from mtip.db.models.risk import (
+    CapitalAllocation,
+    ExitOptimizationEvent,
     RiskAssessment,
     RiskAuthorization,
     StopLossEvent,
@@ -278,6 +280,54 @@ async def rme_stops(
     return {
         "events": events,
         "empty_reason": None if events else "No stop-loss events are recorded.",
+    }
+
+
+@router.get("/exits")
+async def rme_exits(
+    session: AsyncSession = Depends(db_session),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    rows = (
+        await session.scalars(
+            select(ExitOptimizationEvent)
+            .order_by(ExitOptimizationEvent.observed_at.desc())
+            .limit(limit)
+        )
+    ).all()
+    allocations = (
+        await session.scalars(
+            select(CapitalAllocation).order_by(CapitalAllocation.observed_at.desc()).limit(limit)
+        )
+    ).all()
+    return {
+        "exits": [
+            {
+                "position_id": str(row.position_id),
+                "action": row.action,
+                "quantity": str(row.quantity) if row.quantity is not None else None,
+                "reasons": row.reasons,
+                "observed_at": row.observed_at.isoformat(),
+            }
+            for row in rows
+        ],
+        "allocations": [
+            {
+                "position_id": str(row.position_id),
+                "allocated_usd": str(row.allocated_usd) if row.allocated_usd is not None else None,
+                "recovered_usd": str(row.recovered_usd) if row.recovered_usd is not None else None,
+                "status": row.status,
+                "observed_at": row.observed_at.isoformat(),
+            }
+            for row in allocations
+        ],
+        "empty_reason": None
+        if rows or allocations
+        else "No exit optimizations or capital allocations are persisted yet.",
+        "note": (
+            "Partial exits use observed prices. Recovered capital is recorded only from fills. "
+            "Live broadcast remains gated."
+        ),
     }
 
 
