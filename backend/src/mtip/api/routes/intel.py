@@ -12,9 +12,12 @@ from mtip.api.deps import db_session
 from mtip.db.models.chains import Chain
 from mtip.db.models.intel import LaunchHuntCandidate
 from mtip.db.models.market import Token
+from mtip.db.models.specialists import SpecialistOutput, TokenLifecycleTransition
 from mtip.intel.adversarial import AdversarialDetector
+from mtip.intel.contract import CONTRACT_VERSION, MAE_ROUTING, SPECIALISTS
 from mtip.intel.cross_chain import CrossChainIntel
 from mtip.intel.narrative import NarrativeHunter, SocialAuthenticity
+from mtip.intel.persist import SpecialistStore
 from mtip.intel.predictive import PredictiveIntelligence
 from mtip.intel.smart_money import SmartMoneyMapper
 from mtip.intel.whale_tracker import WhaleTracker
@@ -137,3 +140,113 @@ async def cross_chain(session: AsyncSession = Depends(db_session)) -> dict[str, 
 @router.get("/adversarial")
 async def adversarial(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
     return await AdversarialDetector(session).snapshot()
+
+
+@router.get("/specialists")
+async def specialist_health(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    health = await SpecialistStore(session).health_snapshot()
+    return {
+        "contract_version": CONTRACT_VERSION,
+        "specialists": health,
+        "mae_routing": {agent: list(names) for agent, names in MAE_ROUTING.items()},
+        "authorizes_trade": False,
+        "note": (
+            "Specialists emit versioned intelligence only. "
+            "A suspended specialist does not disable unrelated services."
+        ),
+    }
+
+
+@router.get("/specialists/outputs")
+async def specialist_outputs(
+    session: AsyncSession = Depends(db_session),
+    component: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    stmt = select(SpecialistOutput).order_by(SpecialistOutput.processed_at.desc()).limit(limit)
+    if component:
+        if component not in SPECIALISTS:
+            return {
+                "outputs": [],
+                "empty_reason": "unknown specialist",
+                "contract_version": CONTRACT_VERSION,
+            }
+        stmt = (
+            select(SpecialistOutput)
+            .where(SpecialistOutput.component == component)
+            .order_by(SpecialistOutput.processed_at.desc())
+            .limit(limit)
+        )
+    rows = (await session.scalars(stmt)).all()
+    return {
+        "contract_version": CONTRACT_VERSION,
+        "outputs": [
+            {
+                "component": row.component,
+                "token_id": str(row.token_id) if row.token_id else None,
+                "chain": row.chain_slug,
+                "result": row.result,
+                "confidence": str(row.confidence) if row.confidence is not None else None,
+                "data_freshness": row.data_freshness,
+                "evidence": row.evidence,
+                "warnings": row.warnings,
+                "recommended_next_action": row.recommended_next_action,
+                "authorizes_trade": False,
+                "event_timestamp": (
+                    row.event_timestamp.isoformat() if row.event_timestamp is not None else None
+                ),
+                "processed_at": row.processed_at.isoformat(),
+                "contract_version": row.contract_version,
+            }
+            for row in rows
+        ],
+        "count": len(rows),
+        "empty_reason": None if rows else "No specialist outputs have been persisted yet.",
+    }
+
+
+@router.post("/specialists/{component}/suspend")
+async def suspend_specialist(
+    component: str,
+    session: AsyncSession = Depends(db_session),
+) -> dict[str, Any]:
+    row = await SpecialistStore(session).set_suspended(component, True)
+    await session.commit()
+    return {"component": row.component, "suspended": True, "unrelated_services": "unchanged"}
+
+
+@router.post("/specialists/{component}/resume")
+async def resume_specialist(
+    component: str,
+    session: AsyncSession = Depends(db_session),
+) -> dict[str, Any]:
+    row = await SpecialistStore(session).set_suspended(component, False)
+    await session.commit()
+    return {"component": row.component, "suspended": False}
+
+
+@router.get("/lifecycle/transitions")
+async def lifecycle_transitions(
+    session: AsyncSession = Depends(db_session),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    rows = (
+        await session.scalars(
+            select(TokenLifecycleTransition)
+            .order_by(TokenLifecycleTransition.observed_at.desc())
+            .limit(limit)
+        )
+    ).all()
+    return {
+        "transitions": [
+            {
+                "token_id": str(row.token_id),
+                "from_stage": row.from_stage,
+                "to_stage": row.to_stage,
+                "evidence": row.evidence,
+                "observed_at": row.observed_at.isoformat(),
+            }
+            for row in rows
+        ],
+        "count": len(rows),
+    }

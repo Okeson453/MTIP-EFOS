@@ -210,7 +210,8 @@ class MseEngine:
                 lifecycle_stage=lifecycle.stage if lifecycle is not None else None,
                 wallet_reliability=wallet_reliability,
                 exit_liquidity_usd=liquidity,
-                adversarial_high_risk=bool(adversarial.high_risk) if adversarial else False,
+                adversarial_high_risk=bool(adversarial.high_risk) if adversarial else True,
+                adversarial_assessed=adversarial is not None,
                 weights=self.settings.opportunity_score_weights,
             )
             await self.store.save_opportunity(

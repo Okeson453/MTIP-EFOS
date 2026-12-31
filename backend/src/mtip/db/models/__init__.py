@@ -80,6 +80,12 @@ from mtip.db.models.risk import (
     StopLossEvent,
     TrailingStopEvent,
 )
+from mtip.db.models.specialists import (
+    OpportunityRankingHistory,
+    SpecialistHealth,
+    SpecialistOutput,
+    TokenLifecycleTransition,
+)
 from mtip.db.models.trading import (
     Order,
     PortfolioBalance,
@@ -201,6 +207,10 @@ __all__ = [
     "PumpfunPool",
     "PumpfunToken",
     "PumpfunTrade",
+    "SpecialistOutput",
+    "SpecialistHealth",
+    "TokenLifecycleTransition",
+    "OpportunityRankingHistory",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",

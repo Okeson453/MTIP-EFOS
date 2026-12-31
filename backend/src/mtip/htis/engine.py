@@ -358,6 +358,7 @@ class HtisEngine:
         await self._record_current_holdings(wallet)
         as_of = utcnow()
         windows = {
+            "7d": as_of - timedelta(days=7),
             "30d": as_of - timedelta(days=30),
             "90d": as_of - timedelta(days=90),
             "lifetime": None,

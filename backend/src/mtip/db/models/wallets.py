@@ -228,7 +228,7 @@ class WalletPerformance(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("wallet_id", "window", "as_of", name="uq_wallet_performance_window"),
         CheckConstraint(
-            "\"window\" IN ('30d', '90d', 'lifetime')",
+            "\"window\" IN ('7d', '30d', '90d', 'lifetime')",
             name="window",
         ),
         Index(

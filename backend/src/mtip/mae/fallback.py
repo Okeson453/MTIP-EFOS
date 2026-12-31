@@ -46,6 +46,9 @@ def fallback_decision(
                 "address": facts.get("address"),
                 "mcie_verdict": facts.get("mcie_verdict"),
                 "opportunity_status": facts.get("opportunity_status"),
+                "launch_hunter": (facts.get("specialist_outputs") or {}).get("LaunchHunter"),
+                "lifecycle": facts.get("lifecycle_stage"),
+                "cross_chain": (facts.get("specialist_outputs") or {}).get("CrossChainIntel"),
             },
             reasons=["grok_unavailable_monitoring_continues"],
         )
@@ -62,6 +65,8 @@ def fallback_decision(
                 "source": "deterministic_fallback",
                 "mcie_verdict": facts.get("mcie_verdict"),
                 "security_assessment": facts.get("security_assessment") or {},
+                "adversarial": (facts.get("specialist_outputs") or {}).get("AdversarialDetector"),
+                "social": (facts.get("specialist_outputs") or {}).get("SocialAuthenticity"),
             },
             reasons=["mcie_verdict_applied", "grok_unavailable"],
         )
@@ -87,6 +92,9 @@ def fallback_decision(
                 "source": "deterministic_fallback",
                 "opportunity_score": facts.get("opportunity_score"),
                 "opportunity_status": facts.get("opportunity_status"),
+                "momentum": (facts.get("specialist_outputs") or {}).get("EarlyMomentum"),
+                "whales": (facts.get("specialist_outputs") or {}).get("WhaleTracker"),
+                "ranker": (facts.get("specialist_outputs") or {}).get("OpportunityRanker"),
             },
             reasons=reasons,
             score=numeric,

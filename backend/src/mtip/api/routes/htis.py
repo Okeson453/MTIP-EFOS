@@ -189,8 +189,8 @@ async def list_htis_wallets(
     limit: int = Query(default=50, ge=1, le=200),
     window: str = Query(default="90d"),
 ) -> dict[str, Any]:
-    if window not in {"30d", "90d", "lifetime"}:
-        raise HTTPException(status_code=400, detail="window must be 30d, 90d, or lifetime")
+    if window not in {"7d", "30d", "90d", "lifetime"}:
+        raise HTTPException(status_code=400, detail="window must be 7d, 30d, 90d, or lifetime")
     rows = (
         await session.execute(
             select(Wallet, Chain.slug)
@@ -446,8 +446,8 @@ async def trader_rankings(
     limit: int = Query(default=50, ge=1, le=200),
     window: str = Query(default="90d"),
 ) -> dict[str, Any]:
-    if window not in {"30d", "90d", "lifetime"}:
-        raise HTTPException(status_code=400, detail="window must be 30d, 90d, or lifetime")
+    if window not in {"7d", "30d", "90d", "lifetime"}:
+        raise HTTPException(status_code=400, detail="window must be 7d, 30d, 90d, or lifetime")
     latest_as_of = (
         select(
             WalletPerformance.wallet_id.label("wallet_id"),

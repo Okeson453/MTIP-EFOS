@@ -1137,6 +1137,23 @@ export async function fetchNarratives(): Promise<{
   return getJson("/api/v1/intelligence/narratives");
 }
 
+export async function fetchSpecialists(): Promise<{
+  contract_version: string;
+  specialists: {
+    component: string;
+    status: string;
+    suspended: boolean;
+    latency_ms: number | null;
+    error_count: number;
+    data_freshness: string;
+    last_success_at: string | null;
+  }[];
+  authorizes_trade: boolean;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/specialists");
+}
+
 export async function fetchAdversarial(): Promise<{
   assessments: { token_id: string; high_risk: boolean; reasons: string[]; observed_at: string }[];
   empty_reason: string | null;
