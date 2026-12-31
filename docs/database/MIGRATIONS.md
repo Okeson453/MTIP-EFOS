@@ -34,6 +34,7 @@ Alembic lives in `backend/alembic`. The backend container runs `alembic upgrade 
 | `0026_eoiu_phase10_checker` | Decision Checker reviews |
 | `0027_pumpfun_intelligence` | Pump.fun tokens, curves, trades, creators, graduations, pools, events |
 | `0034_phase8_multichain` | Normalized chain events, identity relations, opportunities, and execution readiness |
+| `0035_phase9_capital` | Portfolio accounting snapshots, cashflows, daily performance, and compounding |
 
 ## Commands
 

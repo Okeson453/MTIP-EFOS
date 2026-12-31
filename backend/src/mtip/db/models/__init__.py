@@ -10,6 +10,15 @@ from mtip.db.models.agents import (
 from mtip.db.models.alerts import AalDeliveryAttempt, AalEvent, AalReport
 from mtip.db.models.analytics import TaeAttribution, TaeRollup, TaeSnapshot
 from mtip.db.models.audit import AuditEvent, Notification
+from mtip.db.models.capital import (
+    CompoundingConfig,
+    CompoundingEvent,
+    DailyPerformanceRecord,
+    Phase9CapitalReservation,
+    PortfolioAccountingSnapshot,
+    PortfolioCashflow,
+    RiskLimitDeviation,
+)
 from mtip.db.models.chains import Chain
 from mtip.db.models.copytrade import (
     CopyAttribution,
@@ -295,6 +304,13 @@ __all__ = [
     "CrossChainOpportunity",
     "ChainExecutionReadiness",
     "ChainProviderHealth",
+    "CompoundingConfig",
+    "PortfolioCashflow",
+    "PortfolioAccountingSnapshot",
+    "DailyPerformanceRecord",
+    "CompoundingEvent",
+    "Phase9CapitalReservation",
+    "RiskLimitDeviation",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",
