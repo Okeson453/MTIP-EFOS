@@ -1648,6 +1648,74 @@ export async function fetchTournamentStatus(): Promise<{
   return getJson("/api/v1/tournament/status");
 }
 
+export async function fetchMultichainStatus(): Promise<{
+  model_version: string;
+  phase8_chains: string[];
+  primary_execution_network: string;
+  live_execution_authorized: boolean;
+  authorizes_trade: boolean;
+  readiness: {
+    chain: string;
+    ingestion: string;
+    intelligence: string;
+    security: string;
+    simulation: string;
+    execution: string;
+    live_execution_authorized: boolean;
+    evidence: Record<string, unknown>;
+    observed_at: string;
+  }[];
+  provider_health: {
+    chain: string;
+    provider: string;
+    status: string;
+    evidence: Record<string, unknown>;
+    observed_at: string;
+  }[];
+  events: {
+    network: string;
+    tx_id: string | null;
+    block_ref: string | null;
+    provider: string;
+    confirmation: string;
+    chain_specific: Record<string, unknown>;
+    observed_at: string;
+  }[];
+  identities: {
+    left_chain: string;
+    left_address: string;
+    right_chain: string;
+    right_address: string;
+    relationship: string;
+    identity_claimed: boolean;
+    confidence: string | null;
+    source: string;
+  }[];
+  wallets: {
+    left_chain: string;
+    left_address: string;
+    right_chain: string;
+    right_address: string;
+    relationship: string;
+    ownership_verified: boolean;
+    inferred: boolean;
+  }[];
+  opportunities: {
+    id: string;
+    chain: string;
+    token: string;
+    venue: string | null;
+    confidence: string | null;
+    realizable_arbitrage: boolean;
+    evidence: Record<string, unknown>;
+    expires_at: string | null;
+    observed_at: string;
+  }[];
+  empty_reason: string | null;
+}> {
+  return getJson("/api/v1/multichain/status");
+}
+
 export async function fetchMseSignals(): Promise<{
   signals: MseSignal[];
   empty_reason: string | null;

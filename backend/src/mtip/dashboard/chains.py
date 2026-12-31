@@ -116,7 +116,7 @@ async def collect_chain_analytics(session: AsyncSession) -> dict[str, Any]:
                 "execution_supported": bool(exe.execution_supported) if exe else False,
                 "capabilities": capabilities_for(chain.slug).as_dict(),
                 "quote_ready": bool(exe.quote_ready) if exe else False,
-                "rpc_ok": bool(exe.rpc_ok) if exe else False,
+                "rpc_ok": bool(exe.rpc_ok) if exe else adapter_status == "up",
                 "execution_reason": (
                     exe.reason
                     if exe
