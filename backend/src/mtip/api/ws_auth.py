@@ -36,8 +36,14 @@ async def accept_authenticated(websocket: WebSocket) -> bool:
     if principal is None:
         await websocket.close(code=WS_POLICY_VIOLATION)
         return False
-    if protocol:
-        await websocket.accept(subprotocol=protocol)
+    # Browsers fail the handshake if they offered a subprotocol and the server
+    # accepts without selecting one. Cookie or header auth can succeed while the
+    # client still offered mtip-bearer.
+    offered = websocket.headers.get("sec-websocket-protocol") or ""
+    parts = [part.strip() for part in offered.split(",") if part.strip()]
+    selected = protocol or (WS_BEARER_PROTOCOL if WS_BEARER_PROTOCOL in parts else None)
+    if selected:
+        await websocket.accept(subprotocol=selected)
     else:
         await websocket.accept()
     return True

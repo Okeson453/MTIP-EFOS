@@ -9,6 +9,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from starlette.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from authutil import AuthedClient, owner_headers
 from mtip.config import get_settings, reset_settings_cache
@@ -69,8 +70,6 @@ async def test_private_routes_and_websockets_require_auth(require_stack: None) -
             revoked = await authed.get("/api/v1/rme/status")
             assert revoked.status_code == 401
 
-    from starlette.websockets import WebSocketDisconnect
-
     with TestClient(app) as sync_client:
         with pytest.raises(WebSocketDisconnect) as dashboard_closed:
             with sync_client.websocket_connect("/api/v1/dashboard/ws"):
@@ -80,6 +79,34 @@ async def test_private_routes_and_websockets_require_auth(require_stack: None) -
             with sync_client.websocket_connect("/api/v1/aal/ws"):
                 pass
         assert aal_closed.value.code == 1008
+
+
+@pytest.mark.asyncio
+async def test_dashboard_websocket_echoes_bearer_subprotocol_for_cookie_session(
+    require_stack: None,
+) -> None:
+    app = create_app()
+    settings = get_settings()
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": settings.bootstrap_owner_email,
+                "password": settings.bootstrap_owner_password.get_secret_value(),
+            },
+        )
+        assert login.status_code == 200, login.text
+        token = login.json()["access_token"]
+        with client.websocket_connect(
+            "/api/v1/dashboard/ws", subprotocols=["mtip-bearer", token]
+        ) as websocket:
+            assert websocket.accepted_subprotocol == "mtip-bearer"
+            payload = websocket.receive_json()
+            assert payload["type"] == "dashboard.snapshot"
+        with pytest.raises(WebSocketDisconnect) as query_closed:
+            with client.websocket_connect(f"/api/v1/dashboard/ws?token={token}"):
+                pass
+        assert query_closed.value.code == 1008
 
 
 @pytest.mark.asyncio
