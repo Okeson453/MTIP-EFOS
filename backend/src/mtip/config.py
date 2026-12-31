@@ -105,6 +105,7 @@ class Settings(BaseSettings):
 
     screen_top10_holder_max_pct: Decimal = Decimal("0.25")
     screen_min_volume_60m_usd: Decimal = Decimal("40000")
+    opportunity_score_weights: dict[str, Decimal] | None = None
     mcie_enabled: bool = True
     mcie_interval_seconds: int = 45
     mcie_token_limit: int = 6
@@ -270,6 +271,41 @@ class Settings(BaseSettings):
     def empty_cost_to_none(cls, value: object) -> object:
         if value is None or value == "":
             return None
+        return value
+
+    @field_validator("opportunity_score_weights", mode="before")
+    @classmethod
+    def empty_score_weights_to_none(cls, value: object) -> object:
+        if value is None or value == "" or value == {}:
+            return None
+        return value
+
+    @field_validator("opportunity_score_weights")
+    @classmethod
+    def score_weights_must_be_positive(
+        cls, value: dict[str, Decimal] | None
+    ) -> dict[str, Decimal] | None:
+        if value is None:
+            return None
+        allowed = {
+            "security",
+            "liquidity",
+            "volume",
+            "holders",
+            "momentum",
+            "smart_money",
+            "cluster_risk",
+            "htis",
+            "social",
+            "lifecycle",
+            "wallet_reliability",
+            "exit_feasibility",
+        }
+        unknown = sorted(set(value) - allowed)
+        if unknown:
+            raise ValueError(f"unknown opportunity score weights: {', '.join(unknown)}")
+        if any(weight <= 0 for weight in value.values()):
+            raise ValueError("opportunity score weights must be positive")
         return value
 
     @field_validator("max_position_pct", "max_daily_loss_pct", "screen_top10_holder_max_pct")

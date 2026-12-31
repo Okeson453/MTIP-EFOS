@@ -710,8 +710,13 @@ class IngestionPipeline:
                     )
                 )
             else:
-                existing.observed_at = now
                 existing.confidence = Decimal("0.6000")
+                evidence = dict(existing.evidence or {})
+                evidence["last_seen_at"] = now.isoformat()
+                evidence["listing_only"] = True
+                evidence["engagement_metrics"] = None
+                evidence["fabricated"] = False
+                existing.evidence = evidence
 
 
 def _nested_address(value: object) -> str | None:

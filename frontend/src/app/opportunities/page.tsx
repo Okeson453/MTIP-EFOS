@@ -44,7 +44,8 @@ export default async function OpportunitiesPage() {
         <ul className="space-y-1 text-sm">
           {loaded.data.rankings.rankings.slice(0, 20).map((row) => (
             <li key={row.token_id}>
-              #{row.rank} {row.token_id}: {row.status} · score {row.score ?? "unavailable"} ·{" "}
+              #{row.rank} {row.token_id}: {row.status} · score {row.score ?? "unavailable"} · confidence{" "}
+              {row.confidence ?? "unavailable"} ·{" "}
               {row.rejection_reasons.join(", ") || "no rejection reasons"}
             </li>
           ))}

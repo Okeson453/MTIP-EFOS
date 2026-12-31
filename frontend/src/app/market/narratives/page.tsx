@@ -17,7 +17,7 @@ export default async function NarrativesPage() {
       <PageHeader
         kicker="Market Intelligence"
         title="Narrative Hunter"
-        detail="Narrative acceleration and saturation from persisted token names, launches, and volume. Missing social engagement stays unavailable."
+        detail="Narrative acceleration and saturation from persisted token names, launches, and volume. Social acceleration uses first-seen attributable listings. Missing social engagement stays unavailable."
       />
       {loaded.data.narratives.narratives.length === 0 ? (
         <EmptyState title="Narratives" detail={loaded.data.narratives.empty_reason || "No narrative assessments are persisted yet."} />
@@ -29,6 +29,7 @@ export default async function NarrativesPage() {
                 <th>Narrative</th>
                 <th>Tokens</th>
                 <th>Acceleration</th>
+                <th>Social acceleration</th>
                 <th>Saturation</th>
                 <th>Volume</th>
               </tr>
@@ -39,6 +40,7 @@ export default async function NarrativesPage() {
                   <td>{row.narrative}</td>
                   <td>{row.token_count}</td>
                   <td>{row.acceleration_ratio ?? "unavailable"}</td>
+                  <td>{row.social_acceleration_ratio ?? "unavailable"}</td>
                   <td>{row.saturation_ratio ?? "unavailable"}</td>
                   <td>{row.volume_usd ?? "unavailable"}</td>
                 </tr>

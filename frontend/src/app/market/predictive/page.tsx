@@ -22,7 +22,11 @@ export default async function PredictivePage() {
         <p className="mt-2">
           Validation: {validation ? (validation.validated ? "validated" : "not validated") : "unavailable"} · OOS{" "}
           {validation?.oos_hit_rate ?? "unavailable"} · baseline {validation?.baseline_hit_rate ?? "unavailable"} · live influence{" "}
-          {String(validation?.influence_live ?? false)}
+          {String(validation?.influence_live ?? false)} · drift{" "}
+          {validation?.evidence?.drift_detected == null
+            ? "unavailable"
+            : String(validation.evidence.drift_detected)}{" "}
+          · calibrated {String(validation?.evidence?.calibrated ?? false)}
         </p>
       </section>
       {loaded.data.lifecycles.length === 0 ? (

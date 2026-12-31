@@ -22,7 +22,7 @@ RECENT_WINDOW = timedelta(hours=24)
 
 def narrative_acceleration(recent: int, prior: int) -> Decimal | None:
     if prior <= 0:
-        return None if recent <= 0 else Decimal(recent)
+        return None
     return (Decimal(recent) / Decimal(prior)).quantize(Decimal("0.000001"))
 
 
@@ -41,15 +41,6 @@ def authenticity_verdict(
     wash_flag: bool,
 ) -> dict[str, Any]:
     """Distinguish missing social evidence from coordinated or artificial activity."""
-    if social_count <= 0:
-        return {
-            "verdict": "unverified",
-            "confidence": None,
-            "coordinated_promotion": False,
-            "artificial_activity": False,
-            "influencer_reliability": "unavailable",
-            "reason": "social_signals_unavailable",
-        }
     coordinated = shared_url_tokens >= 3
     artificial = bool(
         wash_flag
@@ -61,6 +52,15 @@ def authenticity_verdict(
             and holder_count < 15
         )
     )
+    if social_count <= 0 and not artificial:
+        return {
+            "verdict": "unverified",
+            "confidence": None,
+            "coordinated_promotion": False,
+            "artificial_activity": False,
+            "influencer_reliability": "unavailable",
+            "reason": "social_signals_unavailable",
+        }
     if coordinated or artificial:
         return {
             "verdict": "artificial",
@@ -94,6 +94,9 @@ class NarrativeHunter:
         launches = {
             row.token_id: row for row in (await self.session.scalars(select(TokenLaunch))).all()
         }
+        signals_by_token: dict[UUID, list[SocialSignal]] = defaultdict(list)
+        for signal in (await self.session.scalars(select(SocialSignal))).all():
+            signals_by_token[signal.token_id].append(signal)
         tagged: dict[str, list[Token]] = defaultdict(list)
         for token in tokens:
             for narrative in tag_narratives(token.symbol, token.name):
@@ -102,9 +105,20 @@ class NarrativeHunter:
         for narrative, members in tagged.items():
             recent = 0
             prior = 0
+            social_recent = 0
+            social_prior = 0
+            social_seen = False
+            platforms: set[str] = set()
             volume = Decimal("0")
             volume_known = False
             for token in members:
+                for signal in signals_by_token.get(token.id, []):
+                    social_seen = True
+                    platforms.add(signal.platform)
+                    if signal.observed_at >= now - RECENT_WINDOW:
+                        social_recent += 1
+                    elif signal.observed_at >= now - (RECENT_WINDOW * 2):
+                        social_prior += 1
                 launch = launches.get(token.id)
                 stamp = None
                 if launch is not None:
@@ -138,9 +152,19 @@ class NarrativeHunter:
             row.saturation_ratio = narrative_saturation(len(members), len(tokens))
             row.volume_usd = volume if volume_known else None
             row.confidence = Decimal("0.6000") if members else None
+            social_acceleration = (
+                narrative_acceleration(social_recent, social_prior) if social_seen else None
+            )
             row.evidence = {
                 "source": "token_name_symbol_and_persisted_launches",
                 "social_engagement": "unavailable",
+                "social_listing_recent": social_recent if social_seen else None,
+                "social_listing_prior": social_prior if social_seen else None,
+                "social_acceleration_ratio": (
+                    str(social_acceleration) if social_acceleration is not None else None
+                ),
+                "platforms": sorted(platforms),
+                "cross_platform_listing": len(platforms) >= 2,
                 "fabricated": False,
             }
             row.observed_at = now
@@ -167,6 +191,9 @@ class NarrativeHunter:
                     "acceleration_ratio": (
                         str(row.acceleration_ratio) if row.acceleration_ratio is not None else None
                     ),
+                    "social_acceleration_ratio": (row.evidence or {}).get(
+                        "social_acceleration_ratio"
+                    ),
                     "saturation_ratio": (
                         str(row.saturation_ratio) if row.saturation_ratio is not None else None
                     ),
@@ -182,6 +209,7 @@ class NarrativeHunter:
             else "No narrative assessments have been persisted from observed tokens yet.",
             "note": (
                 "Narratives are tagged from persisted token names and symbols. "
+                "Social acceleration uses first-seen attributable listings. "
                 "Social engagement stays unavailable until an attributable feed exists."
             ),
         }
@@ -221,7 +249,7 @@ class SocialAuthenticity:
                 wash_check = ((report.security_assessment or {}).get("checks") or {}).get(
                     "wash_trading"
                 )
-                if isinstance(wash_check, dict) and wash_check.get("status") == "fail":
+                if isinstance(wash_check, dict) and wash_check.get("passed") is False:
                     wash = True
             verdict = authenticity_verdict(
                 social_count=len(token_signals),
@@ -241,10 +269,13 @@ class SocialAuthenticity:
             row.coordinated_promotion = bool(verdict["coordinated_promotion"])
             row.artificial_activity = bool(verdict["artificial_activity"])
             row.influencer_reliability = "unavailable"
+            platforms = sorted({item.platform for item in token_signals})
             row.evidence = {
                 "reason": verdict["reason"],
                 "social_count": len(token_signals),
-                "platforms": sorted({item.platform for item in token_signals}),
+                "platforms": platforms,
+                "cross_platform_listing": len(platforms) >= 2,
+                "cross_platform_status": "observed" if platforms else "unavailable",
                 "shared_url_tokens": shared,
                 "influencer_reliability": "unavailable",
                 "bot_detection": "unverified_no_social_account_feed",

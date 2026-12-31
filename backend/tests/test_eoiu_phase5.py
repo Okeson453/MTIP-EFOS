@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from mtip.intel.cross_chain import evm_security_verdict, normalize_symbol
+from mtip.intel.cross_chain import evm_security_verdict, goplus_holder_count, normalize_symbol
 from mtip.mse.scoring import score_opportunity
 
 
@@ -54,7 +54,25 @@ def test_evm_security_fail_closed_without_goplus() -> None:
     missing = evm_security_verdict(None)
     assert missing["verdict"] == "quarantine"
     honeypot = evm_security_verdict({"is_honeypot": "1"})
-    assert honeypot["verdict"] == "reject"
-    clean = evm_security_verdict({"is_honeypot": "0", "sell_tax": "0.01"})
+    assert honeypot["verdict"] == "quarantine"
+    confirmed_honeypot = evm_security_verdict(
+        {"is_honeypot": "1", "cannot_sell_all": "0", "sell_tax": "0.01"}
+    )
+    assert confirmed_honeypot["verdict"] == "reject"
+    partial = evm_security_verdict({"is_honeypot": "0", "sell_tax": "0.01"})
+    assert partial["verdict"] == "quarantine"
+    clean = evm_security_verdict({"is_honeypot": "0", "cannot_sell_all": "0", "sell_tax": "0.01"})
     assert clean["verdict"] == "pass"
+    mintable = evm_security_verdict(
+        {
+            "is_honeypot": "0",
+            "cannot_sell_all": "0",
+            "sell_tax": "0.01",
+            "is_mintable": "1",
+        }
+    )
+    assert mintable["verdict"] == "reject"
+    assert "mintable" in mintable["reasons"]
+    assert goplus_holder_count({"holder_count": "12"}) == 12
+    assert goplus_holder_count({"holder_count": ""}) is None
     assert normalize_symbol("pepe") == "PEPE"

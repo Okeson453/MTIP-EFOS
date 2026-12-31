@@ -34,22 +34,54 @@ def evm_security_verdict(report: dict[str, Any] | None) -> dict[str, Any]:
             "reasons": ["goplus_evm_security_unavailable"],
             "passed": False,
         }
+    required = ("is_honeypot", "cannot_sell_all", "sell_tax")
+    missing = [name for name in required if report.get(name) in {None, ""}]
+    if missing:
+        return {
+            "verdict": "quarantine",
+            "reasons": [f"{name}_unverified" for name in missing],
+            "passed": False,
+        }
     reasons: list[str] = []
-    if str(report.get("is_honeypot") or "0") in {"1", "true", "True"}:
+    if str(report.get("is_honeypot")) in {"1", "true", "True"}:
         reasons.append("honeypot")
-    if str(report.get("cannot_sell_all") or "0") in {"1", "true", "True"}:
+    if str(report.get("cannot_sell_all")) in {"1", "true", "True"}:
         reasons.append("cannot_sell_all")
     if str(report.get("is_blacklisted") or "0") in {"1", "true", "True"}:
         reasons.append("blacklisted")
+    for field, reason in (
+        ("is_mintable", "mintable"),
+        ("hidden_owner", "hidden_owner"),
+        ("can_take_back_ownership", "ownership_reclaim"),
+        ("owner_change_balance", "owner_can_change_balance"),
+        ("transfer_pausable", "transfer_pausable"),
+    ):
+        if str(report.get(field) or "0") in {"1", "true", "True"}:
+            reasons.append(reason)
     if reasons:
         return {"verdict": "reject", "reasons": reasons, "passed": False}
-    sell_tax = report.get("sell_tax")
     try:
-        if sell_tax is not None and Decimal(str(sell_tax)) > Decimal("0.10"):
+        if Decimal(str(report.get("sell_tax"))) > Decimal("0.10"):
             return {"verdict": "reject", "reasons": ["sell_tax_above_limit"], "passed": False}
+        buy_tax = report.get("buy_tax")
+        if buy_tax not in {None, ""} and Decimal(str(buy_tax)) > Decimal("0.10"):
+            return {"verdict": "reject", "reasons": ["buy_tax_above_limit"], "passed": False}
     except Exception:  # noqa: BLE001
-        return {"verdict": "quarantine", "reasons": ["sell_tax_unverified"], "passed": False}
+        return {"verdict": "quarantine", "reasons": ["tax_unverified"], "passed": False}
     return {"verdict": "pass", "reasons": ["goplus_evm_checks_passed"], "passed": True}
+
+
+def goplus_holder_count(report: dict[str, Any] | None) -> int | None:
+    if not report:
+        return None
+    raw = report.get("holder_count")
+    if raw in {None, ""}:
+        return None
+    try:
+        value = int(str(raw))
+    except (TypeError, ValueError):
+        return None
+    return value if value >= 0 else None
 
 
 class CrossChainIntel:
@@ -69,8 +101,15 @@ class CrossChainIntel:
         tokens = (
             await self.session.scalars(
                 select(Token)
+                .outerjoin(
+                    TokenIntelligenceReport,
+                    TokenIntelligenceReport.token_id == Token.id,
+                )
                 .where(Token.chain_id.in_([chain.id for chain in chains.values()]))
-                .order_by(Token.first_seen_at.desc())
+                .order_by(
+                    TokenIntelligenceReport.assessed_at.asc().nulls_first(),
+                    Token.first_seen_at.asc(),
+                )
                 .limit(limit)
             )
         ).all()
@@ -90,6 +129,14 @@ class CrossChainIntel:
                 .order_by(TokenPerformance.observed_at.desc())
                 .limit(1)
             )
+            holders = goplus_holder_count(report if isinstance(report, dict) else None)
+            holder_distribution: dict[str, Any] = {}
+            if holders is not None:
+                holder_distribution = {
+                    "holder_count_observed": holders,
+                    "source": "goplus",
+                    "fabricated": False,
+                }
             await self.store.upsert_report(
                 token,
                 verdict=str(verdict["verdict"]),
@@ -97,7 +144,7 @@ class CrossChainIntel:
                 fdv_usd=perf.fdv_usd if perf is not None else None,
                 liquidity_usd=perf.liquidity_usd if perf is not None else None,
                 volume_60m_usd=perf.volume_60m_usd if perf is not None else None,
-                holder_distribution={},
+                holder_distribution=holder_distribution,
                 security_assessment={
                     "source": "goplus",
                     "chain": chain.slug,
@@ -234,7 +281,10 @@ class OpportunityRanker:
             item.status = report.opportunity_status or "blocked"
             item.confidence = report.opportunity_score
             detail = report.opportunity_detail or {}
-            item.rejection_reasons = list(detail.get("reasons") or [])
+            reasons = list(detail.get("reasons") or [])
+            if item.status != "scored" and not reasons:
+                reasons = [f"opportunity status is {item.status}"]
+            item.rejection_reasons = reasons
             item.evidence = {
                 "components": detail.get("components") or {},
                 "weights": detail.get("weights") or {},

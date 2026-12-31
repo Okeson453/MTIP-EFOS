@@ -1126,6 +1126,7 @@ export async function fetchNarratives(): Promise<{
     narrative: string;
     token_count: number;
     acceleration_ratio: string | null;
+    social_acceleration_ratio: string | null;
     saturation_ratio: string | null;
     volume_usd: string | null;
     confidence: string | null;
@@ -1184,6 +1185,7 @@ export async function fetchPredictive(): Promise<{
     baseline_hit_rate: string | null;
     sample_size: number;
     influence_live: boolean;
+    evidence?: { drift_detected?: boolean | null; calibrated?: boolean };
   } | null;
   note: string;
 }> {
