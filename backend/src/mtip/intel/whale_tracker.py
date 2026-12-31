@@ -73,11 +73,6 @@ class WhaleTracker:
         for holder in holders:
             if holder.is_infrastructure:
                 continue
-            if holder.share is not None and holder.share < WHALE_SHARE:
-                continue
-            seen_tokens.add(holder.token_id)
-            if len(seen_tokens) > token_limit:
-                break
             previous = await self.session.scalar(
                 select(TokenHolderSnapshot)
                 .where(
@@ -87,6 +82,16 @@ class WhaleTracker:
                 .order_by(TokenHolderSnapshot.as_of.desc())
                 .limit(1)
             )
+            previously_whale = (
+                previous is not None
+                and previous.share is not None
+                and previous.share >= WHALE_SHARE
+            )
+            if holder.share is not None and holder.share < WHALE_SHARE and not previously_whale:
+                continue
+            seen_tokens.add(holder.token_id)
+            if len(seen_tokens) > token_limit:
+                break
             snapshot = TokenHolderSnapshot(
                 token_id=holder.token_id,
                 wallet_id=holder.wallet_id,

@@ -42,8 +42,27 @@ def test_authenticity_does_not_treat_missing_social_as_genuine() -> None:
         holder_count=3,
         wash_flag=False,
     )
-    assert missing["verdict"] == "unverified"
-    assert missing["reason"] == "social_signals_unavailable"
+    assert missing["verdict"] == "artificial"
+    assert missing["artificial_activity"] is True
+    quiet = authenticity_verdict(
+        social_count=0,
+        shared_url_tokens=0,
+        volume_usd=Decimal("1000"),
+        holder_count=80,
+        wash_flag=False,
+    )
+    assert quiet["verdict"] == "unverified"
+    assert quiet["reason"] == "social_signals_unavailable"
+    assert narrative_acceleration(5, 0) is None
+    washed = authenticity_verdict(
+        social_count=0,
+        shared_url_tokens=0,
+        volume_usd=Decimal("1000"),
+        holder_count=80,
+        wash_flag=True,
+    )
+    assert washed["verdict"] == "artificial"
+    assert washed["artificial_activity"] is True
     coordinated = authenticity_verdict(
         social_count=1,
         shared_url_tokens=4,

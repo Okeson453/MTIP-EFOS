@@ -19,6 +19,8 @@ def test_walk_forward_refuses_short_series_and_never_influences_live() -> None:
     assert result["sample_size"] >= 10
     assert result["oos_hit_rate"] is not None
     assert result["baseline_hit_rate"] is not None
+    assert result.get("probability") is None
+    assert result.get("calibrated") is False
 
 
 def test_lifecycle_launch_and_unknown_without_bars() -> None:

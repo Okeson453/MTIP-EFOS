@@ -104,8 +104,9 @@ def walk_forward_direction(prices: list[Decimal]) -> dict[str, Any]:
         "oos_hits": hits,
         "baseline_hits": baseline_hits,
         "direction": "up" if sum(1 for item in returns[-3:] if item > 0) >= 2 else "down",
-        "probability": oos if validated else None,
-        "calibrated": validated,
+        "probability": None,
+        "calibrated": False,
+        "validation_accuracy": oos,
     }
 
 
@@ -218,6 +219,13 @@ class PredictiveIntelligence:
                     else None
                 ),
                 "sample_size": validation.get("sample_size"),
+                "validation_accuracy": (
+                    str(validation["validation_accuracy"])
+                    if validation.get("validation_accuracy") is not None
+                    else None
+                ),
+                "calibrated": False,
+                "probability_kind": "unavailable",
                 "lookahead_used_as_feature": False,
                 "influence_live": False,
             }
@@ -275,18 +283,42 @@ class PredictiveIntelligence:
                 Decimal("0.0001")
             )
             model_validated = oos_rate > baseline_rate
+        previous = await self.session.scalar(
+            select(ModelValidationRun)
+            .where(ModelValidationRun.model_name == "early_momentum")
+            .order_by(ModelValidationRun.observed_at.desc())
+            .limit(1)
+        )
+        drift = None
+        if (
+            previous is not None
+            and previous.oos_hit_rate is not None
+            and oos_rate is not None
+            and previous.oos_hit_rate - oos_rate >= Decimal("0.10")
+        ):
+            drift = True
+        elif previous is not None and previous.oos_hit_rate is not None and oos_rate is not None:
+            drift = False
         self.session.add(
             ModelValidationRun(
                 model_name="early_momentum",
                 sample_size=oos_total,
                 oos_hit_rate=oos_rate,
                 baseline_hit_rate=baseline_rate,
-                validated=model_validated,
+                validated=model_validated and drift is not True,
                 evidence={
                     "baseline": "persistence_of_last_return_direction",
                     "split": "time_ordered_walk_forward",
                     "lookahead_bias": False,
                     "influence_live": False,
+                    "calibrated": False,
+                    "probability_kind": "unavailable",
+                    "drift_detected": drift,
+                    "previous_oos_hit_rate": (
+                        str(previous.oos_hit_rate)
+                        if previous is not None and previous.oos_hit_rate is not None
+                        else None
+                    ),
                 },
                 observed_at=now,
             )
@@ -334,7 +366,13 @@ class PredictiveIntelligence:
                 "reason": result["reason"],
                 "win_rate_90d": str(perf_90.win_rate) if perf_90 and perf_90.win_rate else None,
                 "win_rate_30d": str(perf_30.win_rate) if perf_30 and perf_30.win_rate else None,
-                "regime_conditioned": regime is not None,
+                "regime_conditioned": False,
+                "regime_recorded": regime,
+                "regime_note": (
+                    "The latest market regime is recorded for context. "
+                    "The reliability score is not conditioned on regime without "
+                    "per-regime reconstructed trades."
+                ),
                 "fabricated": False,
             }
             row.observed_at = now

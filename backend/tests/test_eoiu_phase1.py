@@ -130,6 +130,76 @@ def test_remaining_capital_and_usd20_reserve() -> None:
     )
 
 
+@pytest.mark.asyncio
+async def test_signer_registration_reuses_existing_chain_address() -> None:
+    import os
+
+    from sqlalchemy import select, text
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+    from mtip.config import get_settings, reset_settings_cache
+    from mtip.db.models.chains import Chain
+    from mtip.db.models.infra import SigningKeyRef
+    from mtip.signer.registry import _upsert_key
+
+    reset_settings_cache()
+    settings = get_settings()
+    engine = create_async_engine(settings.database_url)
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+    except Exception:
+        await engine.dispose()
+        pytest.skip("database is not available")
+    factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+    address = "0x" + os.urandom(20).hex()
+    async with factory() as session:
+        chain = await session.scalar(select(Chain).where(Chain.slug == "ethereum"))
+        if chain is None:
+            await engine.dispose()
+            pytest.skip("ethereum chain is not seeded")
+        session.add(
+            SigningKeyRef(
+                chain_id=chain.id,
+                key_id="evm-trading",
+                public_address=address.upper().replace("0X", "0x"),
+                purpose="trading",
+                status="inactive",
+            )
+        )
+        await session.flush()
+        written = await _upsert_key(
+            session,
+            slug="ethereum",
+            key_id="ethereum-trading",
+            public_address=address,
+        )
+        assert written == 1
+        row = await session.scalar(
+            select(SigningKeyRef).where(SigningKeyRef.key_id == "ethereum-trading")
+        )
+        assert row is not None
+        assert row.public_address.lower() == address
+        assert row.status == "active"
+        leftover = await session.scalar(
+            select(SigningKeyRef).where(SigningKeyRef.key_id == "evm-trading")
+        )
+        assert leftover is None
+        await session.rollback()
+    await engine.dispose()
+
+
+def test_opportunity_score_weights_are_optional_and_validated() -> None:
+    defaults = _settings()
+    assert defaults.opportunity_score_weights is None
+    configured = _settings(opportunity_score_weights={"security": Decimal("0.40")})
+    assert configured.opportunity_score_weights == {"security": Decimal("0.40")}
+    with pytest.raises(ValidationError):
+        _settings(opportunity_score_weights={"security": Decimal("0")})
+    with pytest.raises(ValidationError):
+        _settings(opportunity_score_weights={"unknown": Decimal("0.20")})
+
+
 def test_solana_64_byte_secret_requires_matching_public_key() -> None:
     seed = bytes(range(32))
     public = solana_public_key(seed)

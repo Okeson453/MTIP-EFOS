@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.chains.factory import EVM_CHAINS
@@ -51,6 +51,13 @@ async def _upsert_key(
         return 0
     row = await session.scalar(select(SigningKeyRef).where(SigningKeyRef.key_id == key_id))
     if row is None:
+        row = await session.scalar(
+            select(SigningKeyRef).where(
+                SigningKeyRef.chain_id == chain.id,
+                func.lower(SigningKeyRef.public_address) == public_address.lower(),
+            )
+        )
+    if row is None:
         session.add(
             SigningKeyRef(
                 chain_id=chain.id,
@@ -62,6 +69,9 @@ async def _upsert_key(
         )
         return 1
     changed = False
+    if row.key_id != key_id:
+        row.key_id = key_id
+        changed = True
     if row.public_address.lower() != public_address.lower():
         row.public_address = public_address
         changed = True
