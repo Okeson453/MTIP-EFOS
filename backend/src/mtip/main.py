@@ -19,6 +19,7 @@ from mtip.api.routes import (
     aal,
     auth,
     chains,
+    copytrade,
     dashboard,
     deployment,
     health,
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(system.router)
     app.include_router(chains.router)
+    app.include_router(copytrade.router)
     app.include_router(ledger.router)
     app.include_router(ingestion.router)
     app.include_router(intel.router)

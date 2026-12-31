@@ -43,6 +43,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/wallets/new", label: "Wallet Onboarding" },
       { href: "/wallets/watchlists", label: "Watchlists" },
       { href: "/wallets/clusters", label: "Wallet Clusters" },
+      { href: "/copytrade", label: "Copy Trading" },
     ],
   },
   {

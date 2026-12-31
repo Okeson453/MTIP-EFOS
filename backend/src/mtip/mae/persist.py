@@ -58,6 +58,7 @@ STABLE_FACT_KEYS = (
     "pumpfun_creator",
     "specialist_contract_version",
     "specialist_authorizes_trade",
+    "copy_signal_status",
 )
 
 
@@ -254,6 +255,27 @@ class MaeStore:
         enriched["mae_specialist_routing"] = {
             agent: list(names) for agent, names in MAE_ROUTING.items()
         }
+        from mtip.db.models.copytrade import CopySignal, TrackedCopyWallet
+
+        copy_signal = await self.session.scalar(
+            select(CopySignal)
+            .where(CopySignal.token_id == token_id)
+            .order_by(CopySignal.observed_at.desc())
+            .limit(1)
+        )
+        enriched["copy_signal_status"] = copy_signal.status if copy_signal is not None else None
+        enriched["copy_signal_mode"] = copy_signal.mode if copy_signal is not None else None
+        if copy_signal is not None and copy_signal.source_wallet_id is not None:
+            tracked = await self.session.scalar(
+                select(TrackedCopyWallet).where(
+                    TrackedCopyWallet.wallet_id == copy_signal.source_wallet_id
+                )
+            )
+            enriched["copy_wallet_qualification"] = (
+                tracked.qualification_status if tracked is not None else None
+            )
+        else:
+            enriched["copy_wallet_qualification"] = None
         return enriched
 
     async def recent_same_hash(

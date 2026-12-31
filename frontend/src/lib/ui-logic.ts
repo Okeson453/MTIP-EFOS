@@ -134,6 +134,7 @@ const STATIC_ROUTES = new Set([
   "/wallets/import",
   "/wallets/watchlists",
   "/wallets/clusters",
+  "/copytrade",
   "/opportunities",
   "/agents",
   "/strategies",

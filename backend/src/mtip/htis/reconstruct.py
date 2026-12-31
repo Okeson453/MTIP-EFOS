@@ -178,7 +178,7 @@ def reconstruct_transactions(
             fill_usd = quote_usd if quote_usd is not None else mark_usd
             if quote_usd is not None and mark_usd is not None and mark_usd != 0:
                 slippage_samples.append(abs(quote_usd - mark_usd) / mark_usd)
-            if side in {"buy", "transfer_in"}:
+            if side == "buy":
                 buy_count += 1
                 if fill_usd is not None:
                     capital_deployed += fill_usd
@@ -202,13 +202,35 @@ def reconstruct_transactions(
                     tx_hash=item.tx_hash,
                     slot=item.slot,
                 )
-            elif side in {"sell", "transfer_out"}:
+            elif side == "transfer_in":
+                # Inventory can arrive without a purchase. Cost stays unverified so a later
+                # sale cannot be scored as trading profit from the transfer itself.
+                open_lot(
+                    state,
+                    mint=mint,
+                    quantity=raw_qty,
+                    cost_usd=None,
+                    opened_at=item.block_time,
+                    tx_hash=item.tx_hash,
+                    slot=item.slot,
+                )
+            elif side == "sell":
                 sell_count += 1
                 close_lots(
                     state,
                     mint=mint,
                     quantity=raw_qty,
-                    proceeds_usd=fill_usd if side == "sell" else None,
+                    proceeds_usd=fill_usd,
+                    closed_at=item.block_time,
+                    tx_hash=item.tx_hash,
+                    launch_at=launched,
+                )
+            elif side == "transfer_out":
+                close_lots(
+                    state,
+                    mint=mint,
+                    quantity=raw_qty,
+                    proceeds_usd=None,
                     closed_at=item.block_time,
                     tx_hash=item.tx_hash,
                     launch_at=launched,
