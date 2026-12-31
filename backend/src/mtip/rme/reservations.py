@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.core.time import utcnow
 from mtip.db.models.risk import OperationalModeState, RiskReservation
-from mtip.db.models.trading import TradeProposal
+from mtip.db.models.trading import Order, TradeProposal
 
 RESERVATION_TTL_SECONDS = 300
 
@@ -91,6 +91,19 @@ async def reconcile_reservations(session: AsyncSession) -> int:
     changed = 0
     for row in rows:
         proposal = await session.get(TradeProposal, row.proposal_id)
+        in_flight = False
+        if proposal is not None and proposal.status == "approved":
+            order = await session.scalar(
+                select(Order)
+                .where(Order.proposal_id == proposal.id)
+                .order_by(Order.created_at.desc())
+            )
+            in_flight = order is None or order.status in {"pending", "submitted", "partial"}
+        if in_flight:
+            if row.expires_at <= now:
+                row.expires_at = now + timedelta(seconds=RESERVATION_TTL_SECONDS)
+                changed += 1
+            continue
         if row.expires_at <= now:
             row.status = "expired"
             row.released_at = now

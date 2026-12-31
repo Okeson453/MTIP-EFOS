@@ -45,7 +45,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await dispose_engine()
 
 
-app = FastAPI(title="MTIP Isolated Signer", lifespan=lifespan)
+app = FastAPI(
+    title="MTIP Isolated Signer",
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 
 def _require_internal_token(token: str | None) -> None:

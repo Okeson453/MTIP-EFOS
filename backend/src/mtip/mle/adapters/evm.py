@@ -80,7 +80,8 @@ ALLOWANCE_SELECTOR = "dd62ed3e"
 BALANCE_OF_SELECTOR = "70a08231"
 GET_AMOUNTS_OUT = "d06ca61f"
 QUOTE_EXACT_INPUT_SINGLE = "c6a5026a"
-PREPARATORY_SELECTORS = ("095ea7b3", "d0e30db0", "2e1a7d4d")
+# Approve and wrap only. WETH withdraw moves value and must consume authorization.
+PREPARATORY_SELECTORS = ("095ea7b3", "d0e30db0")
 
 
 class EvmExecutionAdapter:
@@ -424,11 +425,46 @@ def weth_withdraw_data(amount: int) -> str:
     return "0x2e1a7d4d" + _pad_uint(amount)
 
 
-def is_preparatory_evm_payload(unsigned_payload: str | None) -> bool:
+def evm_calldata_selector(unsigned_payload: str | None) -> str | None:
+    """Return the 4-byte calldata selector from a decoded EVM call, if present."""
     if not unsigned_payload:
-        return False
-    lowered = unsigned_payload.lower()
-    return any(selector in lowered for selector in PREPARATORY_SELECTORS)
+        return None
+    data: str | None = None
+    if unsigned_payload.startswith("{"):
+        import json
+
+        try:
+            parsed = json.loads(unsigned_payload)
+        except json.JSONDecodeError:
+            return None
+        if isinstance(parsed, dict) and parsed.get("data"):
+            data = str(parsed["data"])
+    else:
+        prefixed = unsigned_payload.startswith(("0x", "0X"))
+        raw_hex = unsigned_payload[2:] if prefixed else unsigned_payload
+        try:
+            raw = bytes.fromhex(raw_hex)
+        except ValueError:
+            data = unsigned_payload if prefixed else f"0x{unsigned_payload}"
+        else:
+            from mtip.signer.simulation import _decode_unsigned_eip1559
+
+            decoded = _decode_unsigned_eip1559(raw)
+            if decoded and decoded.get("data"):
+                data = decoded["data"]
+            elif unsigned_payload.startswith(("0x", "0X")) and len(raw_hex) >= 8:
+                data = unsigned_payload
+    if not data:
+        return None
+    hex_data = data[2:] if data.startswith(("0x", "0X")) else data
+    if len(hex_data) < 8:
+        return None
+    return hex_data[:8].lower()
+
+
+def is_preparatory_evm_payload(unsigned_payload: str | None) -> bool:
+    selector = evm_calldata_selector(unsigned_payload)
+    return selector in PREPARATORY_SELECTORS
 
 
 def _call_object(unsigned_payload: str) -> dict[str, str] | None:

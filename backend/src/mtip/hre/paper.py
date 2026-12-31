@@ -39,6 +39,7 @@ from mtip.rme.checks import (
 )
 from mtip.rme.exposure import measure_exposure
 from mtip.rme.persist import RmeStore
+from mtip.rme.reservations import lock_risk_book
 from mtip.rme.types import MODES, Mode, PreTradeContext, RiskLimits
 from mtip.tae.metrics import match_fifo
 
@@ -53,6 +54,9 @@ async def run_paper_cycle(
     store = HreStore(session)
     rme = RmeStore(session)
     mode_row, _config = await rme.ensure_defaults(settings)
+    locked = await lock_risk_book(session)
+    if locked is not None:
+        mode_row = locked
     limits = await rme.load_limits(settings)
     integrity_state = await IntegrityStore(redis).load()
     integrity_reliable = bool(integrity_state and integrity_state.market_data_reliable)
@@ -264,7 +268,15 @@ async def _evaluate_entries_and_exits(
     strategy_id = strategies[0].id if strategies else None
     positions = {row.token_id: row for row in await store.open_paper_positions()}
     pending_tokens = {row.token_id for row in await store.pending_paper_trades()}
-    size = (cash * settings.max_position_pct).quantize(Decimal("0.00000001"))
+    pending_notional = sum(
+        (Decimal(row.quantity) for row in await store.pending_paper_trades() if row.side == "buy"),
+        Decimal("0"),
+    )
+    deployable_cash = cash - pending_notional
+    if deployable_cash < 0:
+        deployable_cash = Decimal("0")
+    size = (deployable_cash * settings.max_position_pct).quantize(Decimal("0.00000001"))
+    open_and_pending = len(positions) + len(pending_tokens)
     for token in await store.tokens_for_replay(limit=token_limit):
         if token.id in pending_tokens:
             continue
@@ -312,8 +324,9 @@ async def _evaluate_entries_and_exits(
             integrity_reliable=integrity_reliable,
             integrity_reasons=integrity_reasons,
             capital_usd=limits.paper_capital_usd,
+            current_exposure_usd=snapshot.exposure_usd + pending_notional,
             capital_source="owner_configured_paper_capital",
-            open_position_count=snapshot.open_positions,
+            open_position_count=max(snapshot.open_positions, open_and_pending),
             daily_loss_pct=snapshot.daily_loss_pct,
             daily_loss_source=snapshot.daily_loss_source,
             drawdown_pct=snapshot.drawdown_pct,
@@ -341,7 +354,7 @@ async def _evaluate_entries_and_exits(
             size_usd=decision.sized_usd,
         )
         opened += 1
-        if opened >= limits.max_concurrent_positions:
+        if open_and_pending + opened >= limits.max_concurrent_positions:
             break
     await store.session.flush()
     return opened, closed
@@ -489,6 +502,10 @@ async def apply_paper_fill(store: HreStore, trade: PaperTrade) -> None:
     positions = {row.token_id: row for row in await store.open_paper_positions()}
     if trade.side == "buy":
         if cash is not None:
+            if cash < notional + fees:
+                trade.status = "failed"
+                trade.failure_reason = "paper_cash_insufficient"
+                return
             cash = cash - notional - fees
         existing = positions.get(trade.token_id)
         fill_price = Decimal(trade.simulated_fill_price_usd)

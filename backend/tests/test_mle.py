@@ -142,4 +142,7 @@ def test_evm_swap_calldata_and_preparatory_payloads() -> None:
     assert v3.startswith("0x04e45aaf")
     assert is_preparatory_evm_payload("0x095ea7b3" + "00" * 64)
     assert is_preparatory_evm_payload("0xd0e30db0")
+    assert not is_preparatory_evm_payload("0x2e1a7d4d" + "00" * 32)
     assert not is_preparatory_evm_payload(buy)
+    # Selector bytes buried later in a swap payload must not skip consume.
+    assert not is_preparatory_evm_payload(buy + "095ea7b3")

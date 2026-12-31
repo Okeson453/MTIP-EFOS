@@ -40,6 +40,7 @@ SIGNER_READY_KEY = "mtip:signer:ready"
 
 class ExecuteRequest(BaseModel):
     proposal_id: str = Field(min_length=8, max_length=64)
+    mfa_code: str | None = Field(default=None, min_length=6, max_length=8)
 
 
 def _fmt(value: object) -> str | None:
@@ -374,6 +375,17 @@ async def mle_execute(
     if RoleName.OWNER.value not in principal.roles:
         raise HTTPException(status_code=403, detail="owner role required")
     settings = get_settings()
+    from mtip.security.stepup import require_step_up
+
+    await require_step_up(
+        session,
+        settings=settings,
+        redis=get_redis(),
+        user=principal.user,
+        auth_session=None,
+        mfa_code=body.mfa_code,
+        session_jti=principal.session_jti,
+    )
     rme = RmeStore(session)
     mode, _config = await rme.ensure_defaults(settings)
     signer_ready = await get_redis().get(SIGNER_READY_KEY) == "ready"

@@ -84,6 +84,9 @@ class SignerEngine:
         )
         existing = await self.store.signing_attempt(intent.idempotency_key)
         if existing is not None:
+            requested_hash = _safe_payload_hash(intent) or intent.payload_hash
+            if requested_hash and existing.payload_hash != requested_hash:
+                raise SigningIsolationError("idempotent signing replay payload mismatch")
             return _attempt_payload(existing, duplicate=True)
         mode, _config = await self.store.ensure_defaults(self.settings)
         authorization = await self._lock_authorization(intent.authorization_token)
@@ -192,7 +195,10 @@ class SignerEngine:
             return _attempt_payload(attempt, duplicate=False)
 
         consumed = False
-        if authorization is not None and not is_preparatory_evm_payload(intent.unsigned_payload):
+        preparatory = intent.chain_slug != "solana" and is_preparatory_evm_payload(
+            intent.unsigned_payload
+        )
+        if authorization is not None and not preparatory:
             consumed = await self._consume_authorization(authorization.id)
             if not consumed:
                 attempt = await self.store.record_signing_attempt(
@@ -277,7 +283,9 @@ class SignerEngine:
     async def _nonce_seen(self, nonce: str) -> bool:
         if not nonce:
             return False
-        row = await self.session.scalar(select(SigningAttempt).where(SigningAttempt.nonce == nonce))
+        row = await self.session.scalar(
+            select(SigningAttempt).where(SigningAttempt.nonce == nonce).with_for_update()
+        )
         return row is not None
 
     async def _audit_sign(

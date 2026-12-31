@@ -192,6 +192,9 @@ class WieEngine:
             fingerprints=fingerprints,
             token_ids=token_ids,
         )
+        from mtip.intel.smart_money import SmartMoneyMapper
+
+        await SmartMoneyMapper(self.session).run_cycle()
         await self.session.commit()
 
         cycle_key = correlation_id.hex[:16]

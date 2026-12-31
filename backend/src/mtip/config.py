@@ -78,6 +78,7 @@ class Settings(BaseSettings):
     max_slippage_bps: int = 150
     max_concurrent_positions: int = 5
     paper_capital_usd: Decimal | None = None
+    experiment_profile: str = ""
     rme_enabled: bool = True
     rme_interval_seconds: int = 30
     rme_heartbeat_ttl_seconds: int = 180
@@ -252,6 +253,13 @@ class Settings(BaseSettings):
             raise ValueError("database_url must use the postgresql+asyncpg:// scheme")
         return value
 
+    @field_validator("experiment_profile", mode="before")
+    @classmethod
+    def normalize_experiment_profile(cls, value: object) -> object:
+        if value is None:
+            return ""
+        return str(value).strip().lower()
+
     @field_validator(
         "xai_input_cost_per_million",
         "xai_output_cost_per_million",
@@ -273,13 +281,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def enforce_production_secrets_and_live_gate(self) -> Settings:
+        if self.experiment_profile not in {"", "usd20"}:
+            raise ValueError("experiment_profile must be empty or usd20")
         if self.environment == "production":
             secret = self.secret_key.get_secret_value()
-            if secret.startswith("dev-only") or len(secret) < 32:
+            if secret.startswith("dev-only") or secret.startswith("CHANGE_ME") or len(secret) < 32:
                 raise ValueError("production requires a strong MTIP_SECRET_KEY")
             password = self.bootstrap_owner_password.get_secret_value()
-            if password.startswith("dev-only"):
+            if password.startswith("dev-only") or password.startswith("CHANGE_ME"):
                 raise ValueError("production requires a non-default owner password")
+            if "CHANGE_ME" in self.database_url:
+                raise ValueError("production requires a non-placeholder database password")
             _reject_weak_signer_token(self.signer_internal_token)
         if self.trading_mode == "live" and not self.live_trading_enabled:
             raise ValueError(
@@ -403,7 +415,11 @@ def _reject_weak_signer_token(token: object) -> None:
     value = token.get_secret_value() if hasattr(token, "get_secret_value") else str(token)
     if not value or len(value) < 32:
         raise ValueError("production signer_internal_token must be at least 32 characters")
-    if value in _KNOWN_DEV_SIGNER_TOKENS or value.startswith("dev-only"):
+    if (
+        value in _KNOWN_DEV_SIGNER_TOKENS
+        or value.startswith("dev-only")
+        or value.startswith("CHANGE_ME")
+    ):
         raise ValueError("production rejects development signer_internal_token defaults")
     alphabet = set(value)
     if len(alphabet) < 8:

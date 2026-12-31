@@ -55,4 +55,6 @@ def decode_access_token(token: str, settings: Settings) -> dict[str, Any]:
         raise AuthenticationError("invalid or expired token") from exc
     if not isinstance(payload, dict) or "sub" not in payload:
         raise AuthenticationError("invalid token payload")
+    if not payload.get("jti"):
+        raise AuthenticationError("token session identifier required")
     return payload

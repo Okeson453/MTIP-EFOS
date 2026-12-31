@@ -12,10 +12,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -290,6 +292,12 @@ class SigningAttempt(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "signing_attempts"
     __table_args__ = (
         UniqueConstraint("idempotency_key", name="uq_signing_attempts_idempotency_key"),
+        Index(
+            "uq_signing_attempts_signed_nonce",
+            "nonce",
+            unique=True,
+            postgresql_where=text("status = 'signed'"),
+        ),
         CheckConstraint(
             "status IN ('rejected', 'signed', 'failed')",
             name="status",

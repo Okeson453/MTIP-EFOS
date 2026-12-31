@@ -40,6 +40,9 @@ class RiskLimits:
     live_capital_usd: Decimal | None
     emergency_policy: EmergencyPolicy
     order_failure_timeout_seconds: int
+    experiment_profile: str = ""
+    protected_reserve_usd: Decimal | None = None
+    max_deployable_usd: Decimal | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -63,6 +66,13 @@ class RiskLimits:
             ),
             "emergency_policy": self.emergency_policy,
             "order_failure_timeout_seconds": self.order_failure_timeout_seconds,
+            "experiment_profile": self.experiment_profile or None,
+            "protected_reserve_usd": (
+                str(self.protected_reserve_usd) if self.protected_reserve_usd is not None else None
+            ),
+            "max_deployable_usd": (
+                str(self.max_deployable_usd) if self.max_deployable_usd is not None else None
+            ),
         }
 
 
@@ -105,3 +115,4 @@ class PreTradeContext:
     requested_size_usd: Decimal | None
     side: str
     token_id: UUID | None = None
+    current_exposure_usd: Decimal = Decimal("0")

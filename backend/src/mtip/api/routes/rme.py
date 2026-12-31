@@ -74,6 +74,9 @@ class SignProxyRequest(BaseModel):
     purpose: str = "trading"
     withdrawal: bool = False
     treasury: bool = False
+    mfa_code: str | None = Field(default=None, min_length=6, max_length=8)
+    proposal_id: str | None = None
+    simulation_payload: str | None = None
 
 
 def _engine(session: AsyncSession) -> RmeEngine:
@@ -470,7 +473,20 @@ async def proxy_sign(
     if RoleName.AGENT.value in principal.roles:
         raise HTTPException(status_code=403, detail="agents cannot sign transactions")
     principal.require(Permission.SIGNING)
+    if RoleName.OWNER.value not in principal.roles:
+        raise HTTPException(status_code=403, detail="owner role required")
     settings = get_settings()
+    from mtip.security.stepup import require_step_up
+
+    await require_step_up(
+        session,
+        settings=settings,
+        redis=get_redis(),
+        user=principal.user,
+        auth_session=None,
+        mfa_code=body.mfa_code,
+        session_jti=principal.session_jti,
+    )
     await record_audit_event(
         session,
         actor=principal.user.email,

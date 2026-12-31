@@ -383,7 +383,9 @@ class MseEngine:
                 )
                 .join(WalletCluster, WalletCluster.id == WalletClusterMember.cluster_id)
                 .where(
-                    WalletCluster.cluster_type.in_(("coordinated_trading", "developer_insider")),
+                    WalletCluster.cluster_type.in_(
+                        ("coordinated_trading", "repeated_launch", "funding_cohort")
+                    ),
                     WalletCluster.confidence.in_(("verified", "probable")),
                 )
             )

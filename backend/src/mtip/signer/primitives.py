@@ -136,7 +136,11 @@ def _ed25519_seed(secret: bytes) -> bytes:
     if len(secret) == 32:
         return secret
     if len(secret) == 64:
-        return secret[:32]
+        seed = secret[:32]
+        derived = Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes_raw()
+        if derived != secret[32:]:
+            raise ValueError("Solana 64-byte secret public key does not match the seed")
+        return seed
     raise ValueError("Solana secret must be 32 or 64 bytes")
 
 

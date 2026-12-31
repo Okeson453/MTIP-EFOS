@@ -86,6 +86,19 @@ def evaluate_pre_trade(context: PreTradeContext, limits: RiskLimits) -> CheckRes
         details["projected_chain_exposure_usd"] = str(projected_chain)
         details["projected_strategy_exposure_usd"] = str(projected_strategy)
         details["projected_cluster_exposure_usd"] = str(projected_cluster)
+        remaining = context.capital_usd - context.current_exposure_usd
+        details["remaining_capital_usd"] = str(remaining)
+        if sized > remaining:
+            reasons.append("remaining_capital_insufficient")
+        if limits.experiment_profile == "usd20":
+            if context.capital_usd != Decimal("20"):
+                reasons.append("experiment_capital_must_be_20")
+            deployable = limits.max_deployable_usd or Decimal("12")
+            reserve = limits.protected_reserve_usd or Decimal("8")
+            if context.current_exposure_usd + sized > deployable:
+                reasons.append("experiment_deployable_limit_breached")
+            if context.capital_usd - (context.current_exposure_usd + sized) < reserve:
+                reasons.append("protected_reserve_breached")
 
     if reasons:
         decision: Literal["approve", "reject", "suspend"] = (

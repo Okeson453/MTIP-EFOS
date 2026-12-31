@@ -28,6 +28,13 @@ from mtip.db.models.htis import HtisReconstructionJob, WalletWatchlist, WalletWa
 from mtip.db.models.identity import ApiKey, AuthSession, Role, User, UserRole
 from mtip.db.models.infra import OutboxEvent, ProcessedEvent, SigningKeyRef, TransactionLedgerKey
 from mtip.db.models.ingestion import AdapterHealthSnapshot, IngestionCheckpoint
+from mtip.db.models.intel import (
+    LaunchHuntCandidate,
+    TokenHolderSnapshot,
+    WalletConsensusSignal,
+    WalletIndependenceAssessment,
+    WhaleEvent,
+)
 from mtip.db.models.market import LiquidityPool, Token, TokenLaunch, TokenPerformance, TradingPair
 from mtip.db.models.mcie import DiscoverySignal, McieScreeningConfig, TokenIntelligenceReport
 from mtip.db.models.mse import MarketRegimeSnapshot, OpportunityScoreHistory
@@ -141,6 +148,11 @@ __all__ = [
     "WalletTokenLink",
     "MarketRegimeSnapshot",
     "OpportunityScoreHistory",
+    "LaunchHuntCandidate",
+    "WalletIndependenceAssessment",
+    "WalletConsensusSignal",
+    "TokenHolderSnapshot",
+    "WhaleEvent",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",

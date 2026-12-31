@@ -68,7 +68,12 @@ async def _heartbeat_loop(ttl_seconds: int, stop: asyncio.Event) -> None:
     factory = get_session_factory()
     while not stop.is_set():
         async with factory() as session:
-            readiness = SignerEngine(settings, session).readiness()
+            engine = SignerEngine(settings, session)
+            readiness = engine.readiness()
+            if settings.signer_enabled and readiness["ready"]:
+                from mtip.signer.registry import register_loaded_signing_keys
+
+                await register_loaded_signing_keys(session, engine.keystore)
         await redis.set(HEARTBEAT_KEY, "ok", ttl_seconds=ttl_seconds)
         await redis.set(
             READY_KEY,

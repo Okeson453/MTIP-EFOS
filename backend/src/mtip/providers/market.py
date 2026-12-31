@@ -124,6 +124,14 @@ class PumpFunClient:
         payload = await self._http.get_json("pumpfun", url)
         return payload if isinstance(payload, list) else []
 
+    async def newest(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        url = (
+            f"{self._base}/coins?offset=0&limit={limit}&sort=created_timestamp"
+            "&order=DESC&includeNsfw=false"
+        )
+        payload = await self._http.get_json("pumpfun", url)
+        return payload if isinstance(payload, list) else []
+
     async def coin(self, mint: str) -> dict[str, Any] | None:
         rows = await self.search(mint, limit=5)
         for row in rows:
@@ -146,9 +154,11 @@ class RaydiumClient:
         self._launch = settings.raydium_launch_base_url.rstrip("/")
         self._http = http
 
-    async def pools(self, *, page_size: int = 10) -> list[dict[str, Any]]:
+    async def pools(
+        self, *, page_size: int = 10, sort_field: str = "default"
+    ) -> list[dict[str, Any]]:
         url = (
-            f"{self._base}/pools/info/list?poolType=all&poolSortField=default"
+            f"{self._base}/pools/info/list?poolType=all&poolSortField={sort_field}"
             f"&sortType=desc&pageSize={page_size}&page=1"
         )
         payload = await self._http.get_json("raydium", url)
