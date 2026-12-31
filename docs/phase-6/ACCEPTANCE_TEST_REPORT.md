@@ -27,7 +27,6 @@ Phase 6 is not marked complete. The items below record what was verified in this
 
 ## Outstanding blockers
 
-- Phase 5 PR acceptance and merge
-- Alembic upgrade on TimescaleDB
+- Alembic upgrade on TimescaleDB, including the wallet-window constraint fix
 - Historical replay sample large enough to validate the model
 - Live execution remains blocked

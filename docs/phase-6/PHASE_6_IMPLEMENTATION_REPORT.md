@@ -1,7 +1,7 @@
 # Phase 6 implementation report
 
 Date: 2026-12-31  
-Stack parent: Phase 5 momentum continuation on `cursor/phase-5-momentum-continuation-3e7e`
+Baseline: `main` after Phase 5 merge `242ac95`
 
 Phase 6 upgrades existing momentum, lifecycle, MAE, and position-management paths. It does not create a separate trading system. Phase 6 is not marked complete: live decision lifecycle and CI acceptance are still unverified.
 
