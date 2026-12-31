@@ -499,6 +499,43 @@ export async function fetchPairDetail(address: string): Promise<PairDetail | nul
   return getJsonOrNull<PairDetail>(`/api/v1/pairs/${encodeURIComponent(address)}`);
 }
 
+export async function fetchCopyTradeStatus(): Promise<{
+  config: {
+    enabled: boolean;
+    mode: string;
+    sizing_mode: string;
+    max_signal_age_seconds: number;
+    max_entry_deviation: string;
+    max_allocation_pct: string;
+  };
+  wallets: {
+    address: string | null;
+    maturity: string;
+    qualification_status: string;
+    reliability_score: string | null;
+    confidence: string | null;
+  }[];
+  signals: { id: string; mode: string; status: string; reasons: string[] }[];
+  orders: { id: string; status: string; size_usd: string | null; result_label: string; reasons: string[] }[];
+  positions: {
+    id: string;
+    token_id: string;
+    status: string;
+    entry_price_usd: string | null;
+    hold_reason: string | null;
+    result_label: string;
+  }[];
+  attributions: {
+    copy_order_id: string;
+    follower_entry_price_usd: string | null;
+    follower_net_pnl_usd: string | null;
+  }[];
+  live_execution: boolean;
+  note: string;
+}> {
+  return getJson("/api/v1/copytrade/status");
+}
+
 export async function fetchHtisWallet(address: string): Promise<WalletProfile | null> {
   return getJsonOrNull<WalletProfile>(`/api/v1/htis/wallets/${encodeURIComponent(address)}`);
 }

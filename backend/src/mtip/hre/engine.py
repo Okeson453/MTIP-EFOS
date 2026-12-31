@@ -58,6 +58,9 @@ class HreEngine:
             self.settings,
             token_limit=self.settings.hre_token_limit,
         )
+        from mtip.copytrade.engine import CopyTradeEngine
+
+        copy_fills = await CopyTradeEngine(self.session, self.settings).reconcile_authorized()
         summary = {
             "status": "running",
             "coverage_sufficient": coverage["sufficient"],
@@ -65,6 +68,7 @@ class HreEngine:
             "research": research,
             "paper": paper,
             "shadow": shadow,
+            "copy_fills": copy_fills,
             "result_label": RESULT_SIMULATED,
             "live_realized_pnl": False,
             "note": SIMULATED_NOTE,

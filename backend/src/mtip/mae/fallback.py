@@ -49,6 +49,8 @@ def fallback_decision(
                 "launch_hunter": (facts.get("specialist_outputs") or {}).get("LaunchHunter"),
                 "lifecycle": facts.get("lifecycle_stage"),
                 "cross_chain": (facts.get("specialist_outputs") or {}).get("CrossChainIntel"),
+                "copy_signal_status": facts.get("copy_signal_status"),
+                "copy_wallet_qualification": facts.get("copy_wallet_qualification"),
             },
             reasons=["grok_unavailable_monitoring_continues"],
         )

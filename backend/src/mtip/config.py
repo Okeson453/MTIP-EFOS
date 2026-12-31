@@ -227,6 +227,9 @@ class Settings(BaseSettings):
     specialist_interval_seconds: int = 60
     specialist_heartbeat_ttl_seconds: int = 180
     specialist_retention_days: int = 90
+    copytrade_enabled: bool = True
+    copytrade_interval_seconds: int = 30
+    copytrade_heartbeat_ttl_seconds: int = 180
 
     @field_validator(*_OPTIONAL_SECRET_FIELDS, mode="before")
     @classmethod

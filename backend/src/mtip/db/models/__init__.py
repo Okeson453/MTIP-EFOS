@@ -11,6 +11,16 @@ from mtip.db.models.alerts import AalDeliveryAttempt, AalEvent, AalReport
 from mtip.db.models.analytics import TaeAttribution, TaeRollup, TaeSnapshot
 from mtip.db.models.audit import AuditEvent, Notification
 from mtip.db.models.chains import Chain
+from mtip.db.models.copytrade import (
+    CopyAttribution,
+    CopyOrder,
+    CopySignal,
+    CopyTradingConfig,
+    CopyWalletEvent,
+    CopyWalletPosition,
+    FollowerCopyPosition,
+    TrackedCopyWallet,
+)
 from mtip.db.models.deployment import (
     DeadLetterRecord,
     DeploymentState,
@@ -211,6 +221,14 @@ __all__ = [
     "SpecialistHealth",
     "TokenLifecycleTransition",
     "OpportunityRankingHistory",
+    "CopyTradingConfig",
+    "TrackedCopyWallet",
+    "CopyWalletEvent",
+    "CopyWalletPosition",
+    "CopySignal",
+    "CopyOrder",
+    "FollowerCopyPosition",
+    "CopyAttribution",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",

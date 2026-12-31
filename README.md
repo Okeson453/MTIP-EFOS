@@ -51,6 +51,7 @@ Objectives:
 | TAE | Portfolio and PnL analytics | Paper PnL operational; live PnL unavailable |
 | AAL | Alerts, audit, heartbeats, optional Telegram | Monitoring operational; Telegram unconfigured |
 | Specialists | Fifteen coordinated intelligence capabilities | Integrated; social engagement and live execution remain partial |
+| Copy trading | Wallet qualification and follower execution | Paper path implemented; live copy execution blocked |
 
 ## System architecture
 
