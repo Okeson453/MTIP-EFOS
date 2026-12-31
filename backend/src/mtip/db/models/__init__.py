@@ -66,6 +66,14 @@ from mtip.db.models.momentum import (
     MomentumOutcomeReview,
 )
 from mtip.db.models.mse import MarketRegimeSnapshot, OpportunityScoreHistory
+from mtip.db.models.predict import (
+    LifecyclePrediction,
+    LifecyclePredictionTransition,
+    MomentumAlert,
+    MomentumIntelligenceScore,
+    PredictionOutcome,
+    PredictiveSignal,
+)
 from mtip.db.models.profit import (
     CapitalReleaseEvent,
     ExecutableSellQuote,
@@ -251,6 +259,12 @@ __all__ = [
     "MomentumContinuationAssessment",
     "MomentumDecisionEvent",
     "MomentumOutcomeReview",
+    "MomentumIntelligenceScore",
+    "LifecyclePrediction",
+    "LifecyclePredictionTransition",
+    "PredictiveSignal",
+    "PredictionOutcome",
+    "MomentumAlert",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",

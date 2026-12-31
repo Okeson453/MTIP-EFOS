@@ -50,9 +50,9 @@ def upgrade() -> None:
     OpportunityRankingHistory.__table__.create(bind, checkfirst=True)
     existing = _window_constraint_name()
     if existing:
-        op.drop_constraint(existing, "wallet_performance", type_="check")
+        op.drop_constraint(op.f(existing), "wallet_performance", type_="check")
     op.create_check_constraint(
-        "ck_wallet_performance_window",
+        "window",
         "wallet_performance",
         "\"window\" IN ('7d', '30d', '90d', 'lifetime')",
     )
@@ -61,9 +61,9 @@ def upgrade() -> None:
 def downgrade() -> None:
     existing = _window_constraint_name()
     if existing:
-        op.drop_constraint(existing, "wallet_performance", type_="check")
+        op.drop_constraint(op.f(existing), "wallet_performance", type_="check")
     op.create_check_constraint(
-        "ck_wallet_performance_window",
+        "window",
         "wallet_performance",
         "\"window\" IN ('30d', '90d', 'lifetime')",
     )

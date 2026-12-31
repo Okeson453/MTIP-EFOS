@@ -1335,6 +1335,60 @@ export async function fetchPredictive(): Promise<{
   return getJson("/api/v1/intelligence/predictive");
 }
 
+export async function fetchPredictStatus(): Promise<{
+  scores: {
+    token_id: string;
+    address: string | null;
+    score: string | null;
+    confidence: string | null;
+    direction: string | null;
+    model_version: string;
+    evidence: Record<string, unknown>;
+    observed_at: string;
+  }[];
+  lifecycles: {
+    token_id: string;
+    address: string | null;
+    stage: string;
+    previous_stage: string | null;
+    transition_probability: string | null;
+    expected_next_stage: string | null;
+    time_in_stage_seconds: number | null;
+    confidence: string | null;
+    evidence: Record<string, unknown>;
+    observed_at: string;
+  }[];
+  signals: {
+    token_id: string;
+    continuation_probability: string | null;
+    exhaustion_probability: string | null;
+    reversal_probability: string | null;
+    confidence: string | null;
+    recommendation: string;
+    model_version: string;
+    observed_at: string;
+  }[];
+  alerts: { token_id: string; severity: string; kind: string; observed_at: string }[];
+  transitions: {
+    token_id: string;
+    from_stage: string | null;
+    to_stage: string;
+    observed_at: string;
+  }[];
+  performance: {
+    sample_size: number;
+    hit_rate: string | null;
+    false_positives: number;
+    false_negatives: number;
+    validated: boolean;
+    influence_live: boolean;
+    model_version: string;
+  };
+  note: string;
+}> {
+  return getJson("/api/v1/predict/status");
+}
+
 export async function fetchSocialAuthenticity(): Promise<{
   assessments: {
     token_id: string;

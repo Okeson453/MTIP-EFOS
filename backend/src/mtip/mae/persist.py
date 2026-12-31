@@ -295,6 +295,38 @@ class MaeStore:
             else None
         )
         enriched["momentum_authorizes_trade"] = False
+        from mtip.db.models.predict import (
+            LifecyclePrediction,
+            MomentumIntelligenceScore,
+            PredictiveSignal,
+        )
+
+        score = await self.session.scalar(
+            select(MomentumIntelligenceScore).where(MomentumIntelligenceScore.token_id == token_id)
+        )
+        lifecycle_pred = await self.session.scalar(
+            select(LifecyclePrediction).where(LifecyclePrediction.token_id == token_id)
+        )
+        signal = await self.session.scalar(
+            select(PredictiveSignal)
+            .where(PredictiveSignal.token_id == token_id)
+            .order_by(PredictiveSignal.observed_at.desc())
+            .limit(1)
+        )
+        mae: dict[str, Any] = {}
+        if signal is not None and isinstance(signal.evidence, dict):
+            mae = signal.evidence.get("mae") or {}
+        enriched["phase6_momentum_score"] = str(score.score) if score and score.score else None
+        enriched["phase6_lifecycle_stage"] = (
+            lifecycle_pred.stage if lifecycle_pred is not None else None
+        )
+        enriched["phase6_prediction_confidence"] = (
+            str(signal.confidence) if signal is not None and signal.confidence is not None else None
+        )
+        enriched["phase6_recommendation"] = signal.recommendation if signal is not None else None
+        enriched["phase6_mae"] = mae
+        enriched["phase6_influence_live"] = False
+        enriched["phase6_authorizes_trade"] = False
         return enriched
 
     async def recent_same_hash(

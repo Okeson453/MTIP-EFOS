@@ -237,6 +237,10 @@ class Settings(BaseSettings):
     momentum_interval_seconds: int = 20
     momentum_heartbeat_ttl_seconds: int = 180
     momentum_max_data_age_seconds: int = 120
+    predict_enabled: bool = True
+    predict_interval_seconds: int = 30
+    predict_heartbeat_ttl_seconds: int = 180
+    predict_max_data_age_seconds: int = 120
 
     @field_validator(*_OPTIONAL_SECRET_FIELDS, mode="before")
     @classmethod
