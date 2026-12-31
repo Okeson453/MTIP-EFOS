@@ -394,10 +394,16 @@ class MleEngine:
             await self._block(proposal, "solana_blockhash_stale", chain_id)
             return
         priority = await adapter.priority_fee_lamports()
+        if priority is None:
+            await self._block(proposal, "solana_priority_fee_unavailable", chain_id)
+            return
+        if priority > int(self.settings.solana_max_priority_fee_lamports):
+            await self._block(proposal, "priority_fee_exceeds_limit", chain_id)
+            return
         built = await adapter.build_swap(
             quote_response=quote["raw"],
             user_public_key=public_key,
-            priority_fee_lamports=priority or 0,
+            priority_fee_lamports=priority,
         )
         if not built.get("available"):
             await self._block(proposal, str(built.get("reason")), chain_id)
@@ -429,7 +435,7 @@ class MleEngine:
             max_slippage_bps=int(limits.max_slippage_bps),
             liquidity_usd=report.liquidity_usd if report is not None else None,
             priority_fee=priority,
-            max_priority_fee=None,
+            max_priority_fee=int(self.settings.solana_max_priority_fee_lamports),
         )
         if not mev["allowed"]:
             reason = (
@@ -798,6 +804,15 @@ class MleEngine:
             )
             await self._block(proposal, "eip1559_fee_unavailable", chain_id)
             return False
+        if int(max_priority) > int(self.settings.evm_max_priority_fee_wei):
+            await self.store.release_nonce(
+                chain_id=chain_id,
+                address=owner,
+                reserved=reserved,
+                proposal_key=f"mle.nonce:{proposal.id}:{step}",
+            )
+            await self._block(proposal, "priority_fee_exceeds_limit", chain_id)
+            return False
         simulate_started = time.perf_counter()
         simulation = await adapter.simulate(json_call(to, data, owner, value))
         EXECUTION_LATENCY.labels(stage="simulation", chain=adapter.slug).observe(
@@ -833,7 +848,7 @@ class MleEngine:
             configured_slippage_bps=int(limits.max_slippage_bps),
             liquidity_usd=report.liquidity_usd if report is not None else None,
             priority_fee=int(max_priority) if max_priority is not None else None,
-            max_priority_fee=None,
+            max_priority_fee=int(self.settings.evm_max_priority_fee_wei),
         )
         if not mev["allowed"]:
             await self.store.release_nonce(

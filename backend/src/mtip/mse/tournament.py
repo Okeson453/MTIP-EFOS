@@ -115,9 +115,25 @@ def research_parameter_suggestion(samples: list[dict[str, Any]]) -> dict[str, An
             "available": False,
             "reason": "parameter_optimization_sample_too_small",
         }
+    follow = []
+    for sample in samples:
+        raw = sample.get("follow_through")
+        if raw in {None, ""}:
+            continue
+        follow.append(Decimal(str(raw)))
+    if not follow:
+        return {
+            "applied": False,
+            "available": False,
+            "reason": "follow_through_unverified",
+        }
+    wins = [item for item in follow if item > 0]
+    hit_rate = (Decimal(len(wins)) / Decimal(len(follow))).quantize(Decimal("0.0001"))
     return {
         "applied": False,
         "available": True,
         "reason": "optimization_is_research_only",
+        "observed_hit_rate": str(hit_rate),
+        "suggested_min_follow_through": "0.00" if hit_rate >= Decimal("0.50") else "0.02",
         "note": "Suggested parameters are not written to strategy risk limits.",
     }

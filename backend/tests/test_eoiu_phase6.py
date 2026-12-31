@@ -40,7 +40,7 @@ def test_mev_guardian_rejects_failed_simulation_and_elevated_sandwich() -> None:
         max_slippage_bps=150,
         liquidity_usd=Decimal("80000"),
         priority_fee=1000,
-        max_priority_fee=None,
+        max_priority_fee=5000,
     )
     assert failed["allowed"] is False
     sandwich = mev_verdict(
@@ -49,7 +49,7 @@ def test_mev_guardian_rejects_failed_simulation_and_elevated_sandwich() -> None:
         max_slippage_bps=150,
         liquidity_usd=Decimal("5000"),
         priority_fee=1000,
-        max_priority_fee=None,
+        max_priority_fee=5000,
     )
     assert sandwich["allowed"] is False
     assert sandwich["sandwich_risk"] == "elevated"
@@ -59,7 +59,7 @@ def test_mev_guardian_rejects_failed_simulation_and_elevated_sandwich() -> None:
         max_slippage_bps=150,
         liquidity_usd=Decimal("80000"),
         priority_fee=1000,
-        max_priority_fee=None,
+        max_priority_fee=5000,
     )
     assert ok["allowed"] is True
     assert ok["sandwich_risk"] == "contained"
@@ -69,7 +69,7 @@ def test_mev_guardian_rejects_failed_simulation_and_elevated_sandwich() -> None:
         max_slippage_bps=150,
         liquidity_usd=None,
         priority_fee=1000,
-        max_priority_fee=None,
+        max_priority_fee=5000,
     )
     assert missing_liquidity["allowed"] is False
     assert "liquidity_unverified_for_mev" in missing_liquidity["reasons"]
@@ -79,11 +79,21 @@ def test_mev_guardian_rejects_failed_simulation_and_elevated_sandwich() -> None:
         max_slippage_bps=150,
         liquidity_usd=Decimal("80000"),
         priority_fee=1000,
-        max_priority_fee=None,
+        max_priority_fee=5000,
         configured_slippage_bps=150,
     )
     assert configured_only["allowed"] is True
     assert configured_only["sandwich_risk"] == "contained"
+    missing_fee = mev_verdict(
+        simulation_ok=True,
+        slippage_bps=40,
+        max_slippage_bps=150,
+        liquidity_usd=Decimal("80000"),
+        priority_fee=None,
+        max_priority_fee=5000,
+    )
+    assert missing_fee["allowed"] is False
+    assert "priority_fee_unverified" in missing_fee["reasons"]
 
 
 def test_adversarial_high_risk_blocks_opportunity_score() -> None:

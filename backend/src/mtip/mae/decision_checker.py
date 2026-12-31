@@ -16,8 +16,12 @@ def challenge_handoff(
     executor = history.get("executor") or {}
     if filt.get("decision") == "pass" and facts.get("mcie_verdict") != "pass":
         reasons.append("filter_passed_without_mcie_pass")
-    if facts.get("adversarial_high_risk") is True and filt.get("decision") == "pass":
-        reasons.append("adversarial_high_risk")
+    if filt.get("decision") == "pass" and facts.get("adversarial_high_risk") is not False:
+        reasons.append(
+            "adversarial_high_risk"
+            if facts.get("adversarial_high_risk") is True
+            else "adversarial_assessment_unavailable"
+        )
     if (
         analyst.get("decision") in {"trade_candidate", "high_conviction"}
         and filt.get("decision") != "pass"

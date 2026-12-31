@@ -200,6 +200,7 @@ async def _evaluate_emergency_exits(
 ) -> int:
     closed = 0
     strategies = [row for row in await store.strategies() if row.is_enabled]
+    by_id = {row.id: row for row in strategies}
     family = strategies[0].family if strategies else "independent"
     strategy_id = strategies[0].id if strategies else None
     pending_tokens = {row.token_id for row in await store.pending_paper_trades()}
@@ -214,8 +215,10 @@ async def _evaluate_emergency_exits(
         if not should_exit and bars:
             report = await store.report_for(position.token_id)
             verdict = report.verdict if report is not None else None
+            position_strategy = by_id.get(position.strategy_id) if position.strategy_id else None
+            exit_family = position_strategy.family if position_strategy is not None else family
             evaluation = evaluate_family(
-                family,
+                exit_family,
                 bars=bars,
                 as_of=utcnow(),
                 mcie_verdict=verdict,
@@ -223,13 +226,14 @@ async def _evaluate_emergency_exits(
                 liquidity_usd=bar_liquidity(latest) if latest is not None else None,
                 volume_60m_usd=bar_volume(latest) if latest is not None else None,
                 top10_max_pct=Decimal("1"),
+                regime="unknown",
             )
             independent = evaluate_independent(
                 bars,
                 mcie_verdict=verdict,
                 market_data_reliable=True,
             )
-            should_exit = wants_exit(family, evaluation, independent)
+            should_exit = wants_exit(exit_family, evaluation, independent)
         if not should_exit or price is None or price <= 0:
             continue
         await _queue_trade(
@@ -284,6 +288,7 @@ async def _evaluate_entries_and_exits(
     )
     family = selected.family if selected is not None else "independent"
     strategy_id = selected.id if selected is not None else None
+    strategies_by_id = {row.id: row for row in await store.strategies()}
     positions = {row.token_id: row for row in await store.open_paper_positions()}
     pending_tokens = {row.token_id for row in await store.pending_paper_trades()}
     pending_notional = sum(
@@ -293,7 +298,12 @@ async def _evaluate_entries_and_exits(
     deployable_cash = cash - pending_notional
     if deployable_cash < 0:
         deployable_cash = Decimal("0")
-    size = (deployable_cash * settings.max_position_pct).quantize(Decimal("0.00000001"))
+    from mtip.rme.capital import observed_volatility, strategy_position_cap_pct
+
+    size_pct = settings.max_position_pct
+    if selected is not None:
+        size_pct = strategy_position_cap_pct(selected.risk_params, settings.max_position_pct)
+    size = (deployable_cash * size_pct).quantize(Decimal("0.00000001"))
     open_and_pending = len(positions) + len(pending_tokens)
     for token in await store.tokens_for_replay(limit=token_limit):
         if token.id in pending_tokens:
@@ -313,6 +323,7 @@ async def _evaluate_entries_and_exits(
             liquidity_usd=bar_liquidity(latest),
             volume_60m_usd=bar_volume(latest),
             top10_max_pct=settings.screen_top10_holder_max_pct,
+            regime=regime,
         )
         independent = evaluate_independent(
             bars,
@@ -320,11 +331,25 @@ async def _evaluate_entries_and_exits(
             market_data_reliable=integrity_reliable,
         )
         position = positions.get(token.id)
-        if position is not None and wants_exit(family, evaluation, independent):
+        exit_family = family
+        if position is not None and position.strategy_id in strategies_by_id:
+            exit_family = strategies_by_id[position.strategy_id].family
+            evaluation = evaluate_family(
+                exit_family,
+                bars=bars,
+                as_of=utcnow(),
+                mcie_verdict=verdict,
+                market_data_reliable=integrity_reliable,
+                liquidity_usd=bar_liquidity(latest),
+                volume_60m_usd=bar_volume(latest),
+                top10_max_pct=settings.screen_top10_holder_max_pct,
+                regime=regime,
+            )
+        if position is not None and wants_exit(exit_family, evaluation, independent):
             await _queue_trade(
                 store,
                 token_id=token.id,
-                strategy_id=strategy_id,
+                strategy_id=position.strategy_id or strategy_id,
                 side="sell",
                 size_usd=cap_paper_exit_size(
                     quantity=Decimal(position.quantity),
@@ -356,11 +381,14 @@ async def _evaluate_entries_and_exits(
             chain_exposure_usd=Decimal("0"),
             strategy_exposure_usd=Decimal("0"),
             cluster_exposure_usd=Decimal("0"),
-            correlation_status="unverified",
+            correlation_status=await _paper_correlation_status(store, token.id, positions),
             requested_size_usd=size,
             side="buy",
             token_id=token.id,
             available_balance_usd=deployable_cash,
+            volatility=observed_volatility(
+                [price for bar in bars if (price := bar_price(bar)) is not None]
+            ),
         )
         decision = evaluate_pre_trade(context, limits)
         if decision.decision != "approve" or decision.sized_usd is None:
@@ -454,23 +482,25 @@ async def evaluate_paper_risk_exits(store: HreStore, limits: RiskLimits) -> int:
             select(WhaleEvent)
             .where(
                 WhaleEvent.token_id == position.token_id,
-                WhaleEvent.event_type == "distribution",
+                WhaleEvent.event_type.in_(("distribution", "distribution_exit")),
+                WhaleEvent.observed_at >= position.opened_at,
             )
+            .order_by(WhaleEvent.observed_at.desc())
             .limit(1)
         )
-        prior_partial = await store.session.scalar(
-            select(ExitOptimizationEvent).where(
-                ExitOptimizationEvent.position_id == position.id,
-                ExitOptimizationEvent.action == "partial_exit",
-            )
+        from mtip.db.models.risk import CapitalAllocation
+
+        allocation = await store.session.scalar(
+            select(CapitalAllocation).where(CapitalAllocation.position_id == position.id)
         )
+        prior_partial = allocation is not None and allocation.status == "partial"
         decision = optimize_exit(
             entry_price_usd=entry,
             current_price_usd=price,
             quantity=Decimal(position.quantity),
             liquidity_change=liquidity_change,
             whale_distribution=True if whale is not None else None,
-            already_partial=prior_partial is not None,
+            already_partial=prior_partial,
             trailing_triggered=trail_hit,
             stop_triggered=stop_hit,
         )
@@ -513,6 +543,33 @@ async def evaluate_paper_risk_exits(store: HreStore, limits: RiskLimits) -> int:
         closed += 1
     await store.session.flush()
     return closed
+
+
+async def _paper_correlation_status(
+    store: HreStore,
+    token_id: uuid.UUID,
+    positions: dict[uuid.UUID, Position],
+) -> str:
+    if not positions:
+        return "verified"
+    rme = RmeStore(store.session)
+    deployer = await rme.deployer_wallet_id(token_id)
+    if deployer is None:
+        return "unverified"
+    cluster_ids = await rme.cluster_ids_for_wallet(deployer)
+    for position in positions.values():
+        other = await rme.deployer_wallet_id(position.token_id)
+        if other is None:
+            return "unverified"
+        related = other == deployer
+        if not related and cluster_ids:
+            other_clusters = await rme.cluster_ids_for_wallet(other)
+            related = bool(cluster_ids & other_clusters)
+        if related:
+            price = await store.latest_price(position.token_id)
+            if price is None:
+                return "unverified"
+    return "verified"
 
 
 def cap_paper_exit_size(

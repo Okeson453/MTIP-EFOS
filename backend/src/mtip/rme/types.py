@@ -122,3 +122,4 @@ class PreTradeContext:
     current_exposure_usd: Decimal = Decimal("0")
     volatility: Decimal | None = None
     available_balance_usd: Decimal | None = None
+    strategy_live_authorized: bool | None = None

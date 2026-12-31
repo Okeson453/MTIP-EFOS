@@ -7,6 +7,8 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import select
+
 from mtip.config import Settings
 from mtip.core.time import utcnow
 from mtip.db.models.research import HistoricalBacktest
@@ -358,6 +360,14 @@ async def _simulate_family(
                 visible=visible,
                 verdict=verdict,
             )
+            from mtip.db.models.mse import MarketRegimeSnapshot
+
+            regime_row = await store.session.scalar(
+                select(MarketRegimeSnapshot)
+                .where(MarketRegimeSnapshot.observed_at <= as_of)
+                .order_by(MarketRegimeSnapshot.observed_at.desc())
+                .limit(1)
+            )
             evaluation = evaluate_family(
                 family,
                 bars=bars,
@@ -369,6 +379,7 @@ async def _simulate_family(
                 smart_money=smart,
                 top10_pct_ex_infra=top10,
                 top10_max_pct=settings.screen_top10_holder_max_pct,
+                regime=regime_row.regime if regime_row is not None else "unknown",
             )
             independent = evaluate_independent(
                 visible,

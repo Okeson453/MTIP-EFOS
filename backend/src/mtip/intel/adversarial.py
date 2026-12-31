@@ -71,11 +71,9 @@ def mev_verdict(
         reasons.append("slippage_exceeds_limit")
     if configured_slippage_bps is not None and configured_slippage_bps > max_slippage_bps:
         reasons.append("slippage_exceeds_limit")
-    if (
-        max_priority_fee is not None
-        and priority_fee is not None
-        and priority_fee > max_priority_fee
-    ):
+    if priority_fee is None or max_priority_fee is None:
+        reasons.append("priority_fee_unverified")
+    elif priority_fee > max_priority_fee:
         reasons.append("priority_fee_exceeds_limit")
     sandwich = "unverified"
     sandwich_slippage = slippage_bps if slippage_bps is not None else configured_slippage_bps

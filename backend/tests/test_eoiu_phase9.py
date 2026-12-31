@@ -37,6 +37,10 @@ def test_insufficient_sample_cannot_promote_or_optimize() -> None:
     suggestion = research_parameter_suggestion(_samples(True, 5))
     assert suggestion["applied"] is False
     assert suggestion["available"] is False
+    researched = research_parameter_suggestion(_samples(True, 36))
+    assert researched["applied"] is False
+    assert researched["available"] is True
+    assert researched["observed_hit_rate"] == "1.0000"
 
 
 def test_validated_walk_forward_can_become_paper_eligible_only() -> None:

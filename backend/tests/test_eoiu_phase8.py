@@ -6,7 +6,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from mtip.config import Settings
-from mtip.rme.capital import efficient_size, reserve_allows
+from mtip.rme.capital import efficient_size, observed_volatility, reserve_allows
 from mtip.rme.checks import evaluate_pre_trade
 from mtip.rme.exit_optimizer import optimize_exit
 from mtip.rme.limits import limits_from_settings
@@ -58,6 +58,8 @@ def test_liquidity_and_volatility_adjust_size_without_inventing_volatility() -> 
     )
     assert plain["size_usd"] == Decimal("1000.00000000")
     assert plain["volatility"] == "unverified"
+    assert observed_volatility([Decimal("1"), Decimal("1.01")]) is None
+    assert observed_volatility([Decimal("1"), Decimal("1.2"), Decimal("0.9")]) is not None
     reduced = efficient_size(
         capital_usd=Decimal("10000"),
         requested_size_usd=Decimal("1000"),
