@@ -273,7 +273,15 @@ async def _evaluate_entries_and_exits(
     )
     regime = latest_regime.regime if latest_regime is not None else "unknown"
     chosen = selected_families(regime, short_supported=venue_supports_short("solana"))
-    selected = next((row for row in strategies if row.family in chosen), None)
+    selected = next(
+        (
+            row
+            for row in strategies
+            if row.family in chosen
+            and bool((row.performance_history or {}).get("tournament", {}).get("paper_eligible"))
+        ),
+        None,
+    )
     family = selected.family if selected is not None else "independent"
     strategy_id = selected.id if selected is not None else None
     positions = {row.token_id: row for row in await store.open_paper_positions()}

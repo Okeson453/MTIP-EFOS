@@ -68,6 +68,26 @@ class TradingStrategy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
+class StrategyTournamentRun(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """One tournament evaluation. Live promotion is never granted by this record."""
+
+    __tablename__ = "strategy_tournament_runs"
+
+    strategy_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("trading_strategies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    stage: Mapped[str] = mapped_column(String(32), nullable=False)
+    paper_eligible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    live_authorized: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    degraded: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    suspended: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class StrategySelection(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """Regime-based strategy selection. Unselected strategies do not open positions."""
 

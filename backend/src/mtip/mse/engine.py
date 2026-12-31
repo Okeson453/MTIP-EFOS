@@ -342,6 +342,7 @@ class MseEngine:
                 signals_emitted += 1
 
         comparison = await self._compare_strategies(strategies, str(regime["regime"]))
+        tournament = await self._run_tournament(strategies)
         await self.publisher.publish(
             "mse.strategy.compared",
             {
@@ -382,6 +383,7 @@ class MseEngine:
             "regime": regime["regime"],
             "predictive": predictive,
             "ranked": ranked,
+            "tournament": tournament,
             "cross_chain": cross_chain,
             "tokens": len(reports),
             "signals_emitted": signals_emitted,
@@ -698,6 +700,101 @@ class MseEngine:
                 rank=rank_by_id.get(str(strategy.id)),
             )
         return ranked
+
+    async def _run_tournament(self, strategies: list[TradingStrategy]) -> dict[str, Any]:
+        from mtip.db.models.trading import StrategyTournamentRun
+        from mtip.mse.catalog import strategy_definitions
+        from mtip.mse.tournament import (
+            degradation,
+            promotion_state,
+            research_parameter_suggestion,
+            walk_forward,
+        )
+
+        catalog = {item["name"]: item for item in strategy_definitions(self.settings)}
+        lookback = utcnow() - timedelta(days=30)
+        suspended = 0
+        paper_eligible = 0
+        for strategy in strategies:
+            signals = (
+                await self.session.scalars(
+                    select(StrategySignal)
+                    .where(
+                        StrategySignal.strategy_id == strategy.id,
+                        StrategySignal.emitted_at >= lookback,
+                        StrategySignal.direction.in_(("buy", "watch")),
+                    )
+                    .order_by(StrategySignal.emitted_at.asc())
+                )
+            ).all()
+            samples: list[dict[str, Any]] = []
+            for signal in signals:
+                if signal.token_id is None:
+                    continue
+                start_price = await self._price_at_or_before(signal.token_id, signal.emitted_at)
+                later_price = await self._price_after(
+                    signal.token_id, signal.emitted_at + timedelta(minutes=30)
+                )
+                if start_price is None or later_price is None or start_price <= 0:
+                    continue
+                samples.append(
+                    {
+                        "emitted_at": signal.emitted_at.isoformat(),
+                        "follow_through": str((later_price - start_price) / start_price),
+                    }
+                )
+            walk = walk_forward(samples)
+            decay = degradation(evaluation_state=strategy.evaluation_state, walk=walk)
+            expected = catalog.get(strategy.name) or {}
+            risk_unchanged = (strategy.risk_params or {}).get("max_position_pct") == (
+                expected.get("risk_params") or {}
+            ).get("max_position_pct")
+            promotion = promotion_state(
+                evaluation_state=strategy.evaluation_state,
+                walk_passed=bool(walk.get("passed")),
+                degraded=bool(decay["degraded"]),
+                risk_limits_unchanged=risk_unchanged,
+            )
+            if decay["degraded"] and strategy.is_enabled:
+                strategy.is_enabled = False
+                suspended += 1
+            if promotion["paper_eligible"]:
+                paper_eligible += 1
+            history = dict(strategy.performance_history or {})
+            history["tournament"] = {
+                "stage": promotion["stage"],
+                "paper_eligible": promotion["paper_eligible"],
+                "live_authorized": False,
+                "walk_forward": walk,
+                "degradation": decay,
+                "parameter_suggestion": research_parameter_suggestion(samples),
+            }
+            strategy.performance_history = history
+            self.session.add(
+                StrategyTournamentRun(
+                    strategy_id=strategy.id,
+                    stage=str(promotion["stage"]),
+                    paper_eligible=bool(promotion["paper_eligible"]),
+                    live_authorized=False,
+                    degraded=bool(decay["degraded"]),
+                    suspended=bool(decay["degraded"]),
+                    evidence={
+                        "walk_forward": walk,
+                        "promotion": promotion,
+                        "risk_limits_unchanged": risk_unchanged,
+                        "sample_size": len(samples),
+                        "realized_pnl": None,
+                    },
+                    observed_at=utcnow(),
+                )
+            )
+        await self.session.flush()
+        return {
+            "evaluated": len(strategies),
+            "paper_eligible": paper_eligible,
+            "suspended": suspended,
+            "live_authorized": 0,
+        }
 
     async def _price_at_or_before(self, token_id: uuid.UUID, when: datetime) -> Decimal | None:
         return await self.session.scalar(
