@@ -230,6 +230,9 @@ class Settings(BaseSettings):
     copytrade_enabled: bool = True
     copytrade_interval_seconds: int = 30
     copytrade_heartbeat_ttl_seconds: int = 180
+    profit_enabled: bool = True
+    profit_interval_seconds: int = 20
+    profit_heartbeat_ttl_seconds: int = 180
 
     @field_validator(*_OPTIONAL_SECRET_FIELDS, mode="before")
     @classmethod

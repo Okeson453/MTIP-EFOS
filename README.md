@@ -52,6 +52,7 @@ Objectives:
 | AAL | Alerts, audit, heartbeats, optional Telegram | Monitoring operational; Telegram unconfigured |
 | Specialists | Fifteen coordinated intelligence capabilities | Integrated; social engagement and live execution remain partial |
 | Copy trading | Wallet qualification and follower execution | Paper path implemented; live copy execution blocked |
+| Profit capture | Adaptive exits and capital recycling | Quote-driven decisions; live exit execution blocked |
 
 ## System architecture
 
