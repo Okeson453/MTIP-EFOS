@@ -140,6 +140,18 @@ class HreStore:
             }
         return list(latest.values())
 
+    async def purchase_wallets(self) -> list[Wallet]:
+        rows = (
+            await self.session.scalars(
+                select(Wallet)
+                .join(WalletTokenLink, WalletTokenLink.wallet_id == Wallet.id)
+                .where(WalletTokenLink.role.in_(tuple(PURCHASE_ROLES)))
+                .distinct()
+                .order_by(Wallet.created_at.asc())
+            )
+        ).all()
+        return list(rows)
+
     async def wallet_purchases(self, wallet_id: uuid.UUID) -> list[WalletTokenLink]:
         return list(
             (

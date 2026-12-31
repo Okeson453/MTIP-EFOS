@@ -203,6 +203,8 @@ class Settings(BaseSettings):
     provider_cache_ttl_seconds: int = 15
     max_quote_age_seconds: int = 20
     proposal_max_age_seconds: int = 300
+    price_max_age_seconds: int = 180
+    take_profit_pct: Decimal = Decimal("0.20")
     processed_event_retention_days: int = 30
     circuit_failure_threshold: int = 5
     circuit_reset_seconds: int = 30

@@ -104,7 +104,7 @@ test.describe("Phase 14 operator journeys", () => {
     const token = await ownerLogin(request);
     const snapshot = await page.evaluate(async ({ api, accessToken }) => {
       return await new Promise((resolve, reject) => {
-        const socket = new WebSocket(`${api.replace("http", "ws")}/api/v1/aal/ws?token=${encodeURIComponent(accessToken)}`);
+        const socket = new WebSocket(`${api.replace("http", "ws")}/api/v1/aal/ws`, ["mtip-bearer", accessToken]);
         const timer = window.setTimeout(() => {
           socket.close();
           reject(new Error("aal websocket timeout"));

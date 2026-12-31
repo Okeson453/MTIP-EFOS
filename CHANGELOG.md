@@ -38,6 +38,6 @@ Phase 15 live autonomous trading deployment. Paper mode remains the safe default
 
 - Live Grok calls require `MTIP_XAI_API_KEY`
 - Historical backtests currently produce 0 closed simulated trades because point-in-time MCIE evidence is missing
-- Live signing, broadcasting, and on-chain execution are blocked without a funded isolated wallet
-- Distinct take-profit exits are not implemented; stop-loss and trailing-profit protection are implemented
+- Live signing, broadcasting, and on-chain execution remain blocked without a funded isolated wallet
+- Take-profit exits use `take_profit_pct` (default `0.20`) on paper and live position monitoring
 - Sui, Aptos, TON, and Tron adapters are reachability-only

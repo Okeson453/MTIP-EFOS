@@ -57,7 +57,6 @@ export function LoginForm({ mfaEnrolled }: { mfaEnrolled: boolean }) {
         "mtip.session",
         JSON.stringify({ token: payload.access_token, email, roles: payload.roles ?? [] }),
       );
-      document.cookie = `mtip_session=${payload.access_token}; Path=/; SameSite=Lax`;
       window.location.assign(searchParams.get("next") || "/");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "MFA verification failed");

@@ -201,7 +201,7 @@ async def _daily_loss(
     today_trades = await store.paper_trades_today()
     if not closed and not today_trades:
         return Decimal("0"), "empty_ledger"
-    realized = _realized_from_paper_trades(trades)
+    realized = _realized_from_paper_trades(trades, today_only=True)
     if realized is None:
         return None, "realized_pnl_unavailable"
     if realized >= 0:
@@ -210,7 +210,9 @@ async def _daily_loss(
     return loss_pct, "realized_paper_trades"
 
 
-def _realized_from_paper_trades(trades: list[PaperTrade]) -> Decimal | None:
+def _realized_from_paper_trades(
+    trades: list[PaperTrade], *, today_only: bool = True
+) -> Decimal | None:
     if not trades:
         return Decimal("0")
     fills: list[dict[str, Any]] = []
@@ -232,14 +234,20 @@ def _realized_from_paper_trades(trades: list[PaperTrade]) -> Decimal | None:
     lots, skipped = match_fifo(fills)
     if skipped:
         return None
-    start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    closed_today = [lot for lot in lots if lot.closed_at >= start]
-    if not closed_today:
+    selected = lots
+    if today_only:
+        start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        selected = [lot for lot in lots if lot.closed_at >= start]
+    if not selected:
         return Decimal("0")
-    return sum((lot.pnl_usd for lot in closed_today), Decimal("0"))
+    return sum((lot.pnl_usd for lot in selected), Decimal("0"))
 
 
 async def _realized_live_today(store: RmeStore) -> tuple[Decimal | None, str]:
+    return await _realized_live(store, today_only=True)
+
+
+async def _realized_live(store: RmeStore, *, today_only: bool) -> tuple[Decimal | None, str]:
     orders = await store.live_filled_orders()
     if not orders:
         stale = await store.live_reconciliation_stale()
@@ -275,11 +283,13 @@ async def _realized_live_today(store: RmeStore) -> tuple[Decimal | None, str]:
     lots, skipped = match_fifo(fills)
     if skipped:
         return None, "realized_pnl_unavailable"
-    start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    closed_today = [lot for lot in lots if lot.closed_at >= start]
-    if not closed_today:
+    selected = lots
+    if today_only:
+        start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        selected = [lot for lot in lots if lot.closed_at >= start]
+    if not selected:
         return Decimal("0"), "realized_live_fills"
-    return sum((lot.pnl_usd for lot in closed_today), Decimal("0")), "realized_live_fills"
+    return sum((lot.pnl_usd for lot in selected), Decimal("0")), "realized_live_fills"
 
 
 def _order_fill_price(order: Order) -> Decimal | None:
@@ -338,12 +348,12 @@ async def _drawdown(
         unrealized += (price - Decimal(position.avg_entry_price_usd)) * Decimal(position.quantity)
     realized = Decimal("0")
     if mode == "paper":
-        paper = _realized_from_paper_trades(await store.filled_paper_trades())
+        paper = _realized_from_paper_trades(await store.filled_paper_trades(), today_only=False)
         if paper is None:
             return None, "realized_pnl_unavailable"
         realized = paper
     elif mode == "live":
-        live, _source = await _realized_live_today(store)
+        live, _source = await _realized_live(store, today_only=False)
         if live is None and positions:
             return None, "realized_pnl_unavailable"
         realized = live or Decimal("0")

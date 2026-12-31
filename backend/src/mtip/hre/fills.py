@@ -43,9 +43,9 @@ def simulate_fill(
     if size_usd > cap:
         return _failed("size exceeds available liquidity at the fill timestamp", delay_ms)
     impact = (size_usd / liquidity) * Decimal("10000")
-    slippage = min(Decimal(max_slippage_bps), impact).quantize(Decimal("0.0001"))
-    if slippage > Decimal(max_slippage_bps):
+    if impact > Decimal(max_slippage_bps):
         return _failed("slippage exceeds the configured limit", delay_ms)
+    slippage = impact.quantize(Decimal("0.0001"))
     slip_frac = slippage / Decimal("10000")
     if side == "buy":
         fill_price = (price * (Decimal("1") + slip_frac)).quantize(Decimal("0.000000000000000001"))

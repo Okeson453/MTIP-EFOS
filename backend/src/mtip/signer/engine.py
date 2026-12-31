@@ -16,12 +16,17 @@ from mtip.db.models.chains import Chain
 from mtip.db.models.infra import SigningKeyRef
 from mtip.db.models.risk import RiskAuthorization, SigningAttempt
 from mtip.db.models.trading import TradeProposal
-from mtip.mle.adapters.evm import is_preparatory_evm_payload
 from mtip.mle.solana_tx import b58encode
 from mtip.rme.persist import RmeStore
 from mtip.security.audit import record_audit_event
 from mtip.security.signing import FORBIDDEN_SECRET_MARKERS
 from mtip.signer.canonical import CanonicalPayloadError, canonical_unsigned_bytes, payload_sha256
+from mtip.signer.inspect import (
+    InspectionResult,
+    inspect_unsigned_transaction,
+    resolve_solana_lookup_tables,
+    solana_lookup_tables,
+)
 from mtip.signer.keccak import keccak256
 from mtip.signer.keystore import EnvKeyStore
 from mtip.signer.primitives import evm_public_key, sign_evm_raw, sign_solana, solana_public_key
@@ -84,6 +89,15 @@ class SignerEngine:
         )
         existing = await self.store.signing_attempt(intent.idempotency_key)
         if existing is not None:
+            incoming = _safe_payload_hash(intent)
+            if incoming is None or incoming != existing.payload_hash:
+                return {
+                    **_attempt_payload(existing, duplicate=True),
+                    "status": "rejected",
+                    "signature": None,
+                    "reason": "idempotency_payload_mismatch",
+                    "duplicate": True,
+                }
             return _attempt_payload(existing, duplicate=True)
         mode, _config = await self.store.ensure_defaults(self.settings)
         authorization = await self._lock_authorization(intent.authorization_token)
@@ -122,6 +136,37 @@ class SignerEngine:
             proposal_size_usd=proposal.size_usd if proposal is not None else None,
             proposal_present=proposal is not None,
         )
+        wallet_address = (
+            authorization.wallet_address if authorization is not None else loaded_address
+        )
+        inspection = inspect_unsigned_transaction(
+            chain_slug=intent.chain_slug,
+            unsigned_payload=intent.unsigned_payload,
+            wallet_address=wallet_address,
+        )
+        if (
+            intent.chain_slug == "solana"
+            and inspection.reason == "solana_lookup_resolution_required"
+            and intent.unsigned_payload
+        ):
+            try:
+                tables = solana_lookup_tables(intent.unsigned_payload)
+            except ValueError:
+                tables = []
+                inspection = InspectionResult(False, "solana_transaction_undecodable")
+            else:
+                resolved = await resolve_solana_lookup_tables(self.settings, tables)
+                if resolved is None:
+                    inspection = InspectionResult(False, "solana_lookup_unresolved")
+                else:
+                    inspection = inspect_unsigned_transaction(
+                        chain_slug=intent.chain_slug,
+                        unsigned_payload=intent.unsigned_payload,
+                        wallet_address=wallet_address,
+                        resolved_lookups=resolved,
+                    )
+        if validation.ok and not inspection.ok:
+            validation = type(validation)(False, inspection.reason)
         if not validation.ok:
             attempt = await self.store.record_signing_attempt(
                 authorization_id=authorization.id if authorization is not None else None,
@@ -192,7 +237,7 @@ class SignerEngine:
             return _attempt_payload(attempt, duplicate=False)
 
         consumed = False
-        if authorization is not None and not is_preparatory_evm_payload(intent.unsigned_payload):
+        if authorization is not None and not inspection.preparatory:
             consumed = await self._consume_authorization(authorization.id)
             if not consumed:
                 attempt = await self.store.record_signing_attempt(

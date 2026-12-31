@@ -136,21 +136,21 @@ async def run_wallet_follow_backtest(
     row.status = "running"
     row.started_at = utcnow()
     await store.save_backtest(row)
-    qualified = await store.qualified_wallets()
+    candidates = await store.purchase_wallets()
     if not coverage["sufficient"]:
         row.status = "failed"
         row.finished_at = utcnow()
         row.metrics = {
             "result_label": RESULT_SIMULATED,
             "reason": "historical coverage is insufficient",
-            "qualified_wallets": len(qualified),
+            "qualified_wallets": 0,
             "simulated_pnl_usd": None,
             "pnl_available": False,
             "live_realized_pnl": False,
         }
         await store.session.flush()
         return row
-    if not qualified:
+    if not candidates:
         row.status = "succeeded"
         row.finished_at = utcnow()
         row.metrics = {
@@ -161,7 +161,7 @@ async def run_wallet_follow_backtest(
             "pnl_available": False,
             "live_realized_pnl": False,
             "reason": (
-                "No wallets currently qualify from complete realized reconstruction. "
+                "No wallet purchases are available for point-in-time qualification. "
                 "Shadow and wallet-following results stay empty rather than invented."
             ),
         }
@@ -169,11 +169,11 @@ async def run_wallet_follow_backtest(
         return row
 
     trades: list[dict[str, Any]] = []
+    qualified_seen: set[UUID] = set()
     size = (DEFAULT_RESEARCH_CAPITAL_USD * settings.max_position_pct).quantize(
         Decimal("0.00000001")
     )
-    for item in qualified:
-        wallet = item["wallet"]
+    for wallet in candidates:
         for link in await store.wallet_purchases(wallet.id):
             if link.first_observed_at is None:
                 trades.append(
@@ -188,6 +188,8 @@ async def run_wallet_follow_backtest(
             as_of = link.first_observed_at
             point_qualified = await store.qualified_wallets(as_of=as_of)
             qualified_ids = {entry["wallet"].id for entry in point_qualified}
+            if wallet.id in qualified_ids:
+                qualified_seen.add(wallet.id)
             bars = priced_bars(await store.load_token_bars(link.token_id))
             visible = bars_as_of(bars, as_of)
             latest = latest_visible(bars, as_of)
@@ -267,7 +269,7 @@ async def run_wallet_follow_backtest(
                 }
             )
     metrics = summarize_trades(trades, capital=DEFAULT_RESEARCH_CAPITAL_USD)
-    metrics["qualified_wallets"] = len(qualified)
+    metrics["qualified_wallets"] = len(qualified_seen)
     metrics["family"] = "wallet_follow"
     row.status = "succeeded"
     row.finished_at = utcnow()
@@ -300,12 +302,7 @@ async def _simulate_family(
         "trade_candidates": 0,
         "fill_attempts": 0,
     }
-    qualified = await store.qualified_wallets()
-    qualified_ids = {item["wallet"].id for item in qualified}
-    purchases: dict[UUID, list[Any]] = {}
-    if family in {"smart_money", "hybrid"}:
-        for item in qualified:
-            purchases[item["wallet"].id] = await store.wallet_purchases(item["wallet"].id)
+    qualified_cache: dict[datetime, tuple[set[UUID], dict[UUID, list[Any]]]] = {}
 
     for token in tokens:
         bars = priced_bars(await store.load_token_bars(token.id))
@@ -336,6 +333,17 @@ async def _simulate_family(
             if report is not None and report.assessed_at <= as_of:
                 raw = (report.holder_distribution or {}).get("top10_pct_ex_infra")
                 top10 = Decimal(str(raw)) if raw is not None else None
+            if as_of not in qualified_cache:
+                point_qualified = await store.qualified_wallets(as_of=as_of)
+                point_ids = {item["wallet"].id for item in point_qualified}
+                point_purchases: dict[UUID, list[Any]] = {}
+                if family in {"smart_money", "hybrid"}:
+                    for item in point_qualified:
+                        point_purchases[item["wallet"].id] = await store.wallet_purchases(
+                            item["wallet"].id
+                        )
+                qualified_cache[as_of] = (point_ids, point_purchases)
+            qualified_ids, purchases = qualified_cache[as_of]
             smart = _smart_for_token(
                 token.id,
                 as_of=as_of,

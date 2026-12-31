@@ -202,11 +202,18 @@ class MleEngine:
             chain = await self.store.load_chain(token.chain_id) if token is not None else None
             chain_slug = chain.slug if chain is not None else "unknown"
             existing = await self.store.order_by_idempotency(f"mle.order:{proposal.id}")
+            if existing is not None and existing.status == "failed":
+                proposal.status = "rejected"
+                from mtip.rme.reservations import release_reservation
+
+                await release_reservation(
+                    self.session, proposal_id=proposal.id, reason="execution_failed"
+                )
+                continue
             if existing is not None and existing.status in {
                 "submitted",
                 "partial",
                 "filled",
-                "failed",
                 "cancelled",
             }:
                 continue
@@ -456,6 +463,7 @@ class MleEngine:
         if signed.get("status") != "signed" or not signed.get("signature"):
             order.status = "failed"
             order.failure_reason = str(signed.get("reason") or "signing_failed")
+            proposal.status = "rejected"
             from mtip.rme.reservations import release_reservation
 
             await release_reservation(
@@ -480,6 +488,7 @@ class MleEngine:
         if not broadcast.get("ok"):
             order.status = "failed"
             order.failure_reason = str(broadcast.get("reason") or "broadcast_failed")
+            proposal.status = "rejected"
             from mtip.rme.reservations import release_reservation
 
             await release_reservation(
@@ -490,6 +499,7 @@ class MleEngine:
         order.tx_hash = str(broadcast["tx_hash"])
         await self.rme.record_broadcast_hash(proposal_id=proposal.id, tx_hash=order.tx_hash)
         order.submitted_at = utcnow()
+        await self.session.commit()
         order.priority_fee_native = (
             Decimal(priority) / Decimal(1_000_000_000) if priority is not None else None
         )
@@ -644,7 +654,7 @@ class MleEngine:
             calldata = exact_input_single_data(
                 token_in=token_in,
                 token_out=token_out,
-                fee=3000,
+                fee=int(quote.get("fee_tier") or 3000),
                 recipient=owner,
                 amount_in=amount_in,
                 amount_out_min=min_out,
@@ -853,6 +863,7 @@ class MleEngine:
             if order is not None and consume_order:
                 order.status = "failed"
                 order.failure_reason = str(signed.get("reason") or "signing_failed")
+                proposal.status = "rejected"
             else:
                 await self._block(
                     proposal,
@@ -884,6 +895,7 @@ class MleEngine:
             if order is not None and consume_order:
                 order.status = "failed"
                 order.failure_reason = str(broadcast.get("reason") or "broadcast_failed")
+                proposal.status = "rejected"
             else:
                 await self._block(
                     proposal,
@@ -893,6 +905,7 @@ class MleEngine:
             return False
         tx_hash = str(broadcast["tx_hash"])
         await self.rme.record_broadcast_hash(proposal_id=proposal.id, tx_hash=tx_hash)
+        await self.session.commit()
         await self.store.mark_nonce_submitted(
             proposal_key=f"mle.nonce:{proposal.id}:{step}",
             tx_hash=tx_hash,

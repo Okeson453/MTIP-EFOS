@@ -42,6 +42,7 @@ class RiskConfigUpdate(BaseModel):
     initial_stop_loss_pct: str | None = None
     trailing_activation_pct: str | None = None
     trailing_stop_pct: str | None = None
+    take_profit_pct: str | None = None
     max_daily_loss_pct: str | None = None
     max_drawdown_pct: str | None = None
     max_slippage_bps: int | None = Field(default=None, ge=1, le=5000)
@@ -183,12 +184,20 @@ async def update_rme_config(
             setattr(config, field, value)
             continue
         if field == "paper_capital_usd":
-            config.paper_capital_usd = None if value in {None, ""} else _decimal(value)
+            parsed = None if value in {None, ""} else _decimal(value)
+            if parsed is not None:
+                _validate_risk_decimal(field, parsed)
+            config.paper_capital_usd = parsed
             continue
         if field == "live_capital_usd":
-            config.live_capital_usd = None if value in {None, ""} else _decimal(value)
+            parsed = None if value in {None, ""} else _decimal(value)
+            if parsed is not None:
+                _validate_risk_decimal(field, parsed)
+            config.live_capital_usd = parsed
             continue
-        setattr(config, field, _decimal(value))
+        parsed = _decimal(value)
+        _validate_risk_decimal(field, parsed)
+        setattr(config, field, parsed)
     await record_audit_event(
         session,
         actor=principal.user.email,
@@ -528,6 +537,35 @@ async def rme_authorizations(
             for row in rows
         ]
     }
+
+
+_RISK_DECIMAL_BOUNDS: dict[str, tuple[Decimal, Decimal]] = {
+    "max_position_pct": (Decimal("0.001"), Decimal("1")),
+    "initial_stop_loss_pct": (Decimal("-0.90"), Decimal("-0.001")),
+    "trailing_activation_pct": (Decimal("0.001"), Decimal("5")),
+    "trailing_stop_pct": (Decimal("0.001"), Decimal("0.90")),
+    "take_profit_pct": (Decimal("0.001"), Decimal("10")),
+    "max_daily_loss_pct": (Decimal("0.001"), Decimal("1")),
+    "max_drawdown_pct": (Decimal("0.001"), Decimal("1")),
+    "min_liquidity_usd": (Decimal("0"), Decimal("1000000000")),
+    "max_chain_exposure_pct": (Decimal("0.001"), Decimal("1")),
+    "max_cluster_exposure_pct": (Decimal("0.001"), Decimal("1")),
+    "max_strategy_exposure_pct": (Decimal("0.001"), Decimal("1")),
+    "paper_capital_usd": (Decimal("0"), Decimal("1000000000")),
+    "live_capital_usd": (Decimal("0"), Decimal("1000000000")),
+}
+
+
+def _validate_risk_decimal(field: str, value: Decimal) -> None:
+    bounds = _RISK_DECIMAL_BOUNDS.get(field)
+    if bounds is None:
+        return
+    low, high = bounds
+    if value < low or value > high:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{field} must be between {low} and {high}",
+        )
 
 
 def _decimal(value: object) -> Decimal:

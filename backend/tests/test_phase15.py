@@ -49,6 +49,7 @@ async def _owner_headers(client: AsyncClient) -> dict[str, str]:
         },
     )
     assert login.status_code == 200, login.text
+    client.cookies.clear()
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
 
 

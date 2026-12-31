@@ -13,6 +13,7 @@ from aiokafka.errors import KafkaError
 
 from mtip.cache.redis import close_redis, get_redis, init_redis
 from mtip.config import get_settings
+from mtip.db.models.infra import ProcessedEvent
 from mtip.db.session import dispose_engine, get_session_factory, init_engine
 from mtip.events.envelope import EventEnvelope
 from mtip.events.runtime import close_event_bus, get_event_bus, init_event_bus
@@ -162,12 +163,8 @@ async def _handle_message(raw: object) -> None:
 
     factory = get_session_factory()
     async with factory() as session:
-        store = RmeStore(session)
-        fresh = await store.mark_processed(
-            idempotency_key=envelope.idempotency_key, event_id=envelope.event_id
-        )
-        await session.commit()
-    if not fresh:
+        existing = await session.get(ProcessedEvent, envelope.idempotency_key)
+    if existing is not None:
         return
     if envelope.event_type == "mae.proposal.created":
         settings = get_settings()
@@ -180,6 +177,12 @@ async def _handle_message(raw: object) -> None:
                 redis,
             )
             await engine.run_cycle()
+    async with factory() as session:
+        store = RmeStore(session)
+        await store.mark_processed(
+            idempotency_key=envelope.idempotency_key, event_id=envelope.event_id
+        )
+        await session.commit()
 
 
 def main() -> None:

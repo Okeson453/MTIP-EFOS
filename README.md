@@ -177,7 +177,7 @@ See [docs/architecture/EXECUTION_ARCHITECTURE.md](docs/architecture/EXECUTION_AR
 
 ## Position management and PnL accounting
 
-Paper and live position management implement stop-loss and trailing-profit protection. A distinct take-profit exit is not implemented. Live position management is unproven because no live book exists.
+Paper and live position management implement stop-loss, trailing-profit protection, and a configurable take-profit exit. Live position management is unproven because no live book exists.
 
 TAE keeps live, paper, shadow, and simulated books separate. Paper realized PnL is fee-inclusive FIFO from the filled ledger. Missing capital, fills, or sample size stay `unavailable`, `unconfigured`, or `insufficient_sample`.
 
@@ -429,7 +429,7 @@ The platform as a whole is **not** production-ready for live autonomous trading.
 | Paper trading | Operational | Labelled paper; live book isolated |
 | Transaction signing and broadcasting | In Development | Blocked: paper mode, live flag off, signer disabled/not ready |
 | Verified on-chain execution | In Development | 0 live orders and 0 receipts |
-| Position management | Beta | Stop-loss and trailing-stop implemented; distinct take-profit not implemented; no live book |
+| Position management | Beta | Stop-loss, trailing-stop, and take-profit implemented; no live book |
 | PnL accounting | Operational | Paper FIFO matches TAE; live PnL unavailable |
 | Solana + 7 EVM execution adapters | Beta | Adapters implemented; live broadcast gated and currently blocked |
 | Sui / Aptos / TON / Tron execution | Experimental | Reachability-only |

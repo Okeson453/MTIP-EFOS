@@ -2,95 +2,65 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mtip.db.models.audit import AuditEvent
 from mtip.security.audit import GENESIS_HASH, canonical_payload, compute_event_hash, sha256_hex
 
+_BATCH = 500
+
 
 async def verify_audit_chain(session: AsyncSession) -> dict[str, Any]:
-    rows = (await session.scalars(select(AuditEvent))).all()
-    by_prev: dict[str, list[AuditEvent]] = defaultdict(list)
-    for event in rows:
-        by_prev[event.prev_hash].append(event)
-
+    event_count = int(await session.scalar(select(func.count()).select_from(AuditEvent)) or 0)
     current = GENESIS_HASH
     checked = 0
-    visited: set[tuple[str, str]] = set()
+    seen_hashes: set[str] = set()
+    offset = 0
     while True:
-        nxt = by_prev.get(current, [])
-        if not nxt:
+        rows = (
+            await session.scalars(
+                select(AuditEvent)
+                .order_by(AuditEvent.occurred_at.asc(), AuditEvent.id.asc())
+                .offset(offset)
+                .limit(_BATCH)
+            )
+        ).all()
+        if not rows:
             break
-        if len(nxt) > 1:
-            return {
-                "ok": False,
-                "checked": checked,
-                "event_count": len(rows),
-                "head_hash": current,
-                "break_reason": "forked_prev_hash",
-                "break_event_id": str(nxt[0].id),
-            }
-        event = nxt[0]
-        marker = (str(event.id), event.occurred_at.isoformat())
-        if marker in visited:
-            return {
-                "ok": False,
-                "checked": checked,
-                "event_count": len(rows),
-                "head_hash": current,
-                "break_reason": "cycle",
-                "break_event_id": str(event.id),
-            }
-        payload_hash = sha256_hex(canonical_payload(event.payload or {}))
-        if payload_hash != event.payload_hash:
-            return {
-                "ok": False,
-                "checked": checked,
-                "event_count": len(rows),
-                "head_hash": current,
-                "break_reason": "payload_hash_mismatch",
-                "break_event_id": str(event.id),
-            }
-        expected = compute_event_hash(
-            prev_hash=event.prev_hash,
-            occurred_at=event.occurred_at.isoformat(),
-            actor=event.actor,
-            action=event.action,
-            resource_type=event.resource_type,
-            resource_id=event.resource_id,
-            payload_hash=event.payload_hash,
-        )
-        if event.event_hash != expected:
-            return {
-                "ok": False,
-                "checked": checked,
-                "event_count": len(rows),
-                "head_hash": current,
-                "break_reason": "event_hash_mismatch",
-                "break_event_id": str(event.id),
-            }
-        if event.prev_hash != current:
-            return {
-                "ok": False,
-                "checked": checked,
-                "event_count": len(rows),
-                "head_hash": current,
-                "break_reason": "prev_hash_mismatch",
-                "break_event_id": str(event.id),
-            }
-        visited.add(marker)
-        current = event.event_hash
-        checked += 1
+        for event in rows:
+            if event.prev_hash != current:
+                return _broken(checked, event_count, current, "prev_hash_mismatch", event)
+            payload_hash = sha256_hex(canonical_payload(event.payload or {}))
+            if payload_hash != event.payload_hash:
+                return _broken(checked, event_count, current, "payload_hash_mismatch", event)
+            expected = compute_event_hash(
+                prev_hash=event.prev_hash,
+                occurred_at=event.occurred_at.isoformat(),
+                actor=event.actor,
+                action=event.action,
+                resource_type=event.resource_type,
+                resource_id=event.resource_id,
+                payload_hash=event.payload_hash,
+            )
+            if event.event_hash != expected:
+                return _broken(checked, event_count, current, "event_hash_mismatch", event)
+            if event.event_hash in seen_hashes:
+                return _broken(checked, event_count, current, "forked_prev_hash", event)
+            seen_hashes.add(event.event_hash)
+            current = event.event_hash
+            checked += 1
+        offset += len(rows)
+        if len(rows) < _BATCH:
+            break
 
-    if checked != len(rows):
+    if checked != event_count:
         return {
             "ok": False,
             "checked": checked,
-            "event_count": len(rows),
+            "event_count": event_count,
             "head_hash": current,
             "break_reason": "sequence_break",
             "break_event_id": None,
@@ -98,8 +68,25 @@ async def verify_audit_chain(session: AsyncSession) -> dict[str, Any]:
     return {
         "ok": True,
         "checked": checked,
-        "event_count": len(rows),
+        "event_count": event_count,
         "head_hash": current,
         "break_reason": None,
         "break_event_id": None,
+    }
+
+
+def _broken(
+    checked: int,
+    event_count: int,
+    head_hash: str,
+    reason: str,
+    event: AuditEvent,
+) -> dict[str, Any]:
+    return {
+        "ok": False,
+        "checked": checked,
+        "event_count": event_count,
+        "head_hash": head_hash,
+        "break_reason": reason,
+        "break_event_id": str(event.id),
     }

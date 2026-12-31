@@ -168,6 +168,9 @@ class RiskConfig(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     initial_stop_loss_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
     trailing_activation_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
     trailing_stop_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
+    take_profit_pct: Mapped[Decimal] = mapped_column(
+        Numeric(8, 6), nullable=False, default=Decimal("0.20")
+    )
     max_daily_loss_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
     max_drawdown_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
     max_slippage_bps: Mapped[int] = mapped_column(Integer, nullable=False)

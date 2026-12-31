@@ -153,6 +153,18 @@ def should_trigger_stop(*, current_price_usd: Decimal, stop_price_usd: Decimal) 
     return current_price_usd <= stop_price_usd
 
 
+def take_profit_price(entry_price_usd: Decimal, take_profit_pct: Decimal) -> Decimal:
+    return (entry_price_usd * (Decimal("1") + take_profit_pct)).quantize(
+        Decimal("0.000000000000000001")
+    )
+
+
+def should_trigger_take_profit(
+    *, current_price_usd: Decimal, take_profit_price_usd: Decimal
+) -> bool:
+    return current_price_usd >= take_profit_price_usd
+
+
 def trailing_activated(
     *,
     entry_price_usd: Decimal,

@@ -13,6 +13,7 @@ from aiokafka.errors import KafkaError
 
 from mtip.cache.redis import close_redis, get_redis, init_redis
 from mtip.config import get_settings
+from mtip.db.models.infra import ProcessedEvent
 from mtip.db.session import dispose_engine, get_session_factory, init_engine
 from mtip.events.envelope import EventEnvelope
 from mtip.events.retention import purge_processed_events
@@ -41,6 +42,7 @@ async def run_worker() -> None:
     redis = get_redis()
     stop = asyncio.Event()
     pending_tokens: set[uuid.UUID] = set()
+    pending_events: list[tuple[str, uuid.UUID, uuid.UUID | None]] = []
 
     def _request_stop(*_args: object) -> None:
         stop.set()
@@ -55,7 +57,7 @@ async def run_worker() -> None:
         grok_configured=settings.grok_configured,
     )
     heartbeat_task = asyncio.create_task(_heartbeat_loop(settings.mae_heartbeat_ttl_seconds, stop))
-    consumer_task = asyncio.create_task(_consume_loop(stop, pending_tokens))
+    consumer_task = asyncio.create_task(_consume_loop(stop, pending_tokens, pending_events))
     try:
         while not stop.is_set():
             factory = get_session_factory()
@@ -72,6 +74,15 @@ async def run_worker() -> None:
                             redis,
                         )
                         await engine.run_cycle(token_ids=token_ids or None)
+                        store = MaeStore(session)
+                        processed_tokens = set(token_ids)
+                        remaining: list[tuple[str, uuid.UUID, uuid.UUID | None]] = []
+                        for key, event_id, token_id in list(pending_events):
+                            if token_id is None or token_id in processed_tokens:
+                                await store.mark_processed(idempotency_key=key, event_id=event_id)
+                            else:
+                                remaining.append((key, event_id, token_id))
+                        pending_events[:] = remaining
                         await purge_processed_events(
                             session,
                             retention_days=settings.processed_event_retention_days,
@@ -120,7 +131,11 @@ async def _heartbeat_loop(ttl_seconds: int, stop: asyncio.Event) -> None:
             continue
 
 
-async def _consume_loop(stop: asyncio.Event, pending_tokens: set[uuid.UUID]) -> None:
+async def _consume_loop(
+    stop: asyncio.Event,
+    pending_tokens: set[uuid.UUID],
+    pending_events: list[tuple[str, uuid.UUID, uuid.UUID | None]],
+) -> None:
     settings = get_settings()
     consumer = AIOKafkaConsumer(
         *CONSUME_TOPICS,
@@ -147,12 +162,16 @@ async def _consume_loop(stop: asyncio.Event, pending_tokens: set[uuid.UUID]) -> 
                 continue
             for _tp, messages in batch.items():
                 for message in messages:
-                    await _handle_message(message.value, pending_tokens)
+                    await _handle_message(message.value, pending_tokens, pending_events)
     finally:
         await consumer.stop()
 
 
-async def _handle_message(raw: object, pending_tokens: set[uuid.UUID]) -> None:
+async def _handle_message(
+    raw: object,
+    pending_tokens: set[uuid.UUID],
+    pending_events: list[tuple[str, uuid.UUID, uuid.UUID | None]],
+) -> None:
     if not isinstance(raw, dict):
         return
     try:
@@ -176,13 +195,11 @@ async def _handle_message(raw: object, pending_tokens: set[uuid.UUID]) -> None:
     factory = get_session_factory()
     async with factory() as session:
         store = MaeStore(session)
-        fresh = await store.mark_processed(
-            idempotency_key=envelope.idempotency_key, event_id=envelope.event_id
-        )
+        existing = await session.get(ProcessedEvent, envelope.idempotency_key)
         token_id = await _resolve_token(store, envelope)
-        await session.commit()
-    if not fresh:
+    if existing is not None:
         return
+    pending_events.append((envelope.idempotency_key, envelope.event_id, token_id))
     if token_id is not None:
         settings = get_settings()
         if len(pending_tokens) >= max(settings.mae_token_limit * 8, 16):

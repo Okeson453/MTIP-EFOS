@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -68,7 +69,7 @@ async def login(
     request: Request,
     session: AsyncSession = Depends(db_session),
     settings: Settings = Depends(settings_dep),
-) -> dict[str, Any]:
+) -> JSONResponse:
     redis = get_redis()
     identity = body.email.lower()
     client_ip = request.client.host if request.client else "unknown"
@@ -102,12 +103,14 @@ async def login(
             payload={"mfa_required": True},
         )
         await session.commit()
-        return {
-            "mfa_required": True,
-            "mfa_token": challenge,
-            "token_type": "mfa",
-            "roles": roles,
-        }
+        return JSONResponse(
+            {
+                "mfa_required": True,
+                "mfa_token": challenge,
+                "token_type": "mfa",
+                "roles": roles,
+            }
+        )
 
     await clear_failures(redis, kind="login", identity=identity)
     user.last_login_at = utcnow()
@@ -123,7 +126,7 @@ async def login(
         payload={"roles": roles},
     )
     await session.commit()
-    return {**issued, "roles": roles, "mfa_required": False}
+    return _session_response({**issued, "roles": roles, "mfa_required": False}, settings)
 
 
 @router.post("/mfa/verify")
@@ -131,7 +134,7 @@ async def verify_login_mfa(
     body: MfaVerifyRequest,
     session: AsyncSession = Depends(db_session),
     settings: Settings = Depends(settings_dep),
-) -> dict[str, Any]:
+) -> JSONResponse:
     redis = get_redis()
     try:
         payload = decode_access_token(body.mfa_token, settings)
@@ -171,7 +174,7 @@ async def verify_login_mfa(
         payload={"roles": roles, "mfa": True},
     )
     await session.commit()
-    return {**issued, "roles": roles, "mfa_required": False}
+    return _session_response({**issued, "roles": roles, "mfa_required": False}, settings)
 
 
 @router.post("/refresh")
@@ -179,7 +182,7 @@ async def refresh(
     body: RefreshRequest,
     session: AsyncSession = Depends(db_session),
     settings: Settings = Depends(settings_dep),
-) -> dict[str, Any]:
+) -> JSONResponse:
     from mtip.db.models.identity import AuthSession
     from mtip.security.sessions import hash_refresh_token
 
@@ -209,7 +212,7 @@ async def refresh(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="refresh token expired or revoked"
         )
     await session.commit()
-    return {**issued, "roles": roles}
+    return _session_response({**issued, "roles": roles}, settings)
 
 
 @router.post("/logout")
@@ -217,7 +220,7 @@ async def logout(
     request: Request,
     session: AsyncSession = Depends(db_session),
     principal: Principal = Depends(require_principal),
-) -> dict[str, Any]:
+) -> JSONResponse:
     await revoke_session(session, principal.session_jti)
     await record_audit_event(
         session,
@@ -229,7 +232,9 @@ async def logout(
     )
     await session.commit()
     del request
-    return {"revoked": True}
+    response = JSONResponse({"revoked": True})
+    response.delete_cookie("mtip_session", path="/")
+    return response
 
 
 @router.get("/me")
@@ -308,3 +313,19 @@ async def revoke_api_key(
     row.revoked_at = utcnow()
     await session.commit()
     return {"id": str(row.id), "revoked": True}
+
+
+def _session_response(payload: dict[str, Any], settings: Settings) -> JSONResponse:
+    token = payload.get("access_token")
+    response = JSONResponse(payload)
+    if isinstance(token, str) and token:
+        response.set_cookie(
+            key="mtip_session",
+            value=token,
+            httponly=True,
+            secure=settings.environment in {"production", "staging"},
+            samesite="lax",
+            path="/",
+            max_age=settings.access_token_ttl_seconds,
+        )
+    return response

@@ -21,6 +21,9 @@ async def owner_headers(client: AsyncClient) -> dict[str, str]:
     assert login.status_code == 200, login.text
     payload = login.json()
     assert payload.get("access_token"), payload
+    # Login also sets an HttpOnly session cookie. Tests that call the raw client
+    # without Authorization are asserting the anonymous path, so drop that cookie.
+    client.cookies.clear()
     return {"Authorization": f"Bearer {payload['access_token']}"}
 
 

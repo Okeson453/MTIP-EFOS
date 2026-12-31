@@ -71,6 +71,39 @@ def jupiter_row_for_mint(
     return None
 
 
+def _signature_wallets(signatures: list[dict[str, Any]]) -> list[str] | None:
+    wallets: list[str] = []
+    for row in signatures:
+        wallet = row.get("wallet")
+        if not isinstance(wallet, str) or not wallet:
+            return None
+        wallets.append(wallet)
+    return wallets
+
+
+def _fee_payer(transaction: dict[str, Any] | None) -> str | None:
+    if not isinstance(transaction, dict):
+        return None
+    raw = transaction.get("raw")
+    if not isinstance(raw, dict):
+        return None
+    body = raw.get("transaction")
+    if not isinstance(body, dict):
+        return None
+    message = body.get("message")
+    if not isinstance(message, dict):
+        return None
+    keys = message.get("accountKeys")
+    if not isinstance(keys, list) or not keys:
+        return None
+    first = keys[0]
+    if isinstance(first, str) and first:
+        return first
+    if isinstance(first, dict) and isinstance(first.get("pubkey"), str):
+        return str(first["pubkey"])
+    return None
+
+
 def _int_slots(signatures: list[dict[str, Any]]) -> list[int]:
     slots: list[int] = []
     for row in signatures:
@@ -741,6 +774,24 @@ class McieEngine:
             jupiter_row=jupiter_row,
         )
 
+    async def _signatures_with_wallets(
+        self, signatures: list[dict[str, Any]]
+    ) -> list[dict[str, Any]] | None:
+        resolved: list[dict[str, Any]] = []
+        for row in signatures[:12]:
+            signature = row.get("signature")
+            if not isinstance(signature, str):
+                return None
+            try:
+                transaction = await self.adapter.get_transaction(signature)
+            except ProviderError:
+                return None
+            wallet = _fee_payer(transaction)
+            if wallet is None:
+                return None
+            resolved.append({**row, "wallet": wallet})
+        return resolved
+
     async def _launch_signatures(
         self, token: Token, pump: dict[str, Any] | None
     ) -> list[dict[str, Any]] | None:
@@ -764,12 +815,26 @@ class McieEngine:
             return unverified(
                 "solana-rpc", "No launch signatures were returned for bundle analysis."
             )
+        signatures = await self._signatures_with_wallets(signatures)
+        if signatures is None:
+            return unverified(
+                "solana-rpc",
+                "Launch transaction signers could not be read for bundle analysis.",
+            )
+        wallets = _signature_wallets(signatures)
+        if wallets is None:
+            return unverified(
+                "solana-rpc",
+                "Launch signatures did not include distinct wallet identities.",
+            )
         slots = _int_slots(signatures)
-        bundled = False
         first_slot = min(slots) if slots else None
-        same_slot_count = sum(1 for slot in slots if first_slot is not None and slot == first_slot)
-        if first_slot is not None:
-            bundled = same_slot_count >= 3
+        same_slot_wallets = {
+            wallet
+            for signature, wallet in zip(signatures, wallets, strict=False)
+            if first_slot is not None and signature.get("slot") == first_slot
+        }
+        bundled = len(same_slot_wallets) >= 3
         return check(
             status=VERIFIED,
             passed=not bundled,
@@ -777,12 +842,12 @@ class McieEngine:
             evidence={
                 "sampled_signatures": len(signatures),
                 "first_slot": first_slot,
-                "same_slot_count": same_slot_count,
+                "same_slot_wallets": len(same_slot_wallets),
                 "bundled": bundled,
             },
             reason=None
             if not bundled
-            else "Multiple launch-window transactions landed in the same slot.",
+            else "Multiple launch-window wallets landed in the same slot.",
         )
 
     async def _sniper_check(self, token: Token, pump: dict[str, Any] | None) -> dict[str, Any]:
@@ -794,18 +859,35 @@ class McieEngine:
         slots = _int_slots(signatures)
         if not slots:
             return unverified("solana-rpc", "Early signatures did not include slots.")
+        signatures = await self._signatures_with_wallets(signatures)
+        if signatures is None:
+            return unverified(
+                "solana-rpc",
+                "Early transaction signers could not be read for sniper analysis.",
+            )
+        wallets = _signature_wallets(signatures)
+        if wallets is None:
+            return unverified(
+                "solana-rpc",
+                "Early signatures did not include distinct wallet identities.",
+            )
         first = min(slots)
-        snipers = sum(1 for slot in slots if slot <= first + 2)
+        sniper_wallets = {
+            wallet
+            for signature, wallet in zip(signatures, wallets, strict=False)
+            if isinstance(signature.get("slot"), int) and int(signature["slot"]) <= first + 2
+        }
+        snipers = len(sniper_wallets)
         return check(
             status=VERIFIED,
             passed=snipers < 5,
             source="solana-rpc",
             evidence={
                 "early_slot_window": 2,
-                "early_tx_count": snipers,
+                "early_wallet_count": snipers,
                 "sampled": len(signatures),
             },
-            reason=None if snipers < 5 else "Multiple transactions clustered in the first slots.",
+            reason=None if snipers < 5 else "Multiple wallets clustered in the first slots.",
         )
 
     def _wash_check(self, pairs: list[dict[str, Any]]) -> dict[str, Any]:
@@ -820,7 +902,12 @@ class McieEngine:
         if not isinstance(buys, int) or not isinstance(sells, int):
             return unverified("dexscreener", "Pair buy/sell counts were not present.")
         total = buys + sells
-        balanced = total >= 20 and abs(buys - sells) <= max(1, total // 10)
+        if total < 20:
+            return unverified(
+                "dexscreener",
+                "Pair buy/sell sample is too small for wash-trading analysis.",
+            )
+        balanced = abs(buys - sells) <= max(1, total // 10)
         return check(
             status=VERIFIED,
             passed=not balanced,
@@ -849,6 +936,8 @@ class McieEngine:
             return unverified("mcie", "No insider allocation evidence was available.")
         insiders = evidence.get("graph_insiders_detected")
         dev_pct = _decimal(evidence.get("dev_balance_percentage"))
+        if not isinstance(insiders, int) and dev_pct is None:
+            return unverified("mcie", "Insider count and developer allocation were not present.")
         failed = (isinstance(insiders, int) and insiders > 0) or (
             dev_pct is not None and dev_pct >= Decimal("10")
         )

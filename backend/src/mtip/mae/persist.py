@@ -22,7 +22,7 @@ from mtip.db.models.agents import (
 from mtip.db.models.infra import ProcessedEvent
 from mtip.db.models.market import Token
 from mtip.db.models.mcie import TokenIntelligenceReport
-from mtip.db.models.trading import TradeProposal
+from mtip.db.models.trading import TradeProposal, TradingStrategy
 from mtip.mae.types import AGENTS
 
 STABLE_FACT_KEYS = (
@@ -321,9 +321,16 @@ class MaeStore:
         )
         if existing is not None:
             return existing
+        strategy = await self.session.scalar(
+            select(TradingStrategy)
+            .where(TradingStrategy.is_enabled.is_(True))
+            .order_by(TradingStrategy.created_at.asc())
+            .limit(1)
+        )
         row = TradeProposal(
             correlation_id=correlation_id,
             token_id=token_id,
+            strategy_id=strategy.id if strategy is not None else None,
             side="buy",
             size_usd=None,
             analyst_score=analyst_score,

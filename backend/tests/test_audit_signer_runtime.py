@@ -58,8 +58,18 @@ async def session() -> AsyncSession:
     await engine.dispose()
 
 
-def _unsigned_solana() -> str:
-    message = b"\x01" + b"\x02" * 32
+def _unsigned_solana(wallet_address: str) -> str:
+    from mtip.mle.solana_tx import b58decode
+
+    wallet = b58decode(wallet_address)
+    program = b58decode("JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4")
+    message = bytes([1, 0, 1])
+    message += encode_shortvec(2) + wallet + program
+    message += b"\x03" * 32
+    message += encode_shortvec(1)
+    message += bytes([1])
+    message += encode_shortvec(0)
+    message += encode_shortvec(0)
     raw = encode_shortvec(1) + (b"\x00" * 64) + message
     return base64.b64encode(raw).decode()
 
@@ -104,7 +114,7 @@ async def _seed_live_sign_fixture(session: AsyncSession) -> dict[str, object]:
             status="active",
         )
     )
-    unsigned = _unsigned_solana()
+    unsigned = _unsigned_solana(address)
     digest = payload_sha256("solana", unsigned)
     authorization = RiskAuthorization(
         proposal_id=proposal.id,
@@ -351,7 +361,7 @@ def test_signer_http_app_requires_token_and_never_broadcasts() -> None:
                 "chain_slug": "solana",
                 "key_id": "missing-key",
                 "payload_hash": "ab" * 32,
-                "unsigned_payload": _unsigned_solana(),
+                "unsigned_payload": _unsigned_solana("So11111111111111111111111111111111111111112"),
                 "authorization_token": "missing-token",
                 "idempotency_key": f"http-{uuid4().hex}",
                 "nonce": f"nonce-{uuid4().hex}",

@@ -22,7 +22,9 @@ from mtip.rme.checks import (
     evaluate_post_execution,
     evaluate_pre_trade,
     should_trigger_stop,
+    should_trigger_take_profit,
     stop_price,
+    take_profit_price,
     trailing_activated,
     trailing_stop_price,
 )
@@ -470,6 +472,24 @@ class RmeEngine:
                     )
                     triggered += 1
                     await self._authorize_live_exit(position, mode_row, price, correlation_id)
+            target = take_profit_price(entry, limits.take_profit_pct)
+            take_profit_hit = limits.take_profit_pct > 0 and should_trigger_take_profit(
+                current_price_usd=price, take_profit_price_usd=target
+            )
+            if take_profit_hit:
+                await self.store.record_assessment(
+                    proposal_id=None,
+                    token_id=position.token_id,
+                    position_id=position.id,
+                    order_id=None,
+                    phase="during",
+                    decision="reject",
+                    reasons={"reasons": ["take_profit_triggered"]},
+                    limits_snapshot=limits.as_dict(),
+                    sized_usd=None,
+                )
+                triggered += 1
+                await self._authorize_live_exit(position, mode_row, price, correlation_id)
             trailing_triggered = await self._update_trailing(
                 position, price, entry, limits, correlation_id
             )
@@ -477,7 +497,7 @@ class RmeEngine:
             latest_trail = await self.store.latest_trailing(position.id)
             stop_ready = latest_stop is not None and latest_stop.status == "triggered"
             trail_ready = latest_trail is not None and latest_trail.event_type == "triggered"
-            if trailing_triggered or stop_ready or trail_ready:
+            if trailing_triggered or stop_ready or trail_ready or take_profit_hit:
                 await self._authorize_live_exit(position, mode_row, price, correlation_id)
         return triggered
 

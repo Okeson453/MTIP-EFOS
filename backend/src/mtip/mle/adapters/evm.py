@@ -150,11 +150,12 @@ class EvmExecutionAdapter:
         amount = request.get("amount")
         if not token_in or not token_out or not isinstance(amount, int) or amount <= 0:
             return {"available": False, "reason": "quote_request_incomplete", "chain": self.slug}
+        fee_tier = 3000
         try:
             if self.config["quote_kind"] == "v2":
                 amount_out = await self._quote_v2(token_in, token_out, amount)
             else:
-                amount_out = await self._quote_v3(token_in, token_out, amount)
+                amount_out, fee_tier = await self._quote_v3_best(token_in, token_out, amount)
         except (ProviderError, ValueError) as exc:
             return {"available": False, "reason": str(exc), "chain": self.slug}
         if amount_out is None or amount_out <= 0:
@@ -164,7 +165,7 @@ class EvmExecutionAdapter:
                 "chain": self.slug,
                 "venue": self.config["venue"],
             }
-        return {
+        payload = {
             "available": True,
             "chain": self.slug,
             "venue": self.config["venue"],
@@ -176,6 +177,9 @@ class EvmExecutionAdapter:
             "result_label": "quote_preview",
             "broadcast": False,
         }
+        if self.config["quote_kind"] == "v3":
+            payload["fee_tier"] = fee_tier
+        return payload
 
     async def simulate(self, unsigned_payload: str) -> dict[str, Any]:
         call = _call_object(unsigned_payload)
@@ -312,7 +316,23 @@ class EvmExecutionAdapter:
         )
         return _second_amount(result)
 
-    async def _quote_v3(self, token_in: str, token_out: str, amount: int) -> int | None:
+    async def _quote_v3_best(
+        self, token_in: str, token_out: str, amount: int
+    ) -> tuple[int | None, int]:
+        best_out: int | None = None
+        best_fee = 3000
+        for fee in (500, 3000, 10000):
+            quoted = await self._quote_v3(token_in, token_out, amount, fee=fee)
+            if quoted is None or quoted <= 0:
+                continue
+            if best_out is None or quoted > best_out:
+                best_out = quoted
+                best_fee = fee
+        return best_out, best_fee
+
+    async def _quote_v3(
+        self, token_in: str, token_out: str, amount: int, *, fee: int = 3000
+    ) -> int | None:
         # quoteExactInputSingle((address,address,uint256,uint24,uint160))
         data = (
             "0x"
@@ -320,7 +340,7 @@ class EvmExecutionAdapter:
             + _pad_address(token_in)
             + _pad_address(token_out)
             + _pad_uint(amount)
-            + _pad_uint(3000)
+            + _pad_uint(fee)
             + _pad_uint(0)
         )
         result = await self._rpc.call(
@@ -425,10 +445,10 @@ def weth_withdraw_data(amount: int) -> str:
 
 
 def is_preparatory_evm_payload(unsigned_payload: str | None) -> bool:
-    if not unsigned_payload:
-        return False
-    lowered = unsigned_payload.lower()
-    return any(selector in lowered for selector in PREPARATORY_SELECTORS)
+    from mtip.signer.inspect import evm_call_selector
+
+    selector = evm_call_selector(unsigned_payload)
+    return selector in PREPARATORY_SELECTORS
 
 
 def _call_object(unsigned_payload: str) -> dict[str, str] | None:

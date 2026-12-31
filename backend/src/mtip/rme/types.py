@@ -14,6 +14,7 @@ EmergencyPolicy = Literal["hold", "flatten"]
 
 MODES: tuple[Mode, ...] = ("paper", "live", "emergency_suspension")
 DEFAULT_TRAILING_STOP_PCT = Decimal("0.08")
+DEFAULT_TAKE_PROFIT_PCT = Decimal("0.20")
 DEFAULT_MAX_DRAWDOWN_PCT = Decimal("0.15")
 DEFAULT_MIN_LIQUIDITY_USD = Decimal("40000")
 DEFAULT_MAX_CHAIN_EXPOSURE_PCT = Decimal("0.40")
@@ -28,6 +29,7 @@ class RiskLimits:
     initial_stop_loss_pct: Decimal
     trailing_activation_pct: Decimal
     trailing_stop_pct: Decimal
+    take_profit_pct: Decimal
     max_daily_loss_pct: Decimal
     max_drawdown_pct: Decimal
     max_slippage_bps: int
@@ -47,6 +49,7 @@ class RiskLimits:
             "initial_stop_loss_pct": str(self.initial_stop_loss_pct),
             "trailing_activation_pct": str(self.trailing_activation_pct),
             "trailing_stop_pct": str(self.trailing_stop_pct),
+            "take_profit_pct": str(self.take_profit_pct),
             "max_daily_loss_pct": str(self.max_daily_loss_pct),
             "max_drawdown_pct": str(self.max_drawdown_pct),
             "max_slippage_bps": self.max_slippage_bps,

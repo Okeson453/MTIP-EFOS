@@ -14,7 +14,7 @@ from mtip.config import Settings
 from mtip.core.time import utcnow
 from mtip.db.models.research import PaperTrade
 from mtip.db.models.risk import OperationalModeState
-from mtip.db.models.trading import Position
+from mtip.db.models.trading import Position, TradingStrategy
 from mtip.hre.fills import simulate_fill
 from mtip.hre.persist import HreStore
 from mtip.hre.series import parse_time, priced_bars
@@ -33,7 +33,9 @@ from mtip.providers.integrity import IntegrityStore
 from mtip.rme.checks import (
     evaluate_pre_trade,
     should_trigger_stop,
+    should_trigger_take_profit,
     stop_price,
+    take_profit_price,
     trailing_activated,
     trailing_stop_price,
 )
@@ -195,8 +197,7 @@ async def _evaluate_emergency_exits(
 ) -> int:
     closed = 0
     strategies = [row for row in await store.strategies() if row.is_enabled]
-    family = strategies[0].family if strategies else "independent"
-    strategy_id = strategies[0].id if strategies else None
+    active: list[TradingStrategy | None] = list(strategies) or [None]
     pending_tokens = {row.token_id for row in await store.pending_paper_trades()}
     flatten = mode_row.emergency_policy == "flatten"
     for position in await store.open_paper_positions():
@@ -206,25 +207,31 @@ async def _evaluate_emergency_exits(
         latest = latest_visible(bars, utcnow()) if bars else None
         price = bar_price(latest) if latest is not None else None
         should_exit = flatten or position.status == "closing"
+        strategy_id = position.strategy_id
         if not should_exit and bars:
             report = await store.report_for(position.token_id)
             verdict = report.verdict if report is not None else None
-            evaluation = evaluate_family(
-                family,
-                bars=bars,
-                as_of=utcnow(),
-                mcie_verdict=verdict,
-                market_data_reliable=True,
-                liquidity_usd=bar_liquidity(latest) if latest is not None else None,
-                volume_60m_usd=bar_volume(latest) if latest is not None else None,
-                top10_max_pct=Decimal("1"),
-            )
             independent = evaluate_independent(
                 bars,
                 mcie_verdict=verdict,
                 market_data_reliable=True,
             )
-            should_exit = wants_exit(family, evaluation, independent)
+            for strategy in active:
+                family = strategy.family if strategy is not None else "independent"
+                evaluation = evaluate_family(
+                    family,
+                    bars=bars,
+                    as_of=utcnow(),
+                    mcie_verdict=verdict,
+                    market_data_reliable=True,
+                    liquidity_usd=bar_liquidity(latest) if latest is not None else None,
+                    volume_60m_usd=bar_volume(latest) if latest is not None else None,
+                    top10_max_pct=Decimal("1"),
+                )
+                if wants_exit(family, evaluation, independent):
+                    should_exit = True
+                    strategy_id = strategy.id if strategy is not None else strategy_id
+                    break
         if not should_exit or price is None or price <= 0:
             continue
         await _queue_trade(
@@ -260,11 +267,11 @@ async def _evaluate_entries_and_exits(
     opened = 0
     closed = 0
     strategies = [row for row in await store.strategies() if row.is_enabled]
-    family = strategies[0].family if strategies else "independent"
-    strategy_id = strategies[0].id if strategies else None
+    active: list[TradingStrategy | None] = list(strategies) or [None]
     positions = {row.token_id: row for row in await store.open_paper_positions()}
     pending_tokens = {row.token_id for row in await store.pending_paper_trades()}
     size = (cash * settings.max_position_pct).quantize(Decimal("0.00000001"))
+    chain_exposure = snapshot.exposure_usd if snapshot.exposure_available else Decimal("0")
     for token in await store.tokens_for_replay(limit=token_limit):
         if token.id in pending_tokens:
             continue
@@ -274,22 +281,36 @@ async def _evaluate_entries_and_exits(
         latest = latest_visible(bars, utcnow())
         report = await store.report_for(token.id)
         verdict = report.verdict if report is not None else None
-        evaluation = evaluate_family(
-            family,
-            bars=bars,
-            as_of=utcnow(),
-            mcie_verdict=verdict,
-            market_data_reliable=integrity_reliable,
-            liquidity_usd=bar_liquidity(latest),
-            volume_60m_usd=bar_volume(latest),
-            top10_max_pct=settings.screen_top10_holder_max_pct,
-        )
         independent = evaluate_independent(
             bars,
             mcie_verdict=verdict,
             market_data_reliable=integrity_reliable,
         )
         position = positions.get(token.id)
+        chosen = None
+        evaluation: dict[str, Any] = {}
+        for strategy in active:
+            family = strategy.family if strategy is not None else "independent"
+            evaluation = evaluate_family(
+                family,
+                bars=bars,
+                as_of=utcnow(),
+                mcie_verdict=verdict,
+                market_data_reliable=integrity_reliable,
+                liquidity_usd=bar_liquidity(latest),
+                volume_60m_usd=bar_volume(latest),
+                top10_max_pct=settings.screen_top10_holder_max_pct,
+            )
+            if position is not None and wants_exit(family, evaluation, independent):
+                chosen = strategy
+                break
+            if position is None and wants_entry(family, evaluation):
+                chosen = strategy
+                break
+        if chosen is None and position is None:
+            continue
+        family = chosen.family if chosen is not None else "independent"
+        strategy_id = chosen.id if chosen is not None else None
         if position is not None and wants_exit(family, evaluation, independent):
             await _queue_trade(
                 store,
@@ -322,9 +343,9 @@ async def _evaluate_entries_and_exits(
             slippage_bps=None,
             mcie_verdict=verdict,
             strategy_enabled=True if strategies else None,
-            chain_exposure_usd=Decimal("0"),
-            strategy_exposure_usd=Decimal("0"),
-            cluster_exposure_usd=Decimal("0"),
+            chain_exposure_usd=chain_exposure,
+            strategy_exposure_usd=chain_exposure,
+            cluster_exposure_usd=chain_exposure,
             correlation_status="unverified",
             requested_size_usd=size,
             side="buy",
@@ -400,6 +421,10 @@ async def evaluate_paper_risk_exits(store: HreStore, limits: RiskLimits) -> int:
         entry = Decimal(position.avg_entry_price_usd)
         stop = stop_price(entry, limits.initial_stop_loss_pct)
         stop_hit = should_trigger_stop(current_price_usd=price, stop_price_usd=stop)
+        target = take_profit_price(entry, limits.take_profit_pct)
+        take_profit_hit = limits.take_profit_pct > 0 and should_trigger_take_profit(
+            current_price_usd=price, take_profit_price_usd=target
+        )
         trail_hit = _paper_trailing_triggered(
             bars,
             opened_at=position.opened_at,
@@ -408,7 +433,7 @@ async def evaluate_paper_risk_exits(store: HreStore, limits: RiskLimits) -> int:
             activation_pct=limits.trailing_activation_pct,
             trail_pct=limits.trailing_stop_pct,
         )
-        if not stop_hit and not trail_hit and position.status != "closing":
+        if not stop_hit and not trail_hit and not take_profit_hit and position.status != "closing":
             continue
         if position.status != "closing":
             position.status = "closing"

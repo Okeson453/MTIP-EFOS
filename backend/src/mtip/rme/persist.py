@@ -70,6 +70,7 @@ class RmeStore:
                 initial_stop_loss_pct=defaults.initial_stop_loss_pct,
                 trailing_activation_pct=defaults.trailing_activation_pct,
                 trailing_stop_pct=defaults.trailing_stop_pct,
+                take_profit_pct=defaults.take_profit_pct,
                 max_daily_loss_pct=defaults.max_daily_loss_pct,
                 max_drawdown_pct=defaults.max_drawdown_pct,
                 max_slippage_bps=defaults.max_slippage_bps,
@@ -125,15 +126,22 @@ class RmeStore:
         return prices.get(token_id)
 
     async def latest_prices(self, token_ids: list[uuid.UUID]) -> dict[uuid.UUID, Decimal]:
+        from datetime import timedelta
+
+        from mtip.config import get_settings
+
         latest: dict[uuid.UUID, Decimal] = {}
         if not token_ids:
             return latest
+        max_age = timedelta(seconds=get_settings().price_max_age_seconds)
+        cutoff = utcnow() - max_age
         rows = (
             await self.session.execute(
                 select(TokenPerformance.token_id, TokenPerformance.price_usd)
                 .where(
                     TokenPerformance.token_id.in_(token_ids),
                     TokenPerformance.price_usd.is_not(None),
+                    TokenPerformance.observed_at >= cutoff,
                 )
                 .distinct(TokenPerformance.token_id)
                 .order_by(TokenPerformance.token_id, TokenPerformance.observed_at.desc())

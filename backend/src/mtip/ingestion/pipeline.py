@@ -240,6 +240,7 @@ class IngestionPipeline:
         if WRAPPED_SOL not in priced_mints:
             priced_mints.append(WRAPPED_SOL)
         await self._ingest_jupiter_prices(priced_mints, correlation_id)
+        await self._price_open_positions(priced_mints, correlation_id)
         await self._ingest_venue_pools(correlation_id)
         await self._ingest_dexscreener_profiles(profiles, correlation_id)
         return market_ok
@@ -320,6 +321,34 @@ class IngestionPipeline:
 
         if deployer is not None and ingest_balances:
             await self._ingest_wallet_balances(adapter, deployer.address, correlation_id)
+
+    async def _price_open_positions(
+        self, already_priced: list[str], correlation_id: uuid.UUID
+    ) -> None:
+        from sqlalchemy import select
+
+        from mtip.db.models.chains import Chain
+        from mtip.db.models.market import Token
+        from mtip.db.models.trading import Position
+
+        rows = (
+            await self.session.execute(
+                select(Token.address)
+                .join(Position, Position.token_id == Token.id)
+                .join(Chain, Chain.id == Token.chain_id)
+                .where(
+                    Position.status.in_(("open", "closing")),
+                    Chain.slug == "solana",
+                )
+            )
+        ).all()
+        missing = [
+            address
+            for (address,) in rows
+            if isinstance(address, str) and address not in already_priced
+        ]
+        if missing:
+            await self._ingest_jupiter_prices(missing, correlation_id)
 
     async def _ingest_jupiter_prices(self, mints: list[str], correlation_id: uuid.UUID) -> None:
         if not mints:

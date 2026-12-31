@@ -74,6 +74,25 @@ def encode_transaction(tx_bytes: bytes) -> str:
 _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 
+def b58decode(value: str) -> bytes:
+    if not value:
+        raise ValueError("base58 value is empty")
+    pad = 0
+    for char in value:
+        if char == "1":
+            pad += 1
+        else:
+            break
+    number = 0
+    for char in value:
+        index = _B58.find(char)
+        if index < 0:
+            raise ValueError("invalid base58 character")
+        number = number * 58 + index
+    raw = number.to_bytes((number.bit_length() + 7) // 8, "big") if number else b""
+    return (b"\x00" * pad) + raw
+
+
 def b58encode(data: bytes) -> str:
     value = int.from_bytes(data, "big")
     chars: list[str] = []

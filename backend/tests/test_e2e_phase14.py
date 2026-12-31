@@ -49,6 +49,7 @@ async def _owner_headers(client: AsyncClient) -> dict[str, str]:
         },
     )
     assert login.status_code == 200, login.text
+    client.cookies.clear()
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
 
 
@@ -380,7 +381,9 @@ async def test_aal_websocket_pushes_live_snapshot(require_stack: None) -> None:
         )
         assert login.status_code == 200, login.text
         token = login.json()["access_token"]
-        with client.websocket_connect(f"/api/v1/aal/ws?token={token}") as websocket:
+        with client.websocket_connect(
+            "/api/v1/aal/ws", subprotocols=["mtip-bearer", token]
+        ) as websocket:
             payload = websocket.receive_json()
             assert payload["type"] == "aal.snapshot"
             data = payload["data"]
