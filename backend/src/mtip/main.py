@@ -41,6 +41,7 @@ from mtip.api.routes import (
     security,
     system,
     tae,
+    tournament,
     wie,
 )
 from mtip.cache.redis import close_redis, init_redis
@@ -113,6 +114,7 @@ def create_app() -> FastAPI:
     app.include_router(profit.router)
     app.include_router(momentum.router)
     app.include_router(predict.router)
+    app.include_router(tournament.router)
     app.include_router(mae.router)
     app.include_router(rme.router)
     app.include_router(hre.router)

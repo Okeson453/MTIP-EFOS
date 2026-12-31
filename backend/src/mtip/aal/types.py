@@ -31,6 +31,7 @@ WORKER_HEARTBEATS: tuple[tuple[str, str], ...] = (
     ("profit", "mtip:profit:heartbeat"),
     ("momentum", "mtip:momentum:heartbeat"),
     ("predict", "mtip:predict:heartbeat"),
+    ("tournament", "mtip:tournament:heartbeat"),
     ("mcie", "mtip:mcie:heartbeat"),
     ("htis", "mtip:htis:heartbeat"),
     ("wie", "mtip:wie:heartbeat"),

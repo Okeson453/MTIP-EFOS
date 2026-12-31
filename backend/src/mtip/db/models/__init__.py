@@ -117,6 +117,15 @@ from mtip.db.models.specialists import (
     SpecialistOutput,
     TokenLifecycleTransition,
 )
+from mtip.db.models.tournament import (
+    AllocationRecommendation,
+    OptimizationExperiment,
+    StrategyCapitalReservation,
+    StrategyLifecycleEvent,
+    StrategyRegistryEntry,
+    StrategyVersionRecord,
+    TournamentEvaluation,
+)
 from mtip.db.models.trading import (
     Order,
     PortfolioBalance,
@@ -265,6 +274,13 @@ __all__ = [
     "PredictiveSignal",
     "PredictionOutcome",
     "MomentumAlert",
+    "StrategyRegistryEntry",
+    "StrategyVersionRecord",
+    "StrategyLifecycleEvent",
+    "TournamentEvaluation",
+    "OptimizationExperiment",
+    "AllocationRecommendation",
+    "StrategyCapitalReservation",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",

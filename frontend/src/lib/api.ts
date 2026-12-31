@@ -1627,6 +1627,27 @@ export async function fetchMseStrategies(): Promise<{
   return getJson("/api/v1/mse/strategies");
 }
 
+export async function fetchTournamentStatus(): Promise<{
+  registry: {
+    strategy_id: string;
+    name: string;
+    category: string;
+    version: number;
+    status: string;
+  }[];
+  leaderboard: {
+    strategy_id: string;
+    rank: number | null;
+    status: string;
+    metrics: Record<string, unknown>;
+  }[];
+  experiments: { strategy_id: string; seed: number; applied: boolean }[];
+  allocation: Record<string, unknown> | null;
+  note: string;
+}> {
+  return getJson("/api/v1/tournament/status");
+}
+
 export async function fetchMseSignals(): Promise<{
   signals: MseSignal[];
   empty_reason: string | null;

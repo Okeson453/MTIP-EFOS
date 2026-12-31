@@ -327,6 +327,29 @@ class MaeStore:
         enriched["phase6_mae"] = mae
         enriched["phase6_influence_live"] = False
         enriched["phase6_authorizes_trade"] = False
+        from mtip.db.models.tournament import StrategyRegistryEntry, TournamentEvaluation
+
+        registry = (
+            await self.session.scalars(
+                select(StrategyRegistryEntry).where(
+                    StrategyRegistryEntry.status.in_(("SHADOW", "PAPER", "APPROVED"))
+                )
+            )
+        ).all()
+        ranking = (
+            await self.session.scalars(
+                select(TournamentEvaluation)
+                .order_by(TournamentEvaluation.observed_at.desc())
+                .limit(10)
+            )
+        ).all()
+        enriched["phase7_eligible_strategies"] = [str(row.strategy_id) for row in registry]
+        enriched["phase7_tournament_ranks"] = [
+            {"strategy_id": str(row.strategy_id), "rank": row.rank, "status": row.status}
+            for row in ranking
+        ]
+        enriched["phase7_live_trading_enabled"] = False
+        enriched["phase7_authorizes_trade"] = False
         return enriched
 
     async def recent_same_hash(
