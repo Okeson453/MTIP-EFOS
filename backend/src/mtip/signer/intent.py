@@ -58,6 +58,8 @@ EVM_SWAP_SELECTORS = frozenset(
         "b858183f",
         "5023b4df",
         "09b81346",
+        "b6f9de95",
+        "791ac947",
     }
 )
 APPROVE_SELECTOR = "095ea7b3"
@@ -127,6 +129,8 @@ def _validate_solana(
         return IntentResult(False, "solana_token_mint_missing")
     if not parsed["instructions"]:
         return IntentResult(False, "solana_instructions_missing")
+    if parsed.get("lookups") or any(item.get("unresolved") for item in parsed["instructions"]):
+        return IntentResult(False, "solana_lookup_table_unresolved")
     programs = {item["program"] for item in parsed["instructions"]}
     unknown = sorted(programs - SOLANA_PROGRAMS)
     if unknown:
@@ -183,11 +187,18 @@ def _check_solana_instruction(
         kind = data[0]
         if kind == 4:
             return "solana_token_approve_rejected"
-        if kind in {3, 12}:
-            if mint not in accounts and kind == 12:
+        if kind == 3:
+            if len(accounts) < 3 or accounts[2] != wallet:
+                return "solana_token_transfer_authority_rejected"
+            if accounts[1] not in allowed_destinations:
+                return "solana_token_transfer_destination_rejected"
+        if kind == 12:
+            if len(accounts) < 4 or accounts[3] != wallet:
+                return "solana_token_transfer_authority_rejected"
+            if accounts[1] != mint:
                 return "solana_token_mint_mismatch"
-            if wallet not in accounts:
-                return "solana_token_authority_missing"
+            if accounts[2] not in allowed_destinations:
+                return "solana_token_transfer_destination_rejected"
         if (
             kind == 9
             and accounts
@@ -207,7 +218,7 @@ def _validate_evm(
     token_address: str,
     side: str | None,
 ) -> IntentResult:
-    del wallet_address, side
+    del side
     try:
         raw = canonical_unsigned_bytes(chain_slug, unsigned_payload)
     except CanonicalPayloadError as exc:
@@ -256,6 +267,11 @@ def _validate_evm(
         return IntentResult(False, "evm_instruction_not_allowlisted")
     if token[2:] not in decoded["data"].lower() and wrapped[2:] not in decoded["data"].lower():
         return IntentResult(False, "evm_swap_token_missing")
+    recipient = _evm_swap_recipient(selector, decoded["data"])
+    if recipient is None:
+        return IntentResult(False, "evm_swap_recipient_undecodable")
+    if recipient.lower() != wallet_address.lower():
+        return IntentResult(False, "evm_swap_recipient_rejected")
     return IntentResult(True, "evm_swap_bound", "swap")
 
 
@@ -285,6 +301,23 @@ def _decode_evm_transaction(raw: bytes) -> dict[str, Any] | None:
         "value": int(value_text, 16),
         "data": hex_data,
     }
+
+
+def _evm_swap_recipient(selector: str, data_hex: str) -> str | None:
+    words = {
+        "b6f9de95": 2,
+        "791ac947": 3,
+        "04e45aaf": 3,
+        "414bf389": 3,
+    }
+    index = words.get(selector)
+    if index is None:
+        return None
+    start = 8 + (index * 64) + 24
+    end = start + 40
+    if len(data_hex) < end:
+        return None
+    return "0x" + data_hex[start:end]
 
 
 def _decode_approve(data_hex: str) -> tuple[str | None, int | None]:
@@ -341,25 +374,35 @@ def _parse_solana_message(message: bytes) -> dict[str, Any]:
         data_len, offset = decode_shortvec(message, offset)
         data = message[offset : offset + data_len]
         offset += data_len
-        if program_index >= len(accounts) or any(index >= len(accounts) for index in indexes):
-            raise ValueError("instruction account out of range")
+        unresolved = program_index >= len(accounts) or any(
+            index >= len(accounts) for index in indexes
+        )
         instructions.append(
             {
-                "program": b58encode(accounts[program_index]),
-                "accounts": [accounts[index] for index in indexes],
+                "program": (
+                    None if program_index >= len(accounts) else b58encode(accounts[program_index])
+                ),
+                "accounts": [accounts[index] for index in indexes if index < len(accounts)],
                 "data": data,
+                "unresolved": unresolved,
             }
         )
+    lookups = 0
     if versioned:
-        lookup_count, offset = decode_shortvec(message, offset)
-        for _ in range(lookup_count):
+        lookups, offset = decode_shortvec(message, offset)
+        for _ in range(lookups):
             offset += 32
             writable, offset = decode_shortvec(message, offset)
             offset += writable
             readonly, offset = decode_shortvec(message, offset)
             offset += readonly
     signers = [b58encode(account) for account in accounts[:required_signers]]
-    return {"accounts": accounts, "signers": signers, "instructions": instructions}
+    return {
+        "accounts": accounts,
+        "signers": signers,
+        "instructions": instructions,
+        "lookups": lookups,
+    }
 
 
 def _pubkey(value: str) -> bytes | None:

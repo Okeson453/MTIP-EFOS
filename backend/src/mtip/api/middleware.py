@@ -90,6 +90,10 @@ class AuthenticationMiddleware(BaseHTTPMiddleware):
                     return JSONResponse({"detail": "request body too large"}, status_code=413)
             except ValueError:
                 return JSONResponse({"detail": "invalid content length"}, status_code=400)
+        elif request.method in {"POST", "PUT", "PATCH"}:
+            body = await request.body()
+            if len(body) > settings.api_max_body_bytes:
+                return JSONResponse({"detail": "request body too large"}, status_code=413)
         if is_public_http_path(request.url.path, environment=settings.environment):
             return await call_next(request)
         cookie_only = (

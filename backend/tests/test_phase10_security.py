@@ -127,6 +127,53 @@ def test_evm_approve_must_bind_token_spender_and_finite_amount() -> None:
     assert EVM_CHAINS["ethereum"]["chain_id_numeric"] == 1
 
 
+def test_evm_v2_swap_requires_authorized_recipient() -> None:
+    token = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+    wallet = "0x1111111111111111111111111111111111111111"
+    attacker = "0x2222222222222222222222222222222222222222"
+    router = "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+
+    def payload(recipient: str) -> str:
+        data = bytes.fromhex(
+            "b6f9de95"
+            + f"{1:064x}"
+            + f"{128:064x}"
+            + recipient.lower().removeprefix("0x").rjust(64, "0")
+            + f"{1:064x}"
+            + f"{2:064x}"
+            + "c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2".rjust(64, "0")
+            + token.lower().removeprefix("0x").rjust(64, "0")
+        )
+        raw = unsigned_eip1559(
+            chain_id=1,
+            nonce=1,
+            max_priority_fee=1,
+            max_fee=2,
+            gas_limit=180_000,
+            to=router,
+            value=10**15,
+            data=data,
+        )
+        return "0x" + raw.hex()
+
+    accepted = validate_transaction_intent(
+        chain_slug="ethereum",
+        unsigned_payload=payload(wallet),
+        wallet_address=wallet,
+        token_address=token,
+        side="buy",
+    )
+    assert accepted.ok is True
+    rejected = validate_transaction_intent(
+        chain_slug="ethereum",
+        unsigned_payload=payload(attacker),
+        wallet_address=wallet,
+        token_address=token,
+        side="buy",
+    )
+    assert rejected.reason == "evm_swap_recipient_rejected"
+
+
 def test_evm_unknown_selector_is_rejected() -> None:
     token = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
     raw = unsigned_eip1559(
