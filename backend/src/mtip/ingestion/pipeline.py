@@ -172,9 +172,10 @@ class IngestionPipeline:
                 }
 
         pump_rows = await self._safe_list(lambda: self.pumpfun.currently_live(limit=15), "pumpfun")
-        if pump_rows:
+        newest_rows = await self._safe_list(lambda: self.pumpfun.newest(limit=25), "pumpfun")
+        if pump_rows or newest_rows:
             market_ok = True
-        for row in pump_rows:
+        for row in [*newest_rows, *pump_rows]:
             mint = row.get("mint")
             if isinstance(mint, str):
                 discovered.setdefault(mint, {})
@@ -357,6 +358,16 @@ class IngestionPipeline:
 
     async def _ingest_venue_pools(self, correlation_id: uuid.UUID) -> None:
         raydium_pools = await self._safe_list(lambda: self.raydium.pools(page_size=8), "raydium")
+        newest_raydium = await self._safe_list(
+            lambda: self.raydium.pools(page_size=8, sort_field="liquidity"),
+            "raydium",
+        )
+        seen_pools = {row.get("id") or row.get("poolId") for row in raydium_pools}
+        for row in newest_raydium:
+            pool_id = row.get("id") or row.get("poolId")
+            if pool_id not in seen_pools:
+                raydium_pools.append(row)
+                seen_pools.add(pool_id)
         for row in raydium_pools:
             mint_a = _nested_address(row.get("mintA") or row.get("mint1"))
             mint_b = _nested_address(row.get("mintB") or row.get("mint2"))
@@ -545,7 +556,7 @@ class IngestionPipeline:
         self, profiles: list[dict[str, Any]], correlation_id: uuid.UUID
     ) -> None:
         reverse = {value: key for key, value in DEXSCREENER_CHAIN_IDS.items()}
-        for row in profiles[:20]:
+        for row in profiles[:40]:
             chain_id = row.get("chainId")
             address = row.get("tokenAddress")
             if not isinstance(chain_id, str) or not isinstance(address, str):

@@ -270,6 +270,18 @@ class IngestionStore:
             self.session.add(launch)
             await self.session.flush()
             INGESTION_RECORDS.labels(entity="launch").inc()
+            return launch
+        if launch.deployer_wallet_id is None and deployer is not None:
+            launch.deployer_wallet_id = deployer.id
+        if launch.launched_at is None and launched_at is not None:
+            launch.launched_at = launched_at
+        if launch.initial_liquidity_usd is None and initial_liquidity_usd is not None:
+            launch.initial_liquidity_usd = initial_liquidity_usd
+        if launch.migrated_pool_id is None and migrated_pool is not None:
+            launch.migrated_pool_id = migrated_pool.id
+        if launchpad and launch.launchpad != launchpad[:64]:
+            launch.launchpad = launchpad[:64]
+        await self.session.flush()
         return launch
 
     async def record_performance(

@@ -25,6 +25,7 @@ from mtip.api.routes import (
     hre,
     htis,
     ingestion,
+    intel,
     ledger,
     mae,
     market,
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
     app.include_router(chains.router)
     app.include_router(ledger.router)
     app.include_router(ingestion.router)
+    app.include_router(intel.router)
     app.include_router(market.router)
     app.include_router(mcie.router)
     app.include_router(htis.router)

@@ -1,0 +1,135 @@
+"""EOIU Phase 2 intelligence tables. Rows exist only after observed evidence."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from mtip.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+
+
+class LaunchHuntCandidate(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Age-ranked launch candidate produced from persisted discovery records."""
+
+    __tablename__ = "launch_hunt_candidates"
+    __table_args__ = (
+        UniqueConstraint("token_id", name="uq_launch_hunt_candidates_token_id"),
+        Index("ix_launch_hunt_candidates_rank", "hunt_rank", "token_age_seconds"),
+    )
+
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tokens.id", ondelete="CASCADE"), nullable=False
+    )
+    chain_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("chains.id", ondelete="RESTRICT"), nullable=False
+    )
+    launchpad: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    token_age_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    liquidity_usd: Mapped[Decimal | None] = mapped_column(Numeric(38, 8), nullable=True)
+    hunt_rank: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="observed")
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class WalletIndependenceAssessment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Independence verdict for a wallet pair or candidate consensus set."""
+
+    __tablename__ = "wallet_independence_assessments"
+    __table_args__ = (
+        UniqueConstraint(
+            "left_wallet_id",
+            "right_wallet_id",
+            name="uq_wallet_independence_pair",
+        ),
+    )
+
+    left_wallet_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("wallets.id", ondelete="CASCADE"), nullable=False
+    )
+    right_wallet_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("wallets.id", ondelete="CASCADE"), nullable=False
+    )
+    independent: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    reason: Mapped[str] = mapped_column(String(128), nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    assessed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class WalletConsensusSignal(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Independent profitable-wallet consensus. Investigation only; never an automatic trade."""
+
+    __tablename__ = "wallet_consensus_signals"
+    __table_args__ = (
+        UniqueConstraint("token_id", name="uq_wallet_consensus_signals_token_id"),
+        CheckConstraint(
+            "action IN ('investigate', 'insufficient_independent_consensus')",
+            name="action",
+        ),
+    )
+
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tokens.id", ondelete="CASCADE"), nullable=False
+    )
+    independent_wallet_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    auto_trade: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    wallet_addresses: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TokenHolderSnapshot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Historical holder observation used for whale accumulation and distribution."""
+
+    __tablename__ = "token_holder_snapshots"
+    __table_args__ = (
+        Index("ix_token_holder_snapshots_token_wallet_as_of", "token_id", "wallet_id", "as_of"),
+    )
+
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tokens.id", ondelete="CASCADE"), nullable=False
+    )
+    wallet_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("wallets.id", ondelete="CASCADE"), nullable=False
+    )
+    balance: Mapped[Decimal] = mapped_column(Numeric(78, 0), nullable=False)
+    share: Mapped[Decimal | None] = mapped_column(Numeric(18, 10), nullable=True)
+    is_infrastructure: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class WhaleEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Large-holder accumulation, distribution, or concentration change."""
+
+    __tablename__ = "whale_events"
+    __table_args__ = (Index("ix_whale_events_token_observed", "token_id", "observed_at"),)
+
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tokens.id", ondelete="CASCADE"), nullable=False
+    )
+    wallet_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("wallets.id", ondelete="SET NULL"), nullable=True
+    )
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    share_before: Mapped[Decimal | None] = mapped_column(Numeric(18, 10), nullable=True)
+    share_after: Mapped[Decimal | None] = mapped_column(Numeric(18, 10), nullable=True)
+    conviction_score: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

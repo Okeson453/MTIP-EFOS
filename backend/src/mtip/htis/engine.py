@@ -98,9 +98,22 @@ class HtisEngine:
                 "queued": len(queued),
             },
         )
+        from mtip.intel.smart_money import SmartMoneyMapper
+
+        mapped = await SmartMoneyMapper(self.session).run_cycle()
         await self.session.commit()
-        logger.info("htis_cycle_complete", discovered=discovered, reconstructed=reconstructed)
-        return {"discovered": discovered, "reconstructed": reconstructed, "queued": len(queued)}
+        logger.info(
+            "htis_cycle_complete",
+            discovered=discovered,
+            reconstructed=reconstructed,
+            consensus=mapped.get("consensus_signals"),
+        )
+        return {
+            "discovered": discovered,
+            "reconstructed": reconstructed,
+            "queued": len(queued),
+            "smart_money": mapped,
+        }
 
     async def _discover(self, correlation_id: uuid.UUID) -> int:
         chain = await self.store.chain("solana")

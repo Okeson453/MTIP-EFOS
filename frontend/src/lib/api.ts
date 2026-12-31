@@ -1061,6 +1061,66 @@ export async function fetchMcieLaunches(): Promise<{
   return getJson("/api/v1/mcie/launches");
 }
 
+export type LaunchHuntCandidate = {
+  token_id: string;
+  chain: string;
+  address: string;
+  symbol: string | null;
+  name: string | null;
+  launchpad: string | null;
+  token_age_seconds: number | null;
+  liquidity_usd: string | null;
+  hunt_rank: number;
+  status: string;
+  observed_at: string;
+};
+
+export async function fetchLaunchHunt(): Promise<{
+  candidates: LaunchHuntCandidate[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/launches");
+}
+
+export type ConsensusSignal = {
+  token_id: string;
+  independent_wallet_count: number;
+  action: string;
+  auto_trade: boolean;
+  wallet_addresses: string[];
+  observed_at: string;
+};
+
+export async function fetchWalletConsensus(): Promise<{
+  investigations: ConsensusSignal[];
+  signals: ConsensusSignal[];
+  auto_trade: boolean;
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/consensus");
+}
+
+export type WhaleEventRow = {
+  id: string;
+  token_id: string;
+  wallet_address: string | null;
+  event_type: string;
+  share_before: string | null;
+  share_after: string | null;
+  conviction_score: string | null;
+  observed_at: string;
+};
+
+export async function fetchWhaleEvents(): Promise<{
+  events: WhaleEventRow[];
+  empty_reason: string | null;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/whales");
+}
+
 export async function fetchMcieSecurity(): Promise<{
   tokens: McieReport[];
   empty_reason: string | null;

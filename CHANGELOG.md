@@ -2,6 +2,13 @@
 
 All notable changes to MTIP are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows the platform version in `backend/pyproject.toml`.
 
+## [Unreleased]
+
+### Added
+
+- EOIU Phase 1 repository audit, capability gap matrix, and security/accounting remediation
+- EOIU Phase 2 LaunchHunter, SmartMoneyMapper, and WhaleTracker as deterministic extensions of MCIE, HTIS, and WIE
+
 ## [1.0.0] - 2026-12-24
 
 Phase 15 live autonomous trading deployment. Paper mode remains the safe default. Live signing and broadcasting stay fail-closed.

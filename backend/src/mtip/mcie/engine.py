@@ -152,9 +152,26 @@ class McieEngine:
                 "venues": list(known_dex_venues()),
             },
         )
+        from mtip.intel.launch_hunter import LaunchHunter
+        from mtip.intel.whale_tracker import WhaleTracker
+
+        hunt = await LaunchHunter(self.session).run_cycle()
+        whales = await WhaleTracker(self.session).run_cycle()
         await self.session.commit()
-        logger.info("mcie_cycle_complete", assessed=assessed, queued=queued)
-        return {"assessed": assessed, "queued": queued, "discovered": discovered}
+        logger.info(
+            "mcie_cycle_complete",
+            assessed=assessed,
+            queued=queued,
+            hunt=hunt.get("candidates"),
+            whale_events=whales.get("events"),
+        )
+        return {
+            "assessed": assessed,
+            "queued": queued,
+            "discovered": discovered,
+            "launch_hunt": hunt,
+            "whales": whales,
+        }
 
     async def _discover_structure(self, correlation_id: uuid.UUID) -> int:
         chain = await self.store.chain("solana")
