@@ -13,6 +13,7 @@ from mtip.db.models.chains import Chain
 from mtip.db.models.intel import LaunchHuntCandidate
 from mtip.db.models.market import Token
 from mtip.intel.narrative import NarrativeHunter, SocialAuthenticity
+from mtip.intel.predictive import PredictiveIntelligence
 from mtip.intel.smart_money import SmartMoneyMapper
 from mtip.intel.whale_tracker import WhaleTracker
 
@@ -98,3 +99,8 @@ async def narratives(session: AsyncSession = Depends(db_session)) -> dict[str, A
 @router.get("/social")
 async def social_authenticity(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
     return await SocialAuthenticity(session).snapshot()
+
+
+@router.get("/predictive")
+async def predictive(session: AsyncSession = Depends(db_session)) -> dict[str, Any]:
+    return await PredictiveIntelligence(session).snapshot()

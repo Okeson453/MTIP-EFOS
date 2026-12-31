@@ -296,9 +296,13 @@ class MseEngine:
                 "qualified_wallets": len(qualified),
             },
         )
+        from mtip.intel.predictive import PredictiveIntelligence
+
+        predictive = await PredictiveIntelligence(self.session).run_market_cycle()
         await self.session.commit()
         summary = {
             "regime": regime["regime"],
+            "predictive": predictive,
             "tokens": len(reports),
             "signals_emitted": signals_emitted,
             "scored": scored,

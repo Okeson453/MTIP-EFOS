@@ -1136,6 +1136,22 @@ export async function fetchNarratives(): Promise<{
   return getJson("/api/v1/intelligence/narratives");
 }
 
+export async function fetchPredictive(): Promise<{
+  forecasts: { token_id: string; direction: string; probability: string | null; validated: boolean; influence_live: boolean }[];
+  lifecycles: { token_id: string; stage: string; confidence: string | null }[];
+  wallets: { wallet_id: string; score: string | null; deterioration: boolean; regime: string | null }[];
+  validation: {
+    validated: boolean;
+    oos_hit_rate: string | null;
+    baseline_hit_rate: string | null;
+    sample_size: number;
+    influence_live: boolean;
+  } | null;
+  note: string;
+}> {
+  return getJson("/api/v1/intelligence/predictive");
+}
+
 export async function fetchSocialAuthenticity(): Promise<{
   assessments: {
     token_id: string;

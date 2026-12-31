@@ -98,9 +98,11 @@ class HtisEngine:
                 "queued": len(queued),
             },
         )
+        from mtip.intel.predictive import PredictiveIntelligence
         from mtip.intel.smart_money import SmartMoneyMapper
 
         mapped = await SmartMoneyMapper(self.session).run_cycle()
+        reliability = await PredictiveIntelligence(self.session).run_wallet_cycle()
         await self.session.commit()
         logger.info(
             "htis_cycle_complete",
@@ -113,6 +115,7 @@ class HtisEngine:
             "reconstructed": reconstructed,
             "queued": len(queued),
             "smart_money": mapped,
+            "reliability": reliability,
         }
 
     async def _discover(self, correlation_id: uuid.UUID) -> int:

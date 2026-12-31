@@ -30,12 +30,16 @@ from mtip.db.models.infra import OutboxEvent, ProcessedEvent, SigningKeyRef, Tra
 from mtip.db.models.ingestion import AdapterHealthSnapshot, IngestionCheckpoint
 from mtip.db.models.intel import (
     LaunchHuntCandidate,
+    ModelValidationRun,
+    MomentumForecast,
     NarrativeAssessment,
     SocialAuthenticityAssessment,
     SocialSignal,
     TokenHolderSnapshot,
+    TokenLifecycleAssessment,
     WalletConsensusSignal,
     WalletIndependenceAssessment,
+    WalletReliabilityScore,
     WhaleEvent,
 )
 from mtip.db.models.market import LiquidityPool, Token, TokenLaunch, TokenPerformance, TradingPair
@@ -159,6 +163,10 @@ __all__ = [
     "SocialSignal",
     "NarrativeAssessment",
     "SocialAuthenticityAssessment",
+    "MomentumForecast",
+    "TokenLifecycleAssessment",
+    "WalletReliabilityScore",
+    "ModelValidationRun",
     "TaeAttribution",
     "TaeRollup",
     "TaeSnapshot",
